@@ -14,6 +14,8 @@ signal lumber_changed(total_lumber: int)
 signal planks_changed(total_planks: int)
 signal ore_changed(total_ore: int)
 signal steel_changed(total_steel: int)
+signal relics_changed(total_relics: int)
+signal furnace_upgraded(new_tier: int, tier_name: String)
 signal worker_promoted(slot_index: int, new_title: String)
 signal crew_economy_changed(current_food: float, max_food_val: float, total_eggs: int, total_forage: int, current_morale: float, max_morale_val: float)
 signal crew_speech_event(event_key: String)
@@ -34,6 +36,7 @@ const HARVEST_CONFIG_PATH: String = "res://data/harvest_config.json"
 const BUILDINGS_CONFIG_PATH: String = "res://data/buildings_config.json"
 const CREW_ECONOMY_CONFIG_PATH: String = "res://data/crew_economy_config.json"
 const INDUSTRY_CREW_CONFIG_PATH: String = "res://data/industry_crew_config.json"
+const DIPLOMACY_CONFIG_PATH: String = "res://data/diplomacy_upgrades_config.json"
 
 var deck_elevation_y: float = -52.0
 var hull_padding: float = 48.0
@@ -48,6 +51,10 @@ var lumber: int = 0
 var planks: int = 0
 var ore: int = 0
 var steel: int = 0
+var relics: int = 0
+var furnace_tier: int = 1
+var furnace_coal_burn_multiplier: float = 1.0
+var _furnace_tiers: Array[Dictionary] = []
 var move_speed: float = 180.0
 var coal_burn_per_sec: float = 5.0
 var sector_coal_burn_multiplier: float = 1.0
@@ -355,6 +362,23 @@ func load_config() -> void:
 		]
 	_ensure_worker_roster()
 
+	# Diplomacy & Heart Furnace upgrade tiers config
+	var dip_cfg: Dictionary = _read_json_dict(DIPLOMACY_CONFIG_PATH)
+	relics = maxi(0, int(dip_cfg.get("starting_relics", relics)))
+	_furnace_tiers.clear()
+	var f_tiers_raw: Variant = dip_cfg.get("heart_furnace_upgrades", [])
+	if f_tiers_raw is Array:
+		for f_item in f_tiers_raw as Array:
+			if f_item is Dictionary:
+				_furnace_tiers.append((f_item as Dictionary).duplicate(true))
+	if _furnace_tiers.is_empty():
+		_furnace_tiers = [
+			{ "tier": 1, "name": "Standard Iron Boiler", "description": "Baseline coal furnace.", "max_hp": 600, "coal_burn_multiplier": 1.0, "tilt_threshold_tons": 6.0, "max_imbalance_tons": 36.0, "cost_steel": 0, "cost_coal": 0, "cost_relics": 0 },
+			{ "tier": 2, "name": "Pressurized Relic Core", "description": "+300 HP, -20% Coal burn, 2x tilt tolerance.", "max_hp": 900, "coal_burn_multiplier": 0.8, "tilt_threshold_tons": 12.0, "max_imbalance_tons": 48.0, "cost_steel": 4, "cost_coal": 30, "cost_relics": 1 },
+			{ "tier": 3, "name": "Leviathan Super-Furnace", "description": "+700 HP, -40% Coal burn, massive deck stability.", "max_hp": 1300, "coal_burn_multiplier": 0.6, "tilt_threshold_tons": 20.0, "max_imbalance_tons": 64.0, "cost_steel": 10, "cost_coal": 50, "cost_relics": 2 },
+		]
+	apply_furnace_tier(1, false)
+
 
 func mount_deck(deck_grid: IsoDeckGrid, building_container: Node2D) -> void:
 	_mounted_deck = deck_grid
@@ -620,6 +644,181 @@ func award_sector_survival_xp() -> void:
 	_ensure_worker_roster()
 	for i in range(_worker_roster.size()):
 		_award_worker_xp(i, xp_per_sector_survived)
+
+
+func grant_lowest_worker_xp(xp_gain: int) -> int:
+	_ensure_worker_roster()
+	var best_idx: int = 0
+	var lowest_xp: int = 9999999
+	for i in range(_worker_roster.size()):
+		var cur_xp: int = int((_worker_roster[i] as Dictionary).get("xp", 0))
+		if cur_xp < lowest_xp:
+			lowest_xp = cur_xp
+			best_idx = i
+	_award_worker_xp(best_idx, xp_gain)
+	return best_idx
+
+
+func get_max_furnace_tier() -> int:
+	return maxi(1, _furnace_tiers.size())
+
+
+func get_furnace_tier_info(tier_num: int) -> Dictionary:
+	for t in _furnace_tiers:
+		if int(t.get("tier", 1)) == tier_num:
+			return t
+	if not _furnace_tiers.is_empty():
+		var idx: int = clampi(tier_num - 1, 0, _furnace_tiers.size() - 1)
+		return _furnace_tiers[idx]
+	return {}
+
+
+func get_next_furnace_tier_info() -> Dictionary:
+	if furnace_tier >= get_max_furnace_tier():
+		return {}
+	return get_furnace_tier_info(furnace_tier + 1)
+
+
+func apply_furnace_tier(tier_num: int, keep_current_hp: bool = true) -> void:
+	var clamped: int = clampi(tier_num, 1, get_max_furnace_tier())
+	var info: Dictionary = get_furnace_tier_info(clamped)
+	var prev_max_hp: int = furnace_max_hp
+	furnace_tier = clamped
+	if not info.is_empty():
+		var new_max_hp: int = maxi(100, int(info.get("max_hp", furnace_max_hp)))
+		furnace_max_hp = new_max_hp
+		if keep_current_hp:
+			var hp_gain: int = maxi(0, new_max_hp - prev_max_hp)
+			furnace_hp = clampi(furnace_hp + hp_gain, 1, furnace_max_hp)
+		else:
+			furnace_hp = furnace_max_hp
+		furnace_coal_burn_multiplier = clampf(float(info.get("coal_burn_multiplier", 1.0)), 0.25, 1.5)
+		tilt_threshold_tons = maxf(2.0, float(info.get("tilt_threshold_tons", tilt_threshold_tons)))
+		max_imbalance_tons = maxf(tilt_threshold_tons + 6.0, float(info.get("max_imbalance_tons", max_imbalance_tons)))
+	_recalculate_balance()
+	queue_redraw()
+
+
+func can_upgrade_furnace() -> Dictionary:
+	var next_info: Dictionary = get_next_furnace_tier_info()
+	if next_info.is_empty():
+		return { "ok": false, "reason": "Heart Furnace already at Max Tier" }
+	var req_steel: int = maxi(0, int(next_info.get("cost_steel", 0)))
+	var req_coal: float = maxf(0.0, float(next_info.get("cost_coal", 0)))
+	var req_relics: int = maxi(0, int(next_info.get("cost_relics", 0)))
+	if steel < req_steel or coal < req_coal or relics < req_relics:
+		return {
+			"ok": false,
+			"reason": "Need %d Steel, %d Coal, %d Relic%s" % [req_steel, int(round(req_coal)), req_relics, "" if req_relics == 1 else "s"],
+		}
+	return { "ok": true, "next": next_info }
+
+
+func try_upgrade_furnace() -> Dictionary:
+	var check: Dictionary = can_upgrade_furnace()
+	if not bool(check.get("ok", false)):
+		return check
+	var next_info: Dictionary = check["next"] as Dictionary
+	var req_steel: int = maxi(0, int(next_info.get("cost_steel", 0)))
+	var req_coal: float = maxf(0.0, float(next_info.get("cost_coal", 0)))
+	var req_relics: int = maxi(0, int(next_info.get("cost_relics", 0)))
+
+	if req_steel > 0:
+		steel -= req_steel
+		steel_changed.emit(steel)
+	if req_coal > 0.0:
+		coal = maxf(0.0, coal - req_coal)
+		coal_changed.emit(coal, max_coal)
+	if req_relics > 0:
+		relics -= req_relics
+		relics_changed.emit(relics)
+
+	var next_tier: int = int(next_info.get("tier", furnace_tier + 1))
+	var tier_name: String = str(next_info.get("name", "Tier %d" % next_tier))
+	apply_furnace_tier(next_tier, true)
+	AudioManager.play_sfx("victory_fanfare")
+	furnace_upgraded.emit(furnace_tier, tier_name)
+	return { "ok": true, "tier": furnace_tier, "name": tier_name }
+
+
+func has_resource_amount(res_type: String, amount: float) -> bool:
+	match res_type:
+		"coal":
+			return coal >= amount
+		"lumber":
+			return lumber >= int(round(amount))
+		"planks":
+			return planks >= int(round(amount))
+		"ore":
+			return ore >= int(round(amount))
+		"steel":
+			return steel >= int(round(amount))
+		"relics":
+			return relics >= int(round(amount))
+		"food":
+			return food >= amount
+	return false
+
+
+func spend_resource_amount(res_type: String, amount: float) -> bool:
+	if not has_resource_amount(res_type, amount):
+		return false
+	match res_type:
+		"coal":
+			coal = maxf(0.0, coal - amount)
+			coal_changed.emit(coal, max_coal)
+		"lumber":
+			lumber = maxi(0, lumber - int(round(amount)))
+			lumber_changed.emit(lumber)
+		"planks":
+			planks = maxi(0, planks - int(round(amount)))
+			planks_changed.emit(planks)
+		"ore":
+			ore = maxi(0, ore - int(round(amount)))
+			ore_changed.emit(ore)
+		"steel":
+			steel = maxi(0, steel - int(round(amount)))
+			steel_changed.emit(steel)
+		"relics":
+			relics = maxi(0, relics - int(round(amount)))
+			relics_changed.emit(relics)
+		"food":
+			food = maxf(0.0, food - amount)
+			_emit_crew_economy()
+		_:
+			return false
+	return true
+
+
+func add_resource_amount(res_type: String, amount: float) -> void:
+	if amount <= 0.0:
+		return
+	match res_type:
+		"coal":
+			coal = minf(max_coal, coal + amount)
+			coal_changed.emit(coal, max_coal)
+			_kick_idle_buildings()
+		"lumber":
+			lumber += int(round(amount))
+			lumber_changed.emit(lumber)
+			_kick_idle_buildings()
+		"planks":
+			planks += int(round(amount))
+			planks_changed.emit(planks)
+		"ore":
+			ore += int(round(amount))
+			ore_changed.emit(ore)
+			_kick_idle_buildings()
+		"steel":
+			steel += int(round(amount))
+			steel_changed.emit(steel)
+		"relics":
+			relics += int(round(amount))
+			relics_changed.emit(relics)
+		"food":
+			food = minf(max_food, food + amount)
+			_hungry_notified = false
+			_emit_crew_economy()
 
 
 func get_worker_speed_multiplier() -> float:
@@ -896,6 +1095,8 @@ func serialize_state() -> Dictionary:
 		"planks": planks,
 		"ore": ore,
 		"steel": steel,
+		"relics": relics,
+		"furnace_tier": furnace_tier,
 		"sector_coal_burn_multiplier": sector_coal_burn_multiplier,
 		"food": food,
 		"max_food": max_food,
@@ -945,6 +1146,7 @@ func restore_state(data: Dictionary) -> void:
 	planks = maxi(0, int(data.get("planks", 0)))
 	ore = maxi(0, int(data.get("ore", 0)))
 	steel = maxi(0, int(data.get("steel", 0)))
+	relics = maxi(0, int(data.get("relics", 0)))
 	sector_coal_burn_multiplier = maxf(0.25, float(data.get("sector_coal_burn_multiplier", 1.0)))
 	max_food = maxf(10.0, float(data.get("max_food", max_food)))
 	food = clampf(float(data.get("food", 40.0)), 0.0, max_food)
@@ -971,6 +1173,8 @@ func restore_state(data: Dictionary) -> void:
 				})
 	_ensure_worker_roster()
 
+	var saved_tier: int = clampi(int(data.get("furnace_tier", 1)), 1, get_max_furnace_tier())
+	apply_furnace_tier(saved_tier, false)
 	furnace_max_hp = maxi(1, int(data.get("furnace_max_hp", furnace_max_hp)))
 	furnace_hp = clampi(int(data.get("furnace_hp", furnace_max_hp)), 0, furnace_max_hp)
 	_furnace_hit_flash = 0.0
@@ -1079,6 +1283,7 @@ func restore_state(data: Dictionary) -> void:
 	planks_changed.emit(planks)
 	ore_changed.emit(ore)
 	steel_changed.emit(steel)
+	relics_changed.emit(relics)
 	_emit_crew_economy()
 	anchor_state_changed.emit(anchor_state)
 	_kick_idle_buildings()
@@ -1253,7 +1458,7 @@ func _process(delta: float) -> void:
 			else:
 				position += _move_dir * step_dist
 
-			var burned: float = coal_burn_per_sec * sector_coal_burn_multiplier * actual_dt
+			var burned: float = coal_burn_per_sec * sector_coal_burn_multiplier * furnace_coal_burn_multiplier * actual_dt
 			if burned > 0.0:
 				coal = maxf(0.0, coal - burned)
 				coal_changed.emit(coal, max_coal)
@@ -1563,21 +1768,36 @@ func _draw_player_heart_furnace(top_pt: Vector2) -> void:
 	var base: Vector2 = top_pt + Vector2(0.0, 14.0)
 	var core_pos: Vector2 = base + Vector2(0.0, -24.0)
 
-	var housing := Rect2(base.x - 38.0, core_pos.y, 76.0, 26.0)
+	var housing_w: float = 76.0 + float(furnace_tier - 1) * 14.0
+	var housing := Rect2(base.x - housing_w * 0.5, core_pos.y, housing_w, 26.0)
 	draw_rect(housing, _hull_side_left)
 	draw_rect(housing, _hull_outline, false, 2.0)
 
+	# Tier 2+ pressurized heat-exchanger side coils
+	if furnace_tier >= 2:
+		for sx in [-1.0, 1.0]:
+			var coil_x: float = base.x + sx * (housing_w * 0.5 + 8.0)
+			var coil := Rect2(coil_x - 7.0, core_pos.y - 4.0, 14.0, 24.0)
+			draw_rect(coil, _hull_side_right)
+			draw_rect(coil, _hull_accent, false, 1.8)
+
 	var core_col: Color = Color("#F4EFE6") if _furnace_hit_flash > 0.0 else _hull_accent
-	draw_circle(core_pos, 26.0, Color(core_col, 0.25))
-	draw_circle(core_pos, 16.0, core_col)
-	draw_circle(core_pos, 8.0, Color("#F4EFE6"))
-	draw_arc(core_pos, 18.0, 0.0, TAU, 20, _hull_outline, 2.0, true)
+	var glow_r: float = 26.0 + float(furnace_tier - 1) * 7.0
+	draw_circle(core_pos, glow_r, Color(core_col, 0.25 + float(furnace_tier - 1) * 0.06))
+	draw_circle(core_pos, 16.0 + float(furnace_tier - 1) * 2.0, core_col)
+	draw_circle(core_pos, 8.0 + float(furnace_tier - 1) * 1.5, Color("#F4EFE6"))
+	draw_arc(core_pos, 18.0 + float(furnace_tier - 1) * 2.0, 0.0, TAU, 20, _hull_outline, 2.0, true)
+
+	if furnace_tier >= 2:
+		draw_arc(core_pos, 25.0, 0.0, TAU, 24, Color(_hull_accent, 0.85), 1.8, true)
+	if furnace_tier >= 3:
+		draw_arc(core_pos, 32.0, 0.0, TAU, 28, Color("#F4EFE6", 0.85), 2.0, true)
 
 	# Compact HP bar when grappled or damaged
 	if is_grappled or furnace_hp < furnace_max_hp:
 		var bar_w: float = 116.0
 		var bar_h: float = 9.0
-		var bar_pos: Vector2 = core_pos + Vector2(-bar_w * 0.5, -36.0)
+		var bar_pos: Vector2 = core_pos + Vector2(-bar_w * 0.5, -42.0)
 		var frac: float = clampf(float(furnace_hp) / float(maxi(1, furnace_max_hp)), 0.0, 1.0)
 		draw_rect(Rect2(bar_pos, Vector2(bar_w, bar_h)), Color("#141518", 0.92))
 		if frac > 0.0:

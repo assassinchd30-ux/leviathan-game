@@ -81,6 +81,8 @@ func get_default_state() -> Dictionary:
 			"planks": 0,
 			"ore": 0,
 			"steel": 0,
+			"relics": 0,
+			"furnace_tier": 1,
 			"sector_coal_burn_multiplier": 1.0,
 			"food": 40.0,
 			"max_food": 100.0,
@@ -101,6 +103,11 @@ func get_default_state() -> Dictionary:
 			"buildings": [],
 			"workers": [],
 			"worker_roster": [],
+		},
+		"diplomacy": {
+			"reputations": {},
+			"raided_outposts": [],
+			"escort_claimed_outposts": [],
 		},
 		"forest": {
 			"sector_index": 0,
@@ -244,6 +251,8 @@ func get_slot_summary(slot_id: String) -> Dictionary:
 		"planks": int(titan.get("planks", 0)),
 		"ore": int(titan.get("ore", 0)),
 		"steel": int(titan.get("steel", 0)),
+		"relics": int(titan.get("relics", 0)),
+		"furnace_tier": clampi(int(titan.get("furnace_tier", 1)), 1, 3),
 		"food": ceili(float(titan.get("food", 40.0))),
 		"morale": int(round(float(titan.get("morale", 75.0)))),
 	}

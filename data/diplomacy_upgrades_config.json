@@ -1,0 +1,299 @@
+{
+  "starting_relics": 0,
+  "outpost_hail_radius_px": 560.0,
+  "outpost_core_radius_px": 115.0,
+  "reputation_min": -100,
+  "reputation_max": 100,
+  "reputation_tiers": [
+    {
+      "id": "hostile",
+      "name": "Hostile",
+      "min_rep": -100,
+      "max_rep": -20,
+      "price_multiplier": 1.35,
+      "can_trade": false,
+      "escort_unlocked": false,
+      "color": "#C95A5A"
+    },
+    {
+      "id": "wary",
+      "name": "Wary",
+      "min_rep": -19,
+      "max_rep": 19,
+      "price_multiplier": 1.15,
+      "can_trade": true,
+      "escort_unlocked": false,
+      "color": "#D99B66"
+    },
+    {
+      "id": "neutral",
+      "name": "Neutral",
+      "min_rep": 20,
+      "max_rep": 59,
+      "price_multiplier": 1.0,
+      "can_trade": true,
+      "escort_unlocked": false,
+      "color": "#F4EFE6"
+    },
+    {
+      "id": "allied",
+      "name": "Allied",
+      "min_rep": 60,
+      "max_rep": 100,
+      "price_multiplier": 0.75,
+      "can_trade": true,
+      "escort_unlocked": true,
+      "color": "#C88A6B"
+    }
+  ],
+  "outposts": [
+    {
+      "id": "timber_wardens",
+      "sector_index": 0,
+      "name": "Timber Wardens Outpost",
+      "short_name": "Timber Wardens",
+      "description": "Forest timberwrights and charcoal burners trading fuel and ancient forest relics.",
+      "position": [620.0, -540.0],
+      "starting_reputation": 25,
+      "accent_color": "#7FA87C",
+      "escort_units": ["vanguard", "rifleman"],
+      "gifts": [
+        {
+          "id": "gift_rations",
+          "label": "Gift Rations",
+          "cost_type": "food",
+          "cost_amount": 18,
+          "rep_gain": 20
+        },
+        {
+          "id": "gift_steel",
+          "label": "Gift Steel",
+          "cost_type": "steel",
+          "cost_amount": 2,
+          "rep_gain": 28
+        }
+      ],
+      "barter_offers": [
+        {
+          "id": "planks_to_coal",
+          "label": "Barter Coal Reserve",
+          "cost_type": "planks",
+          "cost_amount": 4,
+          "reward_type": "coal",
+          "reward_amount": 35,
+          "rep_gain": 4
+        },
+        {
+          "id": "rations_to_relic",
+          "label": "Acquire Forest Relic",
+          "cost_type": "food",
+          "cost_amount": 24,
+          "reward_type": "relics",
+          "reward_amount": 1,
+          "rep_gain": 6
+        },
+        {
+          "id": "planks_to_veteran",
+          "label": "Hire Warden Veteran",
+          "cost_type": "planks",
+          "cost_amount": 6,
+          "reward_type": "veteran_recruit",
+          "reward_amount": 45,
+          "bonus_unit": "vanguard",
+          "rep_gain": 5
+        }
+      ],
+      "raid": {
+        "required_squad_count": 2,
+        "rep_penalty": -55,
+        "squad_damage": 40,
+        "loot": {
+          "coal": 40,
+          "lumber": 35,
+          "planks": 8,
+          "ore": 10,
+          "steel": 2,
+          "relics": 1
+        }
+      }
+    },
+    {
+      "id": "cinder_guild",
+      "sector_index": 1,
+      "name": "Cinder Guild Foundry",
+      "short_name": "Cinder Guild",
+      "description": "Volcanic ridge smelters holding high-grade Coal, Relics, and hardened Riflemen.",
+      "position": [540.0, -520.0],
+      "starting_reputation": 10,
+      "accent_color": "#E07B4F",
+      "escort_units": ["rifleman", "rifleman"],
+      "gifts": [
+        {
+          "id": "gift_rations",
+          "label": "Gift Rations",
+          "cost_type": "food",
+          "cost_amount": 20,
+          "rep_gain": 22
+        },
+        {
+          "id": "gift_steel",
+          "label": "Gift Steel",
+          "cost_type": "steel",
+          "cost_amount": 3,
+          "rep_gain": 30
+        }
+      ],
+      "barter_offers": [
+        {
+          "id": "planks_to_coal",
+          "label": "Barter Cinder Coal",
+          "cost_type": "planks",
+          "cost_amount": 4,
+          "reward_type": "coal",
+          "reward_amount": 45,
+          "rep_gain": 4
+        },
+        {
+          "id": "steel_to_relic",
+          "label": "Acquire Cinder Relic",
+          "cost_type": "steel",
+          "cost_amount": 3,
+          "reward_type": "relics",
+          "reward_amount": 1,
+          "rep_gain": 6
+        },
+        {
+          "id": "rations_to_veteran",
+          "label": "Hire Guild Veteran",
+          "cost_type": "food",
+          "cost_amount": 22,
+          "reward_type": "veteran_recruit",
+          "reward_amount": 55,
+          "bonus_unit": "rifleman",
+          "rep_gain": 5
+        }
+      ],
+      "raid": {
+        "required_squad_count": 3,
+        "rep_penalty": -60,
+        "squad_damage": 55,
+        "loot": {
+          "coal": 55,
+          "lumber": 20,
+          "planks": 8,
+          "ore": 20,
+          "steel": 5,
+          "relics": 2
+        }
+      }
+    },
+    {
+      "id": "ironclad_clan",
+      "sector_index": 2,
+      "name": "Ironclad Clan Citadel",
+      "short_name": "Ironclad Clan",
+      "description": "Scrap-basin war-smiths hoarding pre-collapse Relics and heavy Breacher veterans.",
+      "position": [480.0, -530.0],
+      "starting_reputation": -5,
+      "accent_color": "#8CA6C2",
+      "escort_units": ["vanguard", "breacher"],
+      "gifts": [
+        {
+          "id": "gift_rations",
+          "label": "Gift Rations",
+          "cost_type": "food",
+          "cost_amount": 22,
+          "rep_gain": 20
+        },
+        {
+          "id": "gift_steel",
+          "label": "Gift Steel",
+          "cost_type": "steel",
+          "cost_amount": 3,
+          "rep_gain": 32
+        }
+      ],
+      "barter_offers": [
+        {
+          "id": "steel_to_coal",
+          "label": "Barter War Coal",
+          "cost_type": "steel",
+          "cost_amount": 2,
+          "reward_type": "coal",
+          "reward_amount": 55,
+          "rep_gain": 4
+        },
+        {
+          "id": "rations_to_relic",
+          "label": "Acquire Ironclad Relic",
+          "cost_type": "food",
+          "cost_amount": 28,
+          "reward_type": "relics",
+          "reward_amount": 1,
+          "rep_gain": 6
+        },
+        {
+          "id": "steel_to_veteran",
+          "label": "Hire Clan Veteran",
+          "cost_type": "steel",
+          "cost_amount": 3,
+          "reward_type": "veteran_recruit",
+          "reward_amount": 70,
+          "bonus_unit": "breacher",
+          "rep_gain": 5
+        }
+      ],
+      "raid": {
+        "required_squad_count": 4,
+        "rep_penalty": -65,
+        "squad_damage": 65,
+        "loot": {
+          "coal": 65,
+          "lumber": 15,
+          "planks": 10,
+          "ore": 30,
+          "steel": 8,
+          "relics": 2
+        }
+      }
+    }
+  ],
+  "heart_furnace_upgrades": [
+    {
+      "tier": 1,
+      "name": "Standard Iron Boiler",
+      "description": "Baseline coal furnace with standard hull pressure and deck balance tolerance.",
+      "max_hp": 600,
+      "coal_burn_multiplier": 1.0,
+      "tilt_threshold_tons": 6.0,
+      "max_imbalance_tons": 36.0,
+      "cost_steel": 0,
+      "cost_coal": 0,
+      "cost_relics": 0
+    },
+    {
+      "tier": 2,
+      "name": "Pressurized Relic Core",
+      "description": "+300 Furnace HP, -20% Coal burn while marching, and 2x deck balance tolerance before tilt.",
+      "max_hp": 900,
+      "coal_burn_multiplier": 0.8,
+      "tilt_threshold_tons": 12.0,
+      "max_imbalance_tons": 48.0,
+      "cost_steel": 4,
+      "cost_coal": 30,
+      "cost_relics": 1
+    },
+    {
+      "tier": 3,
+      "name": "Leviathan Super-Furnace",
+      "description": "+700 Furnace HP, -40% Coal burn while marching, and massive deck stability under heavy load.",
+      "max_hp": 1300,
+      "coal_burn_multiplier": 0.6,
+      "tilt_threshold_tons": 20.0,
+      "max_imbalance_tons": 64.0,
+      "cost_steel": 10,
+      "cost_coal": 50,
+      "cost_relics": 2
+    }
+  ]
+}

@@ -4,6 +4,7 @@ extends Node2D
 const CONFIG_PATH: String = "res://data/world_config.json"
 const HARVEST_CONFIG_PATH: String = "res://data/harvest_config.json"
 const SECTORS_CONFIG_PATH: String = "res://data/expedition_sectors_config.json"
+const DIPLOMACY_CONFIG_PATH: String = "res://data/diplomacy_upgrades_config.json"
 
 var map_width: float = 8000.0
 var map_height: float = 5400.0
@@ -26,9 +27,13 @@ var sector_spawn_pos: Vector2 = Vector2(-420.0, 0.0)
 var gateway_local_pos: Vector2 = Vector2(1360.0, 0.0)
 var gateway_trigger_radius: float = 265.0
 var gateway_clearing_radius: float = 340.0
+var outpost_hail_radius: float = 560.0
+var outpost_core_radius: float = 115.0
+var outpost_clearing_radius: float = 250.0
 
 var _sectors_root: Dictionary = {}
 var _sectors: Array[Dictionary] = []
+var _outposts_by_sector: Dictionary = {}
 var _node_types_cfg: Dictionary = {}
 var _radar_cfg: Dictionary = {}
 var _default_forest_colors: Dictionary = {}
@@ -47,6 +52,10 @@ var _tree_spawns: Array[Dictionary] = []
 var _vein_spawns: Array[Dictionary] = []
 var _tree_clusters: Array[ForestTreeCluster] = []
 var _vein_nodes: Array[ResourceVeinNode] = []
+var _active_outpost: CulturalOutpost = null
+var _active_outpost_cfg: Dictionary = {}
+var _active_outpost_local_pos: Vector2 = Vector2.ZERO
+var _has_active_outpost_pos: bool = false
 
 
 func _ready() -> void:
@@ -110,9 +119,23 @@ func load_config() -> void:
 			if item is Dictionary:
 				_sectors.append(item as Dictionary)
 
+	# Load Rival Culture Outposts per sector
+	var dip_cfg: Dictionary = _read_json_dict(DIPLOMACY_CONFIG_PATH)
+	outpost_hail_radius = maxf(240.0, float(dip_cfg.get("outpost_hail_radius_px", outpost_hail_radius)))
+	outpost_core_radius = maxf(64.0, float(dip_cfg.get("outpost_core_radius_px", outpost_core_radius)))
+	outpost_clearing_radius = maxf(outpost_core_radius + 120.0, 250.0)
+	_outposts_by_sector.clear()
+	var outposts_raw: Variant = dip_cfg.get("outposts", [])
+	if outposts_raw is Array:
+		for o_item in outposts_raw as Array:
+			if o_item is Dictionary:
+				var o_dict: Dictionary = o_item as Dictionary
+				var s_idx: int = int(o_dict.get("sector_index", 0))
+				_outposts_by_sector[s_idx] = o_dict.duplicate(true)
+
 
 func load_sector(sector_index: int, ysort_parent: Node2D) -> Dictionary:
-	# Remove existing Y-sorted trees and veins cleanly
+	# Remove existing Y-sorted trees, veins, and outpost cleanly
 	for cluster in _tree_clusters:
 		if is_instance_valid(cluster):
 			cluster.queue_free()
@@ -123,12 +146,20 @@ func load_sector(sector_index: int, ysort_parent: Node2D) -> Dictionary:
 			vein.queue_free()
 	_vein_nodes.clear()
 
+	if _active_outpost != null and is_instance_valid(_active_outpost):
+		_active_outpost.queue_free()
+	_active_outpost = null
+	_active_outpost_cfg = {}
+	_has_active_outpost_pos = false
+
 	if _sectors.is_empty():
 		current_sector_index = 0
+		_prepare_active_outpost_cfg(0)
 		_apply_palette(_default_forest_colors)
 		_generate_layout({})
 	else:
 		current_sector_index = clampi(sector_index, 0, _sectors.size() - 1)
+		_prepare_active_outpost_cfg(current_sector_index)
 		var sec_cfg: Dictionary = _sectors[current_sector_index]
 		rng_seed = int(sec_cfg.get("seed", rng_seed))
 		tree_cluster_count = maxi(0, int(sec_cfg.get("tree_cluster_count", tree_cluster_count)))
@@ -147,6 +178,22 @@ func load_sector(sector_index: int, ysort_parent: Node2D) -> Dictionary:
 	_spawn_sector_nodes(ysort_parent)
 	queue_redraw()
 	return get_current_sector_config()
+
+
+func _prepare_active_outpost_cfg(sector_idx: int) -> void:
+	if _outposts_by_sector.has(sector_idx):
+		var o_cfg: Dictionary = _outposts_by_sector[sector_idx] as Dictionary
+		_active_outpost_cfg = o_cfg.duplicate(true)
+		var pos_raw: Variant = o_cfg.get("position", [560.0, -520.0])
+		if pos_raw is Array and (pos_raw as Array).size() >= 2:
+			var arr: Array = pos_raw as Array
+			_active_outpost_local_pos = Vector2(float(arr[0]), float(arr[1]))
+		else:
+			_active_outpost_local_pos = Vector2(560.0, -520.0)
+		_has_active_outpost_pos = true
+	else:
+		_active_outpost_cfg = {}
+		_has_active_outpost_pos = false
 
 
 func _spawn_sector_nodes(ysort_parent: Node2D) -> void:
@@ -169,6 +216,23 @@ func _spawn_sector_nodes(ysort_parent: Node2D) -> void:
 		ysort_parent.add_child(vein)
 		vein.setup(v_type, cfg)
 		_vein_nodes.append(vein)
+
+	if _has_active_outpost_pos and not _active_outpost_cfg.is_empty():
+		var outpost := CulturalOutpost.new()
+		outpost.position = _active_outpost_local_pos
+		ysort_parent.add_child(outpost)
+		outpost.setup(_active_outpost_cfg, outpost_hail_radius, outpost_core_radius)
+		_active_outpost = outpost
+
+
+func get_active_outpost() -> CulturalOutpost:
+	if _active_outpost != null and is_instance_valid(_active_outpost):
+		return _active_outpost
+	return null
+
+
+func get_active_outpost_config() -> Dictionary:
+	return _active_outpost_cfg
 
 
 func get_sector_count() -> int:
@@ -401,6 +465,10 @@ func is_open_ground(world_pos: Vector2, tree_clearance: float = 68.0) -> bool:
 	if absf(local_pos.x) > half_w or absf(local_pos.y) > half_h:
 		return false
 
+	# Keep the Titan from stepping directly on top of the Outpost buildings while allowing approach inside hail range
+	if _has_active_outpost_pos and local_pos.distance_to(_active_outpost_local_pos) < outpost_core_radius:
+		return false
+
 	# Always allow marching directly into the Sector Gateway threshold
 	if local_pos.distance_to(gateway_local_pos) <= gateway_clearing_radius:
 		return true
@@ -435,6 +503,10 @@ func is_open_ground(world_pos: Vector2, tree_clearance: float = 68.0) -> bool:
 	return true
 
 
+func _is_in_outpost_clearing(pos: Vector2) -> bool:
+	return _has_active_outpost_pos and pos.distance_to(_active_outpost_local_pos) < outpost_clearing_radius
+
+
 func _apply_palette(colors: Dictionary) -> void:
 	_forest_colors = colors
 	_ground_base = Color(str(colors.get("ground_base", "#171C19")))
@@ -463,7 +535,7 @@ func _generate_layout(sec_cfg: Dictionary) -> void:
 	# Deterministic ground landmarks (rocky outcrops / basalt ridges)
 	for _i in range(landmark_count):
 		var pos := Vector2(rng.randf_range(-half_w, half_w), rng.randf_range(-half_h, half_h))
-		if pos.distance_to(gateway_local_pos) < gateway_clearing_radius:
+		if pos.distance_to(gateway_local_pos) < gateway_clearing_radius or _is_in_outpost_clearing(pos):
 			continue
 		var rx: float = rng.randf_range(52.0, 130.0)
 		var ry: float = rx * rng.randf_range(0.42, 0.56)
@@ -485,7 +557,7 @@ func _generate_layout(sec_cfg: Dictionary) -> void:
 	# Scrap metal debris piles for Cinder Ridge & Iron Wastes
 	for _s in range(scrap_count):
 		var spos := Vector2(rng.randf_range(-1650.0, 1650.0), rng.randf_range(-1050.0, 1050.0))
-		if _is_inside_clearing(spos) or spos.distance_to(gateway_local_pos) < gateway_clearing_radius:
+		if _is_inside_clearing(spos) or spos.distance_to(gateway_local_pos) < gateway_clearing_radius or _is_in_outpost_clearing(spos):
 			continue
 		_scrap_landmarks.append({
 			"pos": spos,
@@ -528,7 +600,7 @@ func _generate_layout(sec_cfg: Dictionary) -> void:
 	while placed < tree_cluster_count and attempts < max_attempts:
 		attempts += 1
 		var candidate := Vector2(rng.randf_range(-half_w, half_w), rng.randf_range(-half_h, half_h))
-		if _is_inside_clearing(candidate) or candidate.distance_to(gateway_local_pos) < gateway_clearing_radius:
+		if _is_inside_clearing(candidate) or candidate.distance_to(gateway_local_pos) < gateway_clearing_radius or _is_in_outpost_clearing(candidate):
 			continue
 		if _is_too_close(candidate, occupied_positions, 165.0):
 			continue
@@ -555,7 +627,7 @@ func _scatter_veins(
 	while placed < needed and attempts < max_attempts:
 		attempts += 1
 		var candidate := Vector2(rng.randf_range(-1620.0, 1520.0), rng.randf_range(-1040.0, 1040.0))
-		if _is_inside_clearing(candidate) or candidate.distance_to(gateway_local_pos) < gateway_clearing_radius:
+		if _is_inside_clearing(candidate) or candidate.distance_to(gateway_local_pos) < gateway_clearing_radius or _is_in_outpost_clearing(candidate):
 			continue
 		if _is_too_close(candidate, occupied, 155.0):
 			continue

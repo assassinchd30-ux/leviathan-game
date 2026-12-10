@@ -3,6 +3,7 @@ extends Node2D
 const ENEMY_CONFIG_PATH: String = "res://data/enemy_titan_config.json"
 const COMBAT_CONFIG_PATH: String = "res://data/combat_config.json"
 const CREW_ECONOMY_CONFIG_PATH: String = "res://data/crew_economy_config.json"
+const DIPLOMACY_CONFIG_PATH: String = "res://data/diplomacy_upgrades_config.json"
 
 @onready var _background: ColorRect = $BackgroundLayer/Background
 @onready var _forest_ground: TimberForestGround = $World/TimberForestGround
@@ -26,6 +27,8 @@ const CREW_ECONOMY_CONFIG_PATH: String = "res://data/crew_economy_config.json"
 @onready var _food_value_label: Label = $HudLayer/SafeAreaMargin/TopLeftHud/TopRow2/FoodPanel/FoodVBox/FoodHeader/FoodValueLabel
 @onready var _pantry_value_label: Label = $HudLayer/SafeAreaMargin/TopLeftHud/TopRow2/FoodPanel/FoodVBox/PantryValueLabel
 @onready var _morale_value_label: Label = $HudLayer/SafeAreaMargin/TopLeftHud/TopRow2/MoralePanel/MoraleVBox/MoraleValueLabel
+@onready var _relics_value_label: Label = $HudLayer/SafeAreaMargin/TopLeftHud/TopRow2/RelicsPanel/RelicsVBox/RelicsValueLabel
+@onready var _furnace_tier_label: Label = $HudLayer/SafeAreaMargin/TopLeftHud/TopRow2/FurnacePanel/FurnaceVBox/FurnaceTierLabel
 @onready var _tile_coord_label: Label = $HudLayer/SafeAreaMargin/TopLeftHud/TopRow2/TileCoordPanel/TileCoordLabel
 @onready var _status_alert_panel: PanelContainer = $HudLayer/SafeAreaMargin/TopLeftHud/StatusAlertPanel
 @onready var _status_alert_label: Label = $HudLayer/SafeAreaMargin/TopLeftHud/StatusAlertPanel/StatusAlertLabel
@@ -53,6 +56,7 @@ const CREW_ECONOMY_CONFIG_PATH: String = "res://data/crew_economy_config.json"
 @onready var _vanguard_button: Button = $HudLayer/SafeAreaMargin/SquadDockPanel/SquadVBox/SquadButtons/VanguardButton
 @onready var _rifleman_button: Button = $HudLayer/SafeAreaMargin/SquadDockPanel/SquadVBox/SquadButtons/RiflemanButton
 @onready var _breacher_button: Button = $HudLayer/SafeAreaMargin/SquadDockPanel/SquadVBox/SquadButtons/BreacherButton
+@onready var _hail_outpost_button: Button = $HudLayer/SafeAreaMargin/BottomRightHud/HailOutpostButton
 @onready var _fire_harpoons_button: Button = $HudLayer/SafeAreaMargin/BottomRightHud/FireHarpoonsButton
 @onready var _anchor_button: Button = $HudLayer/SafeAreaMargin/BottomRightHud/AnchorButton
 @onready var _battle_result_overlay: ColorRect = $HudLayer/BattleResultOverlay
@@ -71,13 +75,32 @@ const CREW_ECONOMY_CONFIG_PATH: String = "res://data/crew_economy_config.json"
 @onready var _load_tab_button: Button = $HudLayer/PauseMenuOverlay/PauseCenter/PauseCard/PauseVBox/PauseTabs/LoadTabButton
 @onready var _pause_slots_vbox: VBoxContainer = $HudLayer/PauseMenuOverlay/PauseCenter/PauseCard/PauseVBox/PauseSlotsVBox
 @onready var _pause_feedback_label: Label = $HudLayer/PauseMenuOverlay/PauseCenter/PauseCard/PauseVBox/PauseFeedbackLabel
+@onready var _outpost_overlay: ColorRect = $HudLayer/OutpostModalOverlay
+@onready var _outpost_title_label: Label = $HudLayer/OutpostModalOverlay/OutpostCenter/OutpostCard/OutpostVBox/OutpostHeader/OutpostHeaderLeft/OutpostTitleLabel
+@onready var _outpost_desc_label: Label = $HudLayer/OutpostModalOverlay/OutpostCenter/OutpostCard/OutpostVBox/OutpostHeader/OutpostHeaderLeft/OutpostDescLabel
+@onready var _outpost_close_button: Button = $HudLayer/OutpostModalOverlay/OutpostCenter/OutpostCard/OutpostVBox/OutpostHeader/OutpostCloseButton
+@onready var _outpost_rep_badge_label: Label = $HudLayer/OutpostModalOverlay/OutpostCenter/OutpostCard/OutpostVBox/OutpostRepRow/OutpostRepBadgeLabel
+@onready var _outpost_rep_bar: ProgressBar = $HudLayer/OutpostModalOverlay/OutpostCenter/OutpostCard/OutpostVBox/OutpostRepRow/OutpostRepBar
+@onready var _outpost_tab_button: Button = $HudLayer/OutpostModalOverlay/OutpostCenter/OutpostCard/OutpostVBox/OutpostTabs/OutpostTabButton
+@onready var _furnace_tab_button: Button = $HudLayer/OutpostModalOverlay/OutpostCenter/OutpostCard/OutpostVBox/OutpostTabs/FurnaceTabButton
+@onready var _outpost_content_vbox: VBoxContainer = $HudLayer/OutpostModalOverlay/OutpostCenter/OutpostCard/OutpostVBox/OutpostContentVBox
+@onready var _outpost_feedback_label: Label = $HudLayer/OutpostModalOverlay/OutpostCenter/OutpostCard/OutpostVBox/OutpostFeedbackLabel
 
 var _alert_tween: Tween = null
 var _selected_build_id: String = ""
 var _demolish_mode: bool = false
 var _pause_tab_mode: String = "save"
+var _outpost_tab_mode: String = "outpost"
 var _gateway_prompt_dismissed: bool = false
 var _sector_reinforce_mult: float = 1.0
+
+var _diplomacy_config: Dictionary = {}
+var _rep_tiers: Array[Dictionary] = []
+var _rep_min: int = -100
+var _rep_max: int = 100
+var _outpost_reputations: Dictionary = {}
+var _raided_outposts: Dictionary = {}
+var _escort_claimed_outposts: Dictionary = {}
 
 var _speech_lines: Dictionary = {}
 var _speech_duration_sec: float = 3.0
@@ -121,6 +144,7 @@ func _ready() -> void:
 	_load_enemy_config()
 	_load_combat_config()
 	_load_crew_economy_config()
+	_load_diplomacy_config()
 
 	_background.color = _deck_grid.background_color
 	_tile_coord_label.add_theme_color_override("font_color", _deck_grid.label_text_color)
@@ -130,7 +154,7 @@ func _ready() -> void:
 	_titan_chassis.mount_deck(_deck_grid, _deck_buildings)
 	_titan_chassis.set_worker_container(_ysort_layer)
 	_titan_chassis.set_forest_ground(_forest_ground)
-	_titan_chassis.set_furnace_max_hp(_player_furnace_max_hp)
+	_titan_chassis.apply_furnace_tier(_titan_chassis.furnace_tier, false)
 	_titan_chassis.ore = _forest_ground.starting_ore
 	_apply_sector_config(sec_cfg, true)
 	_harpoon_bridge.configure(_enemy_config)
@@ -145,6 +169,7 @@ func _ready() -> void:
 
 	_camera.focus_world_position(_deck_grid.get_grid_center_global(), true)
 	_camera.register_ui_blocker(_anchor_button)
+	_camera.register_ui_blocker(_hail_outpost_button)
 	_camera.register_ui_blocker(_fire_harpoons_button)
 	_camera.register_ui_blocker(_radar_toggle_button)
 	_camera.register_ui_blocker(_radar_drawer_panel)
@@ -157,6 +182,7 @@ func _ready() -> void:
 	_camera.register_ui_blocker(_battle_result_overlay)
 	_camera.register_ui_blocker(_sector_gateway_overlay)
 	_camera.register_ui_blocker(_pause_overlay)
+	_camera.register_ui_blocker(_outpost_overlay)
 	_camera.short_tap.connect(_on_camera_short_tap)
 	_camera.pointer_hover.connect(_on_camera_pointer_hover)
 
@@ -166,6 +192,8 @@ func _ready() -> void:
 	_titan_chassis.planks_changed.connect(_on_planks_changed)
 	_titan_chassis.ore_changed.connect(_on_ore_changed)
 	_titan_chassis.steel_changed.connect(_on_steel_changed)
+	_titan_chassis.relics_changed.connect(_on_relics_changed)
+	_titan_chassis.furnace_upgraded.connect(_on_furnace_upgraded)
 	_titan_chassis.worker_promoted.connect(_on_worker_promoted)
 	_titan_chassis.crew_economy_changed.connect(_on_crew_economy_changed)
 	_titan_chassis.crew_speech_event.connect(_on_crew_speech_event)
@@ -181,6 +209,7 @@ func _ready() -> void:
 	_harpoon_bridge.bridge_locked.connect(_on_bridge_locked)
 
 	_anchor_button.pressed.connect(_on_anchor_button_pressed)
+	_hail_outpost_button.pressed.connect(_on_hail_outpost_pressed)
 	_fire_harpoons_button.pressed.connect(_on_fire_harpoons_pressed)
 	_radar_toggle_button.toggled.connect(_on_radar_toggled)
 	_summon_rival_button.pressed.connect(_on_summon_rival_pressed)
@@ -190,6 +219,9 @@ func _ready() -> void:
 	_quick_save_button.pressed.connect(_on_quick_save_pressed)
 	_save_tab_button.pressed.connect(func() -> void: _set_pause_tab("save"))
 	_load_tab_button.pressed.connect(func() -> void: _set_pause_tab("load"))
+	_outpost_close_button.pressed.connect(_close_outpost_modal)
+	_outpost_tab_button.pressed.connect(func() -> void: _set_outpost_tab("outpost"))
+	_furnace_tab_button.pressed.connect(func() -> void: _set_outpost_tab("furnace"))
 	_build_drawer_toggle_button.toggled.connect(_on_build_drawer_toggled)
 	_build_sawmill_button.toggled.connect(func(on: bool) -> void: _on_build_option_toggled("sawmill", on))
 	_build_coop_button.toggled.connect(func(on: bool) -> void: _on_build_option_toggled("poultry_coop", on))
@@ -207,13 +239,16 @@ func _ready() -> void:
 
 	_mute_button.set_muted_visual(AudioManager.is_muted)
 	_status_alert_panel.visible = false
+	_hail_outpost_button.visible = false
 	_fire_harpoons_button.visible = false
 	_build_drawer_panel.visible = false
 	_radar_drawer_panel.visible = false
 	_battle_result_overlay.visible = false
 	_sector_gateway_overlay.visible = false
 	_pause_overlay.visible = false
+	_outpost_overlay.visible = false
 	_pause_feedback_label.text = ""
+	_outpost_feedback_label.text = ""
 	_update_build_button_labels()
 	_update_squad_dock_labels()
 	_on_active_tile_changed(_deck_grid.active_tile)
@@ -222,6 +257,8 @@ func _ready() -> void:
 	_on_planks_changed(_titan_chassis.planks)
 	_on_ore_changed(_titan_chassis.ore)
 	_on_steel_changed(_titan_chassis.steel)
+	_on_relics_changed(_titan_chassis.relics)
+	_update_furnace_tier_badge()
 	_on_crew_economy_changed(
 		_titan_chassis.food,
 		_titan_chassis.max_food,
@@ -232,6 +269,7 @@ func _ready() -> void:
 	)
 	_on_balance_changed(0.0, 0.0, 0.0, 0.0)
 	_on_anchor_state_changed(_titan_chassis.anchor_state)
+	_update_outpost_proximity()
 
 
 func _notification(what: int) -> void:
@@ -286,6 +324,66 @@ func _load_crew_economy_config() -> void:
 	_speech_lines = lines_raw if lines_raw is Dictionary else {}
 
 
+func _load_diplomacy_config() -> void:
+	_diplomacy_config = _read_json_dict(DIPLOMACY_CONFIG_PATH)
+	_rep_min = int(_diplomacy_config.get("reputation_min", -100))
+	_rep_max = int(_diplomacy_config.get("reputation_max", 100))
+
+	_rep_tiers.clear()
+	var tiers_raw: Variant = _diplomacy_config.get("reputation_tiers", [])
+	if tiers_raw is Array:
+		for item in tiers_raw as Array:
+			if item is Dictionary:
+				_rep_tiers.append((item as Dictionary).duplicate(true))
+	if _rep_tiers.is_empty():
+		_rep_tiers = [
+			{ "id": "hostile", "name": "Hostile", "min_rep": -100, "max_rep": -20, "price_multiplier": 1.35, "can_trade": false, "escort_unlocked": false, "color": "#C95A5A" },
+			{ "id": "wary", "name": "Wary", "min_rep": -19, "max_rep": 19, "price_multiplier": 1.15, "can_trade": true, "escort_unlocked": false, "color": "#D99B66" },
+			{ "id": "neutral", "name": "Neutral", "min_rep": 20, "max_rep": 59, "price_multiplier": 1.0, "can_trade": true, "escort_unlocked": false, "color": "#F4EFE6" },
+			{ "id": "allied", "name": "Allied", "min_rep": 60, "max_rep": 100, "price_multiplier": 0.75, "can_trade": true, "escort_unlocked": true, "color": "#C88A6B" },
+		]
+
+	_outpost_reputations.clear()
+	var outposts_raw: Variant = _diplomacy_config.get("outposts", [])
+	if outposts_raw is Array:
+		for o_item in outposts_raw as Array:
+			if o_item is Dictionary:
+				var o_dict: Dictionary = o_item as Dictionary
+				var o_id: String = str(o_dict.get("id", ""))
+				if not o_id.is_empty():
+					_outpost_reputations[o_id] = clampi(int(o_dict.get("starting_reputation", 0)), _rep_min, _rep_max)
+
+
+func _get_outpost_reputation(outpost_id: String, fallback_rep: int = 0) -> int:
+	if _outpost_reputations.has(outpost_id):
+		return clampi(int(_outpost_reputations[outpost_id]), _rep_min, _rep_max)
+	return clampi(fallback_rep, _rep_min, _rep_max)
+
+
+func _set_outpost_reputation(outpost_id: String, new_rep: int) -> void:
+	if outpost_id.is_empty():
+		return
+	_outpost_reputations[outpost_id] = clampi(new_rep, _rep_min, _rep_max)
+	_update_outpost_proximity()
+
+
+func _resolve_reputation_tier(rep_value: int) -> Dictionary:
+	for tier in _rep_tiers:
+		var lo: int = int(tier.get("min_rep", -100))
+		var hi: int = int(tier.get("max_rep", 100))
+		if rep_value >= lo and rep_value <= hi:
+			return tier
+	return _rep_tiers[0]
+
+
+func _is_outpost_raided(outpost_id: String) -> bool:
+	return _raided_outposts.has(outpost_id)
+
+
+func _is_outpost_escort_claimed(outpost_id: String) -> bool:
+	return _escort_claimed_outposts.has(outpost_id)
+
+
 func _apply_sector_config(sec_cfg: Dictionary, reset_rival_timer: bool) -> void:
 	var burn_mult: float = maxf(0.25, float(sec_cfg.get("coal_burn_multiplier", 1.0)))
 	_titan_chassis.set_sector_modifiers(burn_mult)
@@ -299,6 +397,8 @@ func _apply_sector_config(sec_cfg: Dictionary, reset_rival_timer: bool) -> void:
 
 
 func _build_radar_snapshot() -> Dictionary:
+	var outpost: CulturalOutpost = _forest_ground.get_active_outpost()
+	var outpost_active: bool = outpost != null
 	return {
 		"titan_pos": _titan_chassis.global_position,
 		"titan_anchored": _titan_chassis.anchor_state == TitanChassis.AnchorState.ANCHORED,
@@ -306,6 +406,10 @@ func _build_radar_snapshot() -> Dictionary:
 		"has_next_sector": _forest_ground.has_next_sector(),
 		"enemy_active": _enemy_titan != null and is_instance_valid(_enemy_titan),
 		"enemy_pos": _enemy_titan.global_position if (_enemy_titan != null and is_instance_valid(_enemy_titan)) else Vector2.ZERO,
+		"outpost_active": outpost_active,
+		"outpost_pos": outpost.global_position if outpost_active else Vector2.ZERO,
+		"outpost_color": outpost.accent_color if outpost_active else Color("#C88A6B"),
+		"outpost_raided": _is_outpost_raided(outpost.outpost_id) if outpost_active else false,
 		"nodes": _forest_ground.get_radar_nodes(),
 	}
 
@@ -315,6 +419,556 @@ func _on_radar_toggled(toggled_on: bool) -> void:
 	_radar_drawer_panel.visible = toggled_on
 	_radar_toggle_button.text = "Radar  ▲" if toggled_on else "Radar  ▼"
 	_radar_minimap.set_active(toggled_on)
+
+
+func _update_outpost_proximity() -> void:
+	var outpost: CulturalOutpost = _forest_ground.get_active_outpost()
+	if outpost == null:
+		_hail_outpost_button.visible = false
+		return
+
+	var o_cfg: Dictionary = _forest_ground.get_active_outpost_config()
+	var o_id: String = outpost.outpost_id
+	var rep: int = _get_outpost_reputation(o_id, int(o_cfg.get("starting_reputation", 0)))
+	var tier: Dictionary = _resolve_reputation_tier(rep)
+	var raided: bool = _is_outpost_raided(o_id)
+	var in_range: bool = outpost.is_world_pos_in_hail_range(_titan_chassis.global_position) and not _titan_chassis.is_grappled
+
+	outpost.set_status(
+		str(tier.get("name", "Neutral")),
+		Color(str(tier.get("color", "#F4EFE6"))),
+		raided,
+		in_range
+	)
+
+	_hail_outpost_button.visible = in_range
+	if in_range:
+		if _titan_chassis.anchor_state == TitanChassis.AnchorState.ANCHORED:
+			_hail_outpost_button.text = "Hail Outpost"
+		else:
+			_hail_outpost_button.text = "Anchor to Hail"
+
+
+func _on_hail_outpost_pressed() -> void:
+	if _pause_overlay.visible or _battle_result_overlay.visible or _sector_gateway_overlay.visible or _outpost_overlay.visible:
+		return
+	var outpost: CulturalOutpost = _forest_ground.get_active_outpost()
+	if outpost == null or not outpost.is_world_pos_in_hail_range(_titan_chassis.global_position):
+		return
+	AudioManager.play_sfx("ui_click")
+	if _titan_chassis.anchor_state != TitanChassis.AnchorState.ANCHORED:
+		_show_status_alert("Drop Anchor near the outpost to hail!")
+		return
+	_open_outpost_modal("outpost")
+
+
+func _open_outpost_modal(tab_mode: String = "outpost") -> void:
+	get_tree().paused = true
+	_outpost_feedback_label.text = ""
+	_outpost_overlay.visible = true
+	_set_outpost_tab(tab_mode)
+
+
+func _close_outpost_modal() -> void:
+	AudioManager.play_sfx("ui_click")
+	_outpost_overlay.visible = false
+	get_tree().paused = false
+	_update_outpost_proximity()
+
+
+func _set_outpost_tab(mode: String) -> void:
+	_outpost_tab_mode = mode
+	_outpost_tab_button.set_pressed_no_signal(mode == "outpost")
+	_furnace_tab_button.set_pressed_no_signal(mode == "furnace")
+	_refresh_outpost_modal()
+
+
+func _refresh_outpost_modal() -> void:
+	var o_cfg: Dictionary = _forest_ground.get_active_outpost_config()
+	var o_id: String = str(o_cfg.get("id", ""))
+	var o_name: String = str(o_cfg.get("name", "Rival Culture Outpost"))
+	var o_desc: String = str(o_cfg.get("description", ""))
+	var rep: int = _get_outpost_reputation(o_id, int(o_cfg.get("starting_reputation", 0)))
+	var tier: Dictionary = _resolve_reputation_tier(rep)
+	var tier_name: String = str(tier.get("name", "Neutral"))
+	var tier_color: Color = Color(str(tier.get("color", "#F4EFE6")))
+	var price_mult: float = float(tier.get("price_multiplier", 1.0))
+	var can_trade: bool = bool(tier.get("can_trade", true))
+	var escort_unlocked: bool = bool(tier.get("escort_unlocked", false))
+	var raided: bool = _is_outpost_raided(o_id)
+
+	_outpost_title_label.text = o_name.to_upper()
+	_outpost_desc_label.text = o_desc
+	var rate_note: String = "RAIDED" if raided else (
+		"TRADE LOCKED" if not can_trade else (
+			"-25% ALLIED DISCOUNT" if price_mult < 0.9 else (
+				"+15% WARY MARKUP" if price_mult > 1.05 else "STANDARD RATES"
+			)
+		)
+	)
+	_outpost_rep_badge_label.text = "STANDING: %s (%d)  •  %s" % [tier_name.to_upper(), rep, rate_note]
+	_outpost_rep_badge_label.add_theme_color_override("font_color", Color("#C95A5A") if raided else tier_color)
+	_outpost_rep_bar.min_value = float(_rep_min)
+	_outpost_rep_bar.max_value = float(_rep_max)
+	_outpost_rep_bar.value = float(rep)
+	_furnace_tab_button.text = "Heart Furnace Upgrades (Tier %d)" % _titan_chassis.furnace_tier
+
+	for child in _outpost_content_vbox.get_children():
+		child.queue_free()
+
+	if _outpost_tab_mode == "furnace":
+		_populate_furnace_tab()
+	else:
+		_populate_outpost_tab(o_cfg, o_id, price_mult, can_trade, escort_unlocked, raided)
+
+
+func _populate_outpost_tab(
+	o_cfg: Dictionary,
+	o_id: String,
+	price_mult: float,
+	can_trade: bool,
+	escort_unlocked: bool,
+	raided: bool
+) -> void:
+	if raided:
+		var raided_card: PanelContainer = _make_modal_row_panel()
+		var r_vbox := VBoxContainer.new()
+		r_vbox.add_theme_constant_override("separation", 8)
+		raided_card.add_child(r_vbox)
+		var r_lbl := Label.new()
+		r_lbl.text = "This outpost has been raided and its garrison dispersed. Barter and diplomacy are unavailable here."
+		r_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		r_lbl.add_theme_font_size_override("font_size", 17)
+		r_lbl.add_theme_color_override("font_color", Color("#C95A5A"))
+		r_vbox.add_child(r_lbl)
+		var switch_btn: Button = _make_modal_action_button("Open Heart Furnace Upgrades", 260, 44)
+		switch_btn.pressed.connect(func() -> void:
+			AudioManager.play_sfx("ui_click")
+			_set_outpost_tab("furnace")
+		)
+		r_vbox.add_child(switch_btn)
+		_outpost_content_vbox.add_child(raided_card)
+		return
+
+	# Barter Offers
+	var offers_raw: Variant = o_cfg.get("barter_offers", [])
+	if offers_raw is Array:
+		for offer_item in offers_raw as Array:
+			if not (offer_item is Dictionary):
+				continue
+			var offer: Dictionary = offer_item as Dictionary
+			var cost_type: String = str(offer.get("cost_type", "planks"))
+			var base_cost: float = maxf(1.0, float(offer.get("cost_amount", 4)))
+			var eff_cost: int = maxi(1, int(round(base_cost * price_mult)))
+			var reward_type: String = str(offer.get("reward_type", "coal"))
+			var reward_amt: int = maxi(1, int(offer.get("reward_amount", 10)))
+			var bonus_unit: String = str(offer.get("bonus_unit", ""))
+			var rep_gain: int = int(offer.get("rep_gain", 4))
+
+			var row: PanelContainer = _make_modal_row_panel()
+			var hbox := HBoxContainer.new()
+			hbox.add_theme_constant_override("separation", 12)
+			row.add_child(hbox)
+
+			var info := VBoxContainer.new()
+			info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			info.add_theme_constant_override("separation", 2)
+			hbox.add_child(info)
+
+			var title := Label.new()
+			title.text = str(offer.get("label", "Barter Trade"))
+			title.add_theme_font_size_override("font_size", 18)
+			title.add_theme_color_override("font_color", Color("#F4EFE6"))
+			info.add_child(title)
+
+			var reward_text: String = ""
+			if reward_type == "veteran_recruit":
+				reward_text = "+%d Worker XP & Free %s" % [reward_amt, bonus_unit.capitalize()]
+			else:
+				reward_text = "+%d %s" % [reward_amt, _format_resource_name(reward_type)]
+			var sub := Label.new()
+			sub.text = "Pay %d %s  →  %s  (+%d Rep)" % [eff_cost, _format_resource_name(cost_type), reward_text, rep_gain]
+			sub.add_theme_font_size_override("font_size", 14)
+			sub.add_theme_color_override("font_color", Color("#C88A6B"))
+			info.add_child(sub)
+
+			var btn: Button = _make_modal_action_button("Trade" if can_trade else "Hostile", 122, 42)
+			btn.disabled = (not can_trade) or (not _titan_chassis.has_resource_amount(cost_type, float(eff_cost)))
+			btn.pressed.connect(func() -> void:
+				_execute_barter_offer(o_id, offer, eff_cost)
+			)
+			hbox.add_child(btn)
+			_outpost_content_vbox.add_child(row)
+
+	# Diplomacy Gifts, Allied Escort & Raid Action Row
+	var actions_panel: PanelContainer = _make_modal_row_panel()
+	var actions_vbox := VBoxContainer.new()
+	actions_vbox.add_theme_constant_override("separation", 8)
+	actions_panel.add_child(actions_vbox)
+
+	var sec_lbl := Label.new()
+	sec_lbl.text = "DIPLOMACY, ESCORT SUPPORT & RAID"
+	sec_lbl.add_theme_font_size_override("font_size", 14)
+	sec_lbl.add_theme_color_override("font_color", Color("#C88A6B"))
+	actions_vbox.add_child(sec_lbl)
+
+	var btn_row := HBoxContainer.new()
+	btn_row.add_theme_constant_override("separation", 8)
+	actions_vbox.add_child(btn_row)
+
+	var gifts_raw: Variant = o_cfg.get("gifts", [])
+	if gifts_raw is Array:
+		for g_item in gifts_raw as Array:
+			if not (g_item is Dictionary):
+				continue
+			var gift: Dictionary = g_item as Dictionary
+			var g_cost_type: String = str(gift.get("cost_type", "food"))
+			var g_cost_amt: int = maxi(1, int(gift.get("cost_amount", 15)))
+			var g_rep: int = int(gift.get("rep_gain", 20))
+			var g_btn: Button = _make_modal_action_button(
+				"%s\n-%d %s (+%d Rep)" % [str(gift.get("label", "Gift")), g_cost_amt, _format_resource_name(g_cost_type), g_rep],
+				176,
+				52
+			)
+			g_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			g_btn.disabled = not _titan_chassis.has_resource_amount(g_cost_type, float(g_cost_amt))
+			g_btn.pressed.connect(func() -> void:
+				_execute_outpost_gift(o_id, gift)
+			)
+			btn_row.add_child(g_btn)
+
+	# Call Allied Escort (unlocked at Allied standing)
+	var escort_claimed: bool = _is_outpost_escort_claimed(o_id)
+	var escort_text: String = "Escort Deployed" if escort_claimed else (
+		"Call Allied Escort\n(Free 2 Soldiers)" if escort_unlocked else "Allied Escort\n(Need 60+ Rep)"
+	)
+	var escort_btn: Button = _make_modal_action_button(escort_text, 176, 52)
+	escort_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	escort_btn.disabled = (not escort_unlocked) or escort_claimed
+	escort_btn.pressed.connect(func() -> void:
+		_execute_call_allied_escort(o_id, o_cfg)
+	)
+	btn_row.add_child(escort_btn)
+
+	# Raid Outpost with Boarding Squad
+	var raid_raw: Variant = o_cfg.get("raid", {})
+	var raid_cfg: Dictionary = raid_raw if raid_raw is Dictionary else {}
+	var req_squad: int = maxi(1, int(raid_cfg.get("required_squad_count", 2)))
+	var active_squad_count: int = _get_alive_player_squad_count()
+	var raid_btn: Button = _make_modal_action_button(
+		"Raid Outpost\nSquad %d / %d" % [active_squad_count, req_squad],
+		176,
+		52
+	)
+	raid_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	raid_btn.add_theme_color_override("font_color", Color("#E89090"))
+	raid_btn.pressed.connect(func() -> void:
+		_execute_outpost_raid(o_id, o_cfg)
+	)
+	btn_row.add_child(raid_btn)
+
+	_outpost_content_vbox.add_child(actions_panel)
+
+
+func _populate_furnace_tab() -> void:
+	var cur_info: Dictionary = _titan_chassis.get_furnace_tier_info(_titan_chassis.furnace_tier)
+	var next_info: Dictionary = _titan_chassis.get_next_furnace_tier_info()
+
+	# Current Heart Furnace status card
+	var cur_panel: PanelContainer = _make_modal_row_panel()
+	var cur_vbox := VBoxContainer.new()
+	cur_vbox.add_theme_constant_override("separation", 4)
+	cur_panel.add_child(cur_vbox)
+
+	var cur_title := Label.new()
+	cur_title.text = "ACTIVE HEART FURNACE — TIER %d: %s" % [_titan_chassis.furnace_tier, str(cur_info.get("name", "Boiler")).to_upper()]
+	cur_title.add_theme_font_size_override("font_size", 18)
+	cur_title.add_theme_color_override("font_color", Color("#C88A6B"))
+	cur_vbox.add_child(cur_title)
+
+	var eff_pct: int = int(round((1.0 - _titan_chassis.furnace_coal_burn_multiplier) * 100.0))
+	var cur_stats := Label.new()
+	cur_stats.text = "Max Furnace HP: %d   |   Coal Burn: -%d%%   |   Balance Tolerance: ±%dt (Max ±%dt)" % [
+		_titan_chassis.furnace_max_hp,
+		eff_pct,
+		int(round(_titan_chassis.tilt_threshold_tons)),
+		int(round(_titan_chassis.max_imbalance_tons)),
+	]
+	cur_stats.add_theme_font_size_override("font_size", 15)
+	cur_stats.add_theme_color_override("font_color", Color("#F4EFE6"))
+	cur_vbox.add_child(cur_stats)
+
+	var stock_lbl := Label.new()
+	stock_lbl.text = "Available Stockpile:  Steel %d   |   Coal %d   |   Relics %d" % [
+		_titan_chassis.steel,
+		ceili(_titan_chassis.coal),
+		_titan_chassis.relics,
+	]
+	stock_lbl.add_theme_font_size_override("font_size", 14)
+	stock_lbl.add_theme_color_override("font_color", Color("#F4EFE6", 0.78))
+	cur_vbox.add_child(stock_lbl)
+	_outpost_content_vbox.add_child(cur_panel)
+
+	# Next Tier Upgrade card
+	var up_panel: PanelContainer = _make_modal_row_panel()
+	var up_vbox := VBoxContainer.new()
+	up_vbox.add_theme_constant_override("separation", 8)
+	up_panel.add_child(up_vbox)
+
+	if next_info.is_empty():
+		var max_lbl := Label.new()
+		max_lbl.text = "MAXIMUM HEART FURNACE TIER REACHED (TIER %d)" % _titan_chassis.furnace_tier
+		max_lbl.add_theme_font_size_override("font_size", 19)
+		max_lbl.add_theme_color_override("font_color", Color("#C88A6B"))
+		max_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		up_vbox.add_child(max_lbl)
+	else:
+		var next_tier: int = int(next_info.get("tier", _titan_chassis.furnace_tier + 1))
+		var next_title := Label.new()
+		next_title.text = "NEXT UPGRADE — TIER %d: %s" % [next_tier, str(next_info.get("name", "Upgrade")).to_upper()]
+		next_title.add_theme_font_size_override("font_size", 18)
+		next_title.add_theme_color_override("font_color", Color("#F4EFE6"))
+		up_vbox.add_child(next_title)
+
+		var next_desc := Label.new()
+		next_desc.text = str(next_info.get("description", ""))
+		next_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		next_desc.add_theme_font_size_override("font_size", 15)
+		next_desc.add_theme_color_override("font_color", Color("#F4EFE6", 0.85))
+		up_vbox.add_child(next_desc)
+
+		var next_eff: int = int(round((1.0 - float(next_info.get("coal_burn_multiplier", 1.0))) * 100.0))
+		var next_stats := Label.new()
+		next_stats.text = "New Specs:  %d HP   |   -%d%% Coal Burn   |   ±%dt Free Tilt Tolerance (Max ±%dt)" % [
+			int(next_info.get("max_hp", 900)),
+			next_eff,
+			int(round(float(next_info.get("tilt_threshold_tons", 12.0)))),
+			int(round(float(next_info.get("max_imbalance_tons", 48.0)))),
+		]
+		next_stats.add_theme_font_size_override("font_size", 15)
+		next_stats.add_theme_color_override("font_color", Color("#C88A6B"))
+		up_vbox.add_child(next_stats)
+
+		var req_steel: int = int(next_info.get("cost_steel", 0))
+		var req_coal: int = int(next_info.get("cost_coal", 0))
+		var req_relics: int = int(next_info.get("cost_relics", 0))
+		var cost_lbl := Label.new()
+		cost_lbl.text = "Upgrade Cost:  %d Steel Plates   +   %d Coal   +   %d Relic%s" % [
+			req_steel,
+			req_coal,
+			req_relics,
+			"" if req_relics == 1 else "s",
+		]
+		cost_lbl.add_theme_font_size_override("font_size", 16)
+		cost_lbl.add_theme_color_override("font_color", Color("#F4EFE6"))
+		up_vbox.add_child(cost_lbl)
+
+		var check: Dictionary = _titan_chassis.can_upgrade_furnace()
+		var up_btn: Button = _make_modal_action_button("Upgrade Heart Furnace to Tier %d" % next_tier, 360, 52)
+		up_btn.disabled = not bool(check.get("ok", false))
+		up_btn.pressed.connect(_on_upgrade_furnace_pressed)
+		up_vbox.add_child(up_btn)
+
+	_outpost_content_vbox.add_child(up_panel)
+
+
+func _execute_barter_offer(outpost_id: String, offer: Dictionary, eff_cost: int) -> void:
+	var cost_type: String = str(offer.get("cost_type", "planks"))
+	if not _titan_chassis.spend_resource_amount(cost_type, float(eff_cost)):
+		_outpost_feedback_label.text = "Not enough %s for this barter." % _format_resource_name(cost_type)
+		return
+
+	var reward_type: String = str(offer.get("reward_type", "coal"))
+	var reward_amt: int = maxi(1, int(offer.get("reward_amount", 10)))
+	var rep_gain: int = int(offer.get("rep_gain", 4))
+	AudioManager.play_sfx("deposit_chime")
+
+	if reward_type == "veteran_recruit":
+		var idx: int = _titan_chassis.grant_lowest_worker_xp(reward_amt)
+		var bonus_unit: String = str(offer.get("bonus_unit", "vanguard"))
+		_spawn_player_unit_free(bonus_unit)
+		_outpost_feedback_label.text = "Hired Veteran! Worker #%d +%d XP and 1 %s joined deck." % [idx + 1, reward_amt, bonus_unit.capitalize()]
+	else:
+		_titan_chassis.add_resource_amount(reward_type, float(reward_amt))
+		_outpost_feedback_label.text = "Traded %d %s for +%d %s." % [eff_cost, _format_resource_name(cost_type), reward_amt, _format_resource_name(reward_type)]
+
+	if rep_gain != 0:
+		var o_cfg: Dictionary = _forest_ground.get_active_outpost_config()
+		var cur_rep: int = _get_outpost_reputation(outpost_id, int(o_cfg.get("starting_reputation", 0)))
+		_set_outpost_reputation(outpost_id, cur_rep + rep_gain)
+
+	_refresh_outpost_modal()
+
+
+func _execute_outpost_gift(outpost_id: String, gift: Dictionary) -> void:
+	var cost_type: String = str(gift.get("cost_type", "food"))
+	var cost_amt: int = maxi(1, int(gift.get("cost_amount", 15)))
+	var rep_gain: int = int(gift.get("rep_gain", 20))
+	if not _titan_chassis.spend_resource_amount(cost_type, float(cost_amt)):
+		_outpost_feedback_label.text = "Not enough %s to gift." % _format_resource_name(cost_type)
+		return
+
+	AudioManager.play_sfx("deposit_chime")
+	var o_cfg: Dictionary = _forest_ground.get_active_outpost_config()
+	var cur_rep: int = _get_outpost_reputation(outpost_id, int(o_cfg.get("starting_reputation", 0)))
+	var next_rep: int = clampi(cur_rep + rep_gain, _rep_min, _rep_max)
+	_set_outpost_reputation(outpost_id, next_rep)
+	var new_tier: Dictionary = _resolve_reputation_tier(next_rep)
+	_outpost_feedback_label.text = "Gift accepted! Reputation +%d → %s (%d)." % [rep_gain, str(new_tier.get("name", "Neutral")), next_rep]
+	_refresh_outpost_modal()
+
+
+func _execute_call_allied_escort(outpost_id: String, o_cfg: Dictionary) -> void:
+	if _is_outpost_escort_claimed(outpost_id):
+		return
+	var units_raw: Variant = o_cfg.get("escort_units", ["vanguard", "rifleman"])
+	var spawned_names: Array[String] = []
+	if units_raw is Array:
+		for u_item in units_raw as Array:
+			var u_type: String = str(u_item)
+			_spawn_player_unit_free(u_type)
+			spawned_names.append(u_type.capitalize())
+	_escort_claimed_outposts[outpost_id] = true
+	AudioManager.play_sfx("victory_fanfare")
+	_outpost_feedback_label.text = "Allied Escort deployed to deck: %s!" % ", ".join(spawned_names)
+	_refresh_outpost_modal()
+
+
+func _execute_outpost_raid(outpost_id: String, o_cfg: Dictionary) -> void:
+	if _is_outpost_raided(outpost_id):
+		return
+	var raid_raw: Variant = o_cfg.get("raid", {})
+	var raid_cfg: Dictionary = raid_raw if raid_raw is Dictionary else {}
+	var req_squad: int = maxi(1, int(raid_cfg.get("required_squad_count", 2)))
+	var rep_penalty: int = int(raid_cfg.get("rep_penalty", -55))
+	var squad_dmg: int = maxi(10, int(raid_cfg.get("squad_damage", 45)))
+
+	var alive_units: Array[CombatUnit] = []
+	for u in _player_units:
+		if is_instance_valid(u) and not u.is_dead:
+			alive_units.append(u)
+
+	if alive_units.size() < req_squad:
+		AudioManager.play_sfx("ui_click")
+		_outpost_feedback_label.text = "Raid requires at least %d deployed squad units (you have %d). Recruit from Squad Dock first!" % [req_squad, alive_units.size()]
+		return
+
+	# Execute raid: fire visuals, apply garrison counter-fire damage, drop standing to Hostile, award loot
+	var outpost: CulturalOutpost = _forest_ground.get_active_outpost()
+	if outpost != null:
+		for u in alive_units:
+			_combat_vfx.spawn_tracer(u.global_position, outpost.global_position + Vector2(randf_range(-40.0, 40.0), randf_range(-20.0, 20.0)), Color("#C88A6B"))
+	AudioManager.play_sfx("breacher_blast")
+
+	var dmg_per_unit: int = maxi(12, int(round(float(squad_dmg) / float(alive_units.size()))))
+	for u in alive_units:
+		if is_instance_valid(u) and not u.is_dead:
+			u.take_damage(dmg_per_unit)
+
+	var cur_rep: int = _get_outpost_reputation(outpost_id, int(o_cfg.get("starting_reputation", 0)))
+	_set_outpost_reputation(outpost_id, cur_rep + rep_penalty)
+	_raided_outposts[outpost_id] = true
+
+	var loot_raw: Variant = raid_cfg.get("loot", {})
+	var loot: Dictionary = loot_raw if loot_raw is Dictionary else {}
+	var loot_parts: Array[String] = []
+	for k in ["coal", "lumber", "planks", "ore", "steel", "relics"]:
+		var amt: int = int(loot.get(k, 0))
+		if amt > 0:
+			_titan_chassis.add_resource_amount(k, float(amt))
+			loot_parts.append("+%d %s" % [amt, _format_resource_name(k)])
+
+	AudioManager.play_sfx("victory_fanfare")
+	_update_outpost_proximity()
+	_radar_minimap.refresh_now()
+	_outpost_feedback_label.text = "Outpost raided! Loot: %s (Standing now Hostile)." % ", ".join(loot_parts)
+	_refresh_outpost_modal()
+
+
+func _on_upgrade_furnace_pressed() -> void:
+	var res: Dictionary = _titan_chassis.try_upgrade_furnace()
+	if bool(res.get("ok", false)):
+		_outpost_feedback_label.text = "Heart Furnace upgraded to Tier %d — %s!" % [int(res.get("tier", 2)), str(res.get("name", ""))]
+		_update_furnace_tier_badge()
+		_refresh_outpost_modal()
+	else:
+		_outpost_feedback_label.text = str(res.get("reason", "Cannot upgrade Heart Furnace"))
+
+
+func _get_alive_player_squad_count() -> int:
+	var count: int = 0
+	for u in _player_units:
+		if is_instance_valid(u) and not u.is_dead:
+			count += 1
+	return count
+
+
+func _format_resource_name(res_type: String) -> String:
+	match res_type:
+		"coal":
+			return "Coal"
+		"lumber":
+			return "Lumber"
+		"planks":
+			return "Planks"
+		"ore":
+			return "Ore"
+		"steel":
+			return "Steel"
+		"relics":
+			return "Relic"
+		"food":
+			return "Rations"
+	return res_type.capitalize()
+
+
+func _make_modal_row_panel() -> PanelContainer:
+	var panel := PanelContainer.new()
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color("#1B1E24", 0.94)
+	style.border_color = Color("#C88A6B", 0.55)
+	style.set_border_width_all(1)
+	style.set_corner_radius_all(6)
+	style.content_margin_left = 14.0
+	style.content_margin_right = 14.0
+	style.content_margin_top = 8.0
+	style.content_margin_bottom = 8.0
+	panel.add_theme_stylebox_override("panel", style)
+	return panel
+
+
+func _make_modal_action_button(label_text: String, min_w: int, min_h: int) -> Button:
+	var btn := Button.new()
+	btn.text = label_text
+	btn.custom_minimum_size = Vector2(min_w, min_h)
+	btn.focus_mode = Control.FOCUS_NONE
+	btn.add_theme_font_size_override("font_size", 15)
+	btn.add_theme_color_override("font_color", Color("#F4EFE6"))
+	btn.add_theme_color_override("font_hover_color", Color("#F4EFE6"))
+	btn.add_theme_color_override("font_pressed_color", Color("#141518"))
+	btn.add_theme_color_override("font_disabled_color", Color("#F4EFE6", 0.35))
+
+	var normal := StyleBoxFlat.new()
+	normal.bg_color = Color("#141518", 0.95)
+	normal.border_color = Color("#C88A6B", 0.9)
+	normal.set_border_width_all(2)
+	normal.set_corner_radius_all(6)
+	btn.add_theme_stylebox_override("normal", normal)
+
+	var pressed := StyleBoxFlat.new()
+	pressed.bg_color = Color("#C88A6B", 1.0)
+	pressed.border_color = Color("#F4EFE6", 1.0)
+	pressed.set_border_width_all(2)
+	pressed.set_corner_radius_all(6)
+	btn.add_theme_stylebox_override("pressed", pressed)
+
+	var disabled := StyleBoxFlat.new()
+	disabled.bg_color = Color("#141518", 0.55)
+	disabled.border_color = Color("#C88A6B", 0.25)
+	disabled.set_border_width_all(1)
+	disabled.set_corner_radius_all(6)
+	btn.add_theme_stylebox_override("disabled", disabled)
+	return btn
 
 
 func _check_sector_gateway() -> void:
@@ -392,6 +1046,7 @@ func _on_advance_sector_pressed() -> void:
 	_apply_sector_config(next_cfg, true)
 	_last_titan_pos = _titan_chassis.global_position
 	_camera.focus_world_position(_deck_grid.get_grid_center_global(), true)
+	_update_outpost_proximity()
 	_radar_minimap.refresh_now()
 
 	# Save arrival sector checkpoint
@@ -401,7 +1056,7 @@ func _on_advance_sector_pressed() -> void:
 
 
 func _process(delta: float) -> void:
-	if get_tree().paused or _pause_overlay.visible:
+	if get_tree().paused or _pause_overlay.visible or _outpost_overlay.visible:
 		return
 
 	# Keep any pre-recruited staged soldiers riding cleanly with the player Titan before boarding
@@ -416,6 +1071,7 @@ func _process(delta: float) -> void:
 		return
 
 	_check_sector_gateway()
+	_update_outpost_proximity()
 
 	if not _rival_spawned:
 		_auto_spawn_timer -= delta
@@ -428,7 +1084,7 @@ func _process(delta: float) -> void:
 
 
 func _on_pause_button_pressed() -> void:
-	if _battle_result_overlay.visible or _sector_gateway_overlay.visible:
+	if _battle_result_overlay.visible or _sector_gateway_overlay.visible or _outpost_overlay.visible:
 		return
 	AudioManager.play_sfx("ui_click")
 	if _pause_overlay.visible:
@@ -521,13 +1177,14 @@ func _build_slot_row(summary: Dictionary, is_save_mode: bool) -> PanelContainer:
 	detail_lbl.add_theme_font_size_override("font_size", 15)
 	detail_lbl.add_theme_color_override("font_color", Color("#F4EFE6", 0.85 if exists else 0.45))
 	if exists:
-		detail_lbl.text = "Coal %d | L %d | P %d | Ore %d | Steel %d | Food %d | M %d%%" % [
+		detail_lbl.text = "Coal %d | L %d | P %d | O %d | S %d | Rel %d | Core T%d | M %d%%" % [
 			int(summary.get("coal", 0)),
 			int(summary.get("lumber", 0)),
 			int(summary.get("planks", 0)),
 			int(summary.get("ore", 0)),
 			int(summary.get("steel", 0)),
-			int(summary.get("food", 40)),
+			int(summary.get("relics", 0)),
+			int(summary.get("furnace_tier", 1)),
 			int(summary.get("morale", 75)),
 		]
 	else:
@@ -610,6 +1267,13 @@ func _serialize_game_state() -> Dictionary:
 	if _enemy_titan != null and is_instance_valid(_enemy_titan):
 		enemy_dict = _enemy_titan.serialize_state()
 
+	var raided_arr: Array = []
+	for rk in _raided_outposts.keys():
+		raided_arr.append(str(rk))
+	var escort_arr: Array = []
+	for ek in _escort_claimed_outposts.keys():
+		escort_arr.append(str(ek))
+
 	var sec_cfg: Dictionary = _forest_ground.get_current_sector_config()
 	return {
 		"biome": str(sec_cfg.get("name", SaveManager.default_biome)),
@@ -619,6 +1283,11 @@ func _serialize_game_state() -> Dictionary:
 		},
 		"camera": _camera.serialize_state(),
 		"titan": _titan_chassis.serialize_state(),
+		"diplomacy": {
+			"reputations": _outpost_reputations.duplicate(true),
+			"raided_outposts": raided_arr,
+			"escort_claimed_outposts": escort_arr,
+		},
 		"forest": _forest_ground.serialize_state(),
 		"combat": {
 			"rival_spawned": _rival_spawned,
@@ -648,6 +1317,7 @@ func _restore_game_state(data: Dictionary) -> void:
 	_update_build_button_labels()
 	_battle_result_overlay.visible = false
 	_sector_gateway_overlay.visible = false
+	_outpost_overlay.visible = false
 
 	# Clear active combat units, VFX, speech bubbles, bridge, and enemy Titan before restoring
 	_clear_all_combat_units()
@@ -658,7 +1328,27 @@ func _restore_game_state(data: Dictionary) -> void:
 		_enemy_titan.queue_free()
 		_enemy_titan = null
 
-	# 1. Restore Sector index, terrain, tree lumber pools, and Coal/Ore vein yields first
+	# 0. Restore Rival Culture Outpost reputations, raided flags, and escort claims
+	_load_diplomacy_config()
+	_raided_outposts.clear()
+	_escort_claimed_outposts.clear()
+	var dip_raw: Variant = data.get("diplomacy", {})
+	if dip_raw is Dictionary:
+		var dip_dict: Dictionary = dip_raw as Dictionary
+		var reps_raw: Variant = dip_dict.get("reputations", {})
+		if reps_raw is Dictionary:
+			for rk in (reps_raw as Dictionary).keys():
+				_outpost_reputations[str(rk)] = clampi(int((reps_raw as Dictionary)[rk]), _rep_min, _rep_max)
+		var raided_raw: Variant = dip_dict.get("raided_outposts", [])
+		if raided_raw is Array:
+			for r_id in raided_raw as Array:
+				_raided_outposts[str(r_id)] = true
+		var escort_raw: Variant = dip_dict.get("escort_claimed_outposts", [])
+		if escort_raw is Array:
+			for e_id in escort_raw as Array:
+				_escort_claimed_outposts[str(e_id)] = true
+
+	# 1. Restore Sector index, terrain, tree lumber pools, Coal/Ore vein yields, and Cultural Outpost
 	var forest_raw: Variant = data.get("forest", {})
 	var forest_dict: Dictionary = (forest_raw as Dictionary).duplicate(true) if forest_raw is Dictionary else {}
 	if not forest_dict.has("sector_index"):
@@ -666,12 +1356,14 @@ func _restore_game_state(data: Dictionary) -> void:
 	var sec_cfg: Dictionary = _forest_ground.restore_state(forest_dict, _ysort_layer)
 	_apply_sector_config(sec_cfg, false)
 
-	# 2. Restore Player Titan, Deck Buildings, Port/Starboard balance & tilt, and Workers
+	# 2. Restore Player Titan, Deck Buildings, Heart Furnace tier, Relics, Port/Starboard balance & Workers
 	var titan_raw: Variant = data.get("titan", {})
 	if titan_raw is Dictionary:
 		_titan_chassis.restore_state(titan_raw as Dictionary)
+	_update_furnace_tier_badge()
 	_last_titan_pos = _titan_chassis.global_position
 	_gateway_prompt_dismissed = _forest_ground.is_at_gateway(_titan_chassis.position)
+	_update_outpost_proximity()
 
 	if _titan_chassis.is_marching:
 		_destination_marker.show_at(_titan_chassis.target_position)
@@ -907,7 +1599,7 @@ func _spawn_rival_titan() -> void:
 
 
 func _on_fire_harpoons_pressed() -> void:
-	if _enemy_titan == null or not is_instance_valid(_enemy_titan) or _pause_overlay.visible:
+	if _enemy_titan == null or not is_instance_valid(_enemy_titan) or _pause_overlay.visible or _outpost_overlay.visible:
 		return
 	if _harpoon_bridge.state != HarpoonBridge.GrappleState.IDLE:
 		return
@@ -930,11 +1622,24 @@ func _on_bridge_locked() -> void:
 	for i in range(_initial_enemy_squad.size()):
 		_spawn_enemy_unit(_initial_enemy_squad[i], i)
 
+	# Allied sector outpost sends an escort defender to reinforce the boarding assault
+	var o_cfg: Dictionary = _forest_ground.get_active_outpost_config()
+	var o_id: String = str(o_cfg.get("id", ""))
+	if not o_id.is_empty() and not _is_outpost_raided(o_id):
+		var rep: int = _get_outpost_reputation(o_id, int(o_cfg.get("starting_reputation", 0)))
+		var tier: Dictionary = _resolve_reputation_tier(rep)
+		if bool(tier.get("escort_unlocked", false)):
+			var esc_raw: Variant = o_cfg.get("escort_units", ["vanguard"])
+			var esc_unit: String = str((esc_raw as Array)[0]) if (esc_raw is Array and not (esc_raw as Array).is_empty()) else "vanguard"
+			_spawn_player_unit_free(esc_unit)
+			_show_status_alert("Boarding Bridge locked — Allied %s escort joined!" % str(o_cfg.get("short_name", "Outpost")))
+			return
+
 	_show_status_alert("Boarding Bridge locked — deploy squad!")
 
 
 func _on_recruit_pressed(unit_type: String) -> void:
-	if _battle_result_overlay.visible or _pause_overlay.visible:
+	if _battle_result_overlay.visible or _pause_overlay.visible or _outpost_overlay.visible:
 		return
 
 	var cfg_raw: Variant = _combat_units_cfg.get(unit_type, {})
@@ -950,6 +1655,12 @@ func _on_recruit_pressed(unit_type: String) -> void:
 		return
 
 	AudioManager.play_sfx("ui_click")
+	_spawn_player_unit_free(unit_type)
+
+
+func _spawn_player_unit_free(unit_type: String) -> void:
+	var cfg_raw: Variant = _combat_units_cfg.get(unit_type, {})
+	var cfg: Dictionary = cfg_raw if cfg_raw is Dictionary else {}
 
 	var spawn_base: Vector2 = _titan_chassis.get_deck_center_world()
 	if _harpoon_bridge.is_bridge_ready():
@@ -1215,7 +1926,7 @@ func _update_build_button_labels() -> void:
 
 
 func _on_camera_short_tap(screen_pos: Vector2) -> void:
-	if _battle_result_overlay.visible or _pause_overlay.visible or _sector_gateway_overlay.visible:
+	if _battle_result_overlay.visible or _pause_overlay.visible or _sector_gateway_overlay.visible or _outpost_overlay.visible:
 		return
 
 	var tapped_tile: Vector2i = _deck_grid.screen_to_grid(screen_pos)
@@ -1275,7 +1986,7 @@ func _on_camera_short_tap(screen_pos: Vector2) -> void:
 
 
 func _on_camera_pointer_hover(screen_pos: Vector2) -> void:
-	if _battle_result_overlay.visible or _pause_overlay.visible or _sector_gateway_overlay.visible:
+	if _battle_result_overlay.visible or _pause_overlay.visible or _sector_gateway_overlay.visible or _outpost_overlay.visible:
 		return
 
 	if not _selected_build_id.is_empty():
@@ -1297,7 +2008,7 @@ func _on_camera_pointer_hover(screen_pos: Vector2) -> void:
 
 
 func _on_anchor_button_pressed() -> void:
-	if _pause_overlay.visible or _battle_result_overlay.visible or _sector_gateway_overlay.visible:
+	if _pause_overlay.visible or _battle_result_overlay.visible or _sector_gateway_overlay.visible or _outpost_overlay.visible:
 		return
 	if _titan_chassis.anchor_state == TitanChassis.AnchorState.RAISED:
 		_titan_chassis.drop_anchor()
@@ -1322,6 +2033,7 @@ func _on_anchor_state_changed(new_state: TitanChassis.AnchorState) -> void:
 		TitanChassis.AnchorState.RAISING:
 			_anchor_button.text = "Raising..."
 			_anchor_button.disabled = true
+	_update_outpost_proximity()
 
 
 func _on_active_tile_changed(tile: Vector2i) -> void:
@@ -1351,6 +2063,20 @@ func _on_ore_changed(total_ore: int) -> void:
 
 func _on_steel_changed(total_steel: int) -> void:
 	_steel_value_label.text = "%d" % total_steel
+
+
+func _on_relics_changed(total_relics: int) -> void:
+	_relics_value_label.text = "%d" % total_relics
+
+
+func _on_furnace_upgraded(new_tier: int, tier_name: String) -> void:
+	_update_furnace_tier_badge()
+	_show_status_alert("Heart Furnace Tier %d: %s!" % [new_tier, tier_name])
+
+
+func _update_furnace_tier_badge() -> void:
+	_furnace_tier_label.text = "T%d" % _titan_chassis.furnace_tier
+	_furnace_tier_label.add_theme_color_override("font_color", Color("#C88A6B") if _titan_chassis.furnace_tier >= 2 else Color("#F4EFE6"))
 
 
 func _on_worker_promoted(slot_index: int, new_title: String) -> void:

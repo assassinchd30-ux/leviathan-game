@@ -12,6 +12,10 @@ var _gateway_pos: Vector2 = Vector2(1360.0, 0.0)
 var _has_next_sector: bool = true
 var _enemy_active: bool = false
 var _enemy_pos: Vector2 = Vector2.ZERO
+var _outpost_active: bool = false
+var _outpost_pos: Vector2 = Vector2.ZERO
+var _outpost_color: Color = Color("#C88A6B")
+var _outpost_raided: bool = false
 var _nodes: Array[Dictionary] = []
 
 var _data_provider: Callable = Callable()
@@ -49,6 +53,11 @@ func refresh_now() -> void:
 			_has_next_sector = bool(d.get("has_next_sector", true))
 			_enemy_active = bool(d.get("enemy_active", false))
 			_enemy_pos = d.get("enemy_pos", Vector2.ZERO) as Vector2
+			_outpost_active = bool(d.get("outpost_active", false))
+			_outpost_pos = d.get("outpost_pos", Vector2.ZERO) as Vector2
+			var o_col: Variant = d.get("outpost_color", Color("#C88A6B"))
+			_outpost_color = o_col as Color if o_col is Color else Color("#C88A6B")
+			_outpost_raided = bool(d.get("outpost_raided", false))
 			var raw_nodes: Variant = d.get("nodes", [])
 			_nodes.clear()
 			if raw_nodes is Array:
@@ -125,6 +134,30 @@ func _draw() -> void:
 		gate_pt + Vector2(-4.0, 5.0),
 	])
 	draw_polyline(chev, Color("#F4EFE6") if _has_next_sector else Color("#C88A6B", 0.65), 2.2, true)
+
+	# Rival Culture Outpost distinct cultural star/bastion icon
+	if _outpost_active:
+		var out_pt: Vector2 = _world_to_map(_outpost_pos, map_rect)
+		var col: Color = Color("#C95A5A", 0.7) if _outpost_raided else _outpost_color
+		draw_arc(out_pt, 8.2, 0.0, TAU, 16, Color(col, 0.32 * gate_pulse), 1.3, true)
+		var star := PackedVector2Array([
+			out_pt + Vector2(0.0, -6.5),
+			out_pt + Vector2(2.2, -2.2),
+			out_pt + Vector2(6.5, 0.0),
+			out_pt + Vector2(2.2, 2.2),
+			out_pt + Vector2(0.0, 6.5),
+			out_pt + Vector2(-2.2, 2.2),
+			out_pt + Vector2(-6.5, 0.0),
+			out_pt + Vector2(-2.2, -2.2),
+		])
+		draw_colored_polygon(star, col)
+		draw_polyline(
+			PackedVector2Array([star[0], star[1], star[2], star[3], star[4], star[5], star[6], star[7], star[0]]),
+			Color("#F4EFE6", 0.92),
+			1.1,
+			true
+		)
+		draw_circle(out_pt, 1.8, Color("#141518") if _outpost_raided else Color("#F4EFE6"))
 
 	# Approaching Enemy Titan crimson blip
 	if _enemy_active:
