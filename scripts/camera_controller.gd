@@ -29,6 +29,20 @@ var _tap_start_pos: Vector2 = Vector2.ZERO
 var _tap_start_time_ms: int = 0
 var _is_dragging: bool = false
 var _alt_mouse_panning: bool = false
+var _ui_blockers: Array[Control] = []
+
+
+func register_ui_blocker(control: Control) -> void:
+	if control != null and not _ui_blockers.has(control):
+		_ui_blockers.append(control)
+
+
+func _is_over_ui_blocker(screen_pos: Vector2) -> bool:
+	for control in _ui_blockers:
+		if is_instance_valid(control) and control.is_visible_in_tree():
+			if control.get_global_rect().has_point(screen_pos):
+				return true
+	return false
 
 
 func _ready() -> void:
@@ -90,6 +104,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _handle_screen_touch(touch: InputEventScreenTouch) -> void:
 	if touch.pressed:
+		if _is_over_ui_blocker(touch.position):
+			return
 		_touches[touch.index] = touch.position
 		if _touches.size() == 1:
 			_tap_candidate = true
@@ -100,6 +116,8 @@ func _handle_screen_touch(touch: InputEventScreenTouch) -> void:
 			_tap_candidate = false
 			_is_dragging = true
 	else:
+		if not _touches.has(touch.index):
+			return
 		var was_tap_candidate: bool = _tap_candidate and _touches.size() == 1
 		var release_pos: Vector2 = touch.position
 		_touches.erase(touch.index)
@@ -117,7 +135,6 @@ func _handle_screen_touch(touch: InputEventScreenTouch) -> void:
 
 func _handle_screen_drag(drag: InputEventScreenDrag) -> void:
 	if not _touches.has(drag.index):
-		_touches[drag.index] = drag.position
 		return
 
 	if _touches.size() == 1:

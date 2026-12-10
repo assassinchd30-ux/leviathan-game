@@ -1,0 +1,29 @@
+{
+  "worker_count": 3,
+  "worker_walk_speed": 155.0,
+  "worker_spawn_interval_sec": 0.22,
+  "ramp_deploy_duration_sec": 0.65,
+  "anchor_drop_duration_sec": 0.55,
+  "ramp_length": 185.0,
+  "ramp_width": 66.0,
+  "anchor_drop_depth": 155.0,
+  "worker_clearing_offsets": [
+    [-125.0, 48.0],
+    [0.0, 72.0],
+    [125.0, 48.0]
+  ],
+  "colors": {
+    "anchor_iron": "#2B2F38",
+    "anchor_dark": "#191C22",
+    "anchor_outline": "#F4EFE6",
+    "anchor_accent": "#C88A6B",
+    "ramp_deck": "#262A32",
+    "ramp_tread": "#1A1D24",
+    "ramp_rail": "#C88A6B",
+    "ramp_outline": "#F4EFE6",
+    "worker_head": "#F4EFE6",
+    "worker_coat": "#252932",
+    "worker_accent": "#C88A6B",
+    "worker_shadow": "#0B0C0E"
+  }
+}

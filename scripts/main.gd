@@ -13,6 +13,7 @@ extends Node2D
 @onready var _tile_coord_label: Label = $HudLayer/SafeAreaMargin/TopLeftHud/TopRow/TileCoordPanel/TileCoordLabel
 @onready var _status_alert_panel: PanelContainer = $HudLayer/SafeAreaMargin/TopLeftHud/StatusAlertPanel
 @onready var _status_alert_label: Label = $HudLayer/SafeAreaMargin/TopLeftHud/StatusAlertPanel/StatusAlertLabel
+@onready var _anchor_button: Button = $HudLayer/SafeAreaMargin/AnchorButton
 
 var _alert_tween: Tween = null
 
@@ -24,8 +25,10 @@ func _ready() -> void:
 
 	_forest_ground.spawn_tree_clusters(_ysort_layer)
 	_titan_chassis.mount_deck(_deck_grid)
+	_titan_chassis.set_worker_container(_ysort_layer)
 
 	_camera.focus_world_position(_deck_grid.get_grid_center_global(), true)
+	_camera.register_ui_blocker(_anchor_button)
 	_camera.short_tap.connect(_on_camera_short_tap)
 	_camera.pointer_hover.connect(_on_camera_pointer_hover)
 
@@ -33,10 +36,16 @@ func _ready() -> void:
 	_titan_chassis.coal_changed.connect(_on_coal_changed)
 	_titan_chassis.out_of_coal.connect(_on_out_of_coal)
 	_titan_chassis.destination_reached.connect(_on_destination_reached)
+	_titan_chassis.movement_halted.connect(_on_movement_halted)
+	_titan_chassis.walk_blocked_anchored.connect(_on_walk_blocked_anchored)
+	_titan_chassis.anchor_state_changed.connect(_on_anchor_state_changed)
+
+	_anchor_button.pressed.connect(_on_anchor_button_pressed)
 
 	_status_alert_panel.visible = false
 	_on_active_tile_changed(_deck_grid.active_tile)
 	_on_coal_changed(_titan_chassis.coal, _titan_chassis.max_coal)
+	_on_anchor_state_changed(_titan_chassis.anchor_state)
 
 
 func _on_camera_short_tap(screen_pos: Vector2) -> void:
@@ -61,6 +70,32 @@ func _on_camera_pointer_hover(screen_pos: Vector2) -> void:
 	_deck_grid.select_tile_at_screen_pos(screen_pos)
 
 
+func _on_anchor_button_pressed() -> void:
+	if _titan_chassis.anchor_state == TitanChassis.AnchorState.RAISED:
+		_titan_chassis.drop_anchor()
+	elif _titan_chassis.anchor_state == TitanChassis.AnchorState.ANCHORED:
+		_titan_chassis.raise_anchor()
+
+
+func _on_anchor_state_changed(new_state: TitanChassis.AnchorState) -> void:
+	match new_state:
+		TitanChassis.AnchorState.RAISED:
+			_anchor_button.text = "Drop Anchor"
+			_anchor_button.disabled = false
+		TitanChassis.AnchorState.DROPPING:
+			_anchor_button.text = "Dropping..."
+			_anchor_button.disabled = true
+		TitanChassis.AnchorState.ANCHORED:
+			_anchor_button.text = "Raise Anchor"
+			_anchor_button.disabled = false
+		TitanChassis.AnchorState.RECALLING:
+			_anchor_button.text = "Recalling..."
+			_anchor_button.disabled = true
+		TitanChassis.AnchorState.RAISING:
+			_anchor_button.text = "Raising..."
+			_anchor_button.disabled = true
+
+
 func _on_active_tile_changed(tile: Vector2i) -> void:
 	if _deck_grid.is_in_bounds(tile):
 		_tile_coord_label.text = "Tile: %d, %d" % [tile.x, tile.y]
@@ -76,6 +111,14 @@ func _on_coal_changed(current_coal: float, max_coal: float) -> void:
 
 func _on_destination_reached() -> void:
 	_destination_marker.hide_marker()
+
+
+func _on_movement_halted() -> void:
+	_destination_marker.hide_marker()
+
+
+func _on_walk_blocked_anchored() -> void:
+	_show_status_alert("Anchored — Raise Anchor to Move")
 
 
 func _on_out_of_coal() -> void:

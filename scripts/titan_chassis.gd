@@ -1,12 +1,24 @@
 class_name TitanChassis
 extends Node2D
 
+enum AnchorState {
+	RAISED,
+	DROPPING,
+	ANCHORED,
+	RECALLING,
+	RAISING,
+}
+
 signal coal_changed(current_coal: float, max_coal: float)
 signal out_of_coal
 signal destination_reached
+signal movement_halted
+signal walk_blocked_anchored
+signal anchor_state_changed(new_state: AnchorState)
 
 const WORLD_CONFIG_PATH: String = "res://data/world_config.json"
 const TITAN_CONFIG_PATH: String = "res://data/titan_config.json"
+const ANCHOR_CONFIG_PATH: String = "res://data/anchor_config.json"
 
 var deck_elevation_y: float = -52.0
 var hull_padding: float = 48.0
@@ -32,8 +44,24 @@ var walk_bounds_top: float = -1000.0
 var walk_bounds_right: float = 1550.0
 var walk_bounds_bottom: float = 1000.0
 
+# Anchor, ramp, and worker parameters loaded from /data/anchor_config.json
+var worker_count: int = 3
+var worker_walk_speed: float = 155.0
+var worker_spawn_interval_sec: float = 0.22
+var ramp_deploy_duration_sec: float = 0.65
+var anchor_drop_duration_sec: float = 0.55
+var ramp_length: float = 185.0
+var ramp_width: float = 66.0
+var anchor_drop_depth: float = 155.0
+var worker_clearing_offsets: Array[Vector2] = [
+	Vector2(-125.0, 48.0),
+	Vector2(0.0, 72.0),
+	Vector2(125.0, 48.0),
+]
+
 var is_marching: bool = false
 var target_position: Vector2 = Vector2.ZERO
+var anchor_state: AnchorState = AnchorState.RAISED
 
 var _shadow_color: Color = Color("#0B0C0E", 0.5)
 var _hull_top: Color = Color("#1F2228")
@@ -45,14 +73,32 @@ var _leg_fill: Color = Color("#23272F")
 var _leg_dark: Color = Color("#171A20")
 var _leg_joint: Color = Color("#C88A6B")
 
+var _anchor_colors: Dictionary = {}
+var _anchor_iron: Color = Color("#2B2F38")
+var _anchor_dark: Color = Color("#191C22")
+var _anchor_outline: Color = Color("#F4EFE6")
+var _anchor_accent: Color = Color("#C88A6B")
+var _ramp_deck: Color = Color("#262A32")
+var _ramp_tread: Color = Color("#1A1D24")
+var _ramp_rail: Color = Color("#C88A6B")
+var _ramp_outline: Color = Color("#F4EFE6")
+
 var _deck_half_w: float = 768.0
 var _deck_half_h: float = 384.0
 var _mounted_deck: IsoDeckGrid = null
 var _deck_base_local_pos: Vector2 = Vector2.ZERO
+var _worker_container: Node2D = null
 
 var _walk_phase: float = 0.0
 var _walk_blend: float = 0.0
 var _move_dir: Vector2 = Vector2.RIGHT
+
+var _anchor_progress: float = 0.0
+var _ramp_progress: float = 0.0
+var _active_workers: Array[DeckWorker] = []
+var _pending_worker_spawns: int = 0
+var _spawn_index: int = 0
+var _spawn_cooldown: float = 0.0
 
 
 func _ready() -> void:
@@ -114,6 +160,38 @@ func load_config() -> void:
 	walk_bounds_right = float(bounds.get("right", walk_bounds_right))
 	walk_bounds_bottom = float(bounds.get("bottom", walk_bounds_bottom))
 
+	# Anchor, boarding ramp, and worker deployment config
+	var anchor_cfg: Dictionary = _read_json_dict(ANCHOR_CONFIG_PATH)
+	worker_count = maxi(1, int(anchor_cfg.get("worker_count", worker_count)))
+	worker_walk_speed = maxf(20.0, float(anchor_cfg.get("worker_walk_speed", worker_walk_speed)))
+	worker_spawn_interval_sec = maxf(0.05, float(anchor_cfg.get("worker_spawn_interval_sec", worker_spawn_interval_sec)))
+	ramp_deploy_duration_sec = maxf(0.15, float(anchor_cfg.get("ramp_deploy_duration_sec", ramp_deploy_duration_sec)))
+	anchor_drop_duration_sec = maxf(0.15, float(anchor_cfg.get("anchor_drop_duration_sec", anchor_drop_duration_sec)))
+	ramp_length = maxf(60.0, float(anchor_cfg.get("ramp_length", ramp_length)))
+	ramp_width = maxf(28.0, float(anchor_cfg.get("ramp_width", ramp_width)))
+	anchor_drop_depth = maxf(60.0, float(anchor_cfg.get("anchor_drop_depth", anchor_drop_depth)))
+
+	var offsets_raw: Variant = anchor_cfg.get("worker_clearing_offsets", [])
+	if offsets_raw is Array and not (offsets_raw as Array).is_empty():
+		var loaded_offsets: Array[Vector2] = []
+		for entry in offsets_raw as Array:
+			if entry is Array and (entry as Array).size() >= 2:
+				var pair: Array = entry as Array
+				loaded_offsets.append(Vector2(float(pair[0]), float(pair[1])))
+		if not loaded_offsets.is_empty():
+			worker_clearing_offsets = loaded_offsets
+
+	var a_colors_raw: Variant = anchor_cfg.get("colors", {})
+	_anchor_colors = a_colors_raw if a_colors_raw is Dictionary else {}
+	_anchor_iron = Color(str(_anchor_colors.get("anchor_iron", "#2B2F38")))
+	_anchor_dark = Color(str(_anchor_colors.get("anchor_dark", "#191C22")))
+	_anchor_outline = Color(str(_anchor_colors.get("anchor_outline", "#F4EFE6")))
+	_anchor_accent = Color(str(_anchor_colors.get("anchor_accent", "#C88A6B")))
+	_ramp_deck = Color(str(_anchor_colors.get("ramp_deck", "#262A32")))
+	_ramp_tread = Color(str(_anchor_colors.get("ramp_tread", "#1A1D24")))
+	_ramp_rail = Color(str(_anchor_colors.get("ramp_rail", "#C88A6B")))
+	_ramp_outline = Color(str(_anchor_colors.get("ramp_outline", "#F4EFE6")))
+
 
 func mount_deck(deck_grid: IsoDeckGrid) -> void:
 	_mounted_deck = deck_grid
@@ -127,6 +205,14 @@ func mount_deck(deck_grid: IsoDeckGrid) -> void:
 	queue_redraw()
 
 
+func set_worker_container(ysort_parent: Node2D) -> void:
+	_worker_container = ysort_parent
+
+
+func is_movement_allowed() -> bool:
+	return anchor_state == AnchorState.RAISED
+
+
 func clamp_walk_target(world_pos: Vector2) -> Vector2:
 	return Vector2(
 		clampf(world_pos.x, walk_bounds_left, walk_bounds_right),
@@ -135,6 +221,10 @@ func clamp_walk_target(world_pos: Vector2) -> Vector2:
 
 
 func command_walk_to(world_pos: Vector2) -> bool:
+	if not is_movement_allowed():
+		walk_blocked_anchored.emit()
+		return false
+
 	if coal <= 0.0:
 		is_marching = false
 		out_of_coal.emit()
@@ -149,9 +239,48 @@ func command_walk_to(world_pos: Vector2) -> bool:
 	return true
 
 
+func drop_anchor() -> void:
+	if anchor_state != AnchorState.RAISED:
+		return
+
+	if is_marching:
+		is_marching = false
+		movement_halted.emit()
+	else:
+		movement_halted.emit()
+
+	anchor_state = AnchorState.DROPPING
+	anchor_state_changed.emit(anchor_state)
+	queue_redraw()
+
+
+func raise_anchor() -> void:
+	if anchor_state != AnchorState.ANCHORED:
+		return
+
+	_pending_worker_spawns = 0
+
+	if _active_workers.is_empty():
+		anchor_state = AnchorState.RAISING
+		anchor_state_changed.emit(anchor_state)
+		return
+
+	anchor_state = AnchorState.RECALLING
+	anchor_state_changed.emit(anchor_state)
+
+	var ramp_top_world: Vector2 = to_global(_get_ramp_top_local())
+	var ramp_foot_world: Vector2 = to_global(_get_ramp_foot_local())
+	var deck_spawn_world: Vector2 = to_global(_get_worker_deck_spawn_local())
+
+	for worker in _active_workers:
+		if is_instance_valid(worker):
+			worker.start_recall(ramp_foot_world, ramp_top_world, deck_spawn_world)
+
+
 func _process(delta: float) -> void:
 	var needs_redraw: bool = false
 
+	# Titan marching & Coal fuel burn
 	if is_marching:
 		var to_target: Vector2 = target_position - position
 		var dist: float = to_target.length()
@@ -195,14 +324,93 @@ func _process(delta: float) -> void:
 		_walk_blend = maxf(0.0, _walk_blend - delta * 6.0)
 		needs_redraw = true
 
+	# Terrain Anchor & Boarding Ramp deploy/retract state machine
+	if anchor_state == AnchorState.DROPPING:
+		_anchor_progress = minf(1.0, _anchor_progress + delta / anchor_drop_duration_sec)
+		_ramp_progress = minf(1.0, _ramp_progress + delta / ramp_deploy_duration_sec)
+		needs_redraw = true
+
+		if _anchor_progress >= 1.0 and _ramp_progress >= 1.0:
+			anchor_state = AnchorState.ANCHORED
+			anchor_state_changed.emit(anchor_state)
+			_pending_worker_spawns = worker_count
+			_spawn_index = 0
+			_spawn_cooldown = 0.0
+	elif anchor_state == AnchorState.ANCHORED and _pending_worker_spawns > 0:
+		_spawn_cooldown -= delta
+		if _spawn_cooldown <= 0.0:
+			_spawn_next_worker()
+			_pending_worker_spawns -= 1
+			_spawn_cooldown = worker_spawn_interval_sec
+	elif anchor_state == AnchorState.RAISING:
+		_ramp_progress = maxf(0.0, _ramp_progress - delta / ramp_deploy_duration_sec)
+		_anchor_progress = maxf(0.0, _anchor_progress - delta / anchor_drop_duration_sec)
+		needs_redraw = true
+
+		if _ramp_progress <= 0.0 and _anchor_progress <= 0.0:
+			anchor_state = AnchorState.RAISED
+			anchor_state_changed.emit(anchor_state)
+
 	if needs_redraw:
 		if _mounted_deck != null:
 			_mounted_deck.position = _deck_base_local_pos + Vector2(0.0, -_get_hull_bob())
 		queue_redraw()
 
 
+func _spawn_next_worker() -> void:
+	if _worker_container == null:
+		return
+
+	var deck_spawn_world: Vector2 = to_global(_get_worker_deck_spawn_local())
+	var ramp_top_world: Vector2 = to_global(_get_ramp_top_local())
+	var ramp_foot_world: Vector2 = to_global(_get_ramp_foot_local())
+	var clearing_offset: Vector2 = _get_worker_clearing_offset(_spawn_index)
+	var clearing_target_world: Vector2 = ramp_foot_world + clearing_offset
+	_spawn_index += 1
+
+	var worker := DeckWorker.new()
+	worker.global_position = deck_spawn_world
+	_worker_container.add_child(worker)
+	worker.setup(worker_walk_speed, _anchor_colors)
+	worker.returned_to_deck.connect(_on_worker_returned_to_deck)
+	_active_workers.append(worker)
+
+	var path: Array[Vector2] = [ramp_top_world, ramp_foot_world, clearing_target_world]
+	worker.start_deploy(path)
+
+
+func _on_worker_returned_to_deck(worker: DeckWorker) -> void:
+	_active_workers.erase(worker)
+	if is_instance_valid(worker):
+		worker.queue_free()
+
+	if anchor_state == AnchorState.RECALLING and _active_workers.is_empty():
+		anchor_state = AnchorState.RAISING
+		anchor_state_changed.emit(anchor_state)
+
+
+func _get_worker_clearing_offset(index: int) -> Vector2:
+	if index < worker_clearing_offsets.size():
+		return worker_clearing_offsets[index]
+	var spread_index: float = float(index) - float(worker_count - 1) * 0.5
+	return Vector2(spread_index * 95.0, 58.0 + absf(spread_index) * 14.0)
+
+
 func _get_hull_bob() -> float:
 	return absf(sin(_walk_phase)) * hull_bob_amplitude * _walk_blend
+
+
+func _get_ramp_top_local() -> Vector2:
+	var hull_hh: float = _deck_half_h + hull_padding * 0.5
+	return Vector2(0.0, deck_elevation_y + hull_hh - 6.0)
+
+
+func _get_ramp_foot_local() -> Vector2:
+	return _get_ramp_top_local() + Vector2(0.0, ramp_length)
+
+
+func _get_worker_deck_spawn_local() -> Vector2:
+	return _get_ramp_top_local() + Vector2(0.0, -76.0)
 
 
 func _draw() -> void:
@@ -277,6 +485,153 @@ func _draw() -> void:
 	var se_hip: Vector2 = right_pt.lerp(bottom_pt, 0.48) + Vector2(0.0, hull_thickness * 0.72)
 	_draw_leg(sw_hip, -1.0, true, _walk_phase + PI)
 	_draw_leg(se_hip, 1.0, true, _walk_phase)
+
+	# 2 Heavy iron Terrain Anchors flanking the outer hull sides
+	var left_anchor_mount: Vector2 = left_pt.lerp(bottom_pt, 0.18) + Vector2(-22.0, hull_thickness * 0.25)
+	var right_anchor_mount: Vector2 = right_pt.lerp(bottom_pt, 0.18) + Vector2(22.0, hull_thickness * 0.25)
+	_draw_terrain_anchor(left_anchor_mount)
+	_draw_terrain_anchor(right_anchor_mount)
+
+	# Extending Boarding Ramp at the South prow
+	_draw_boarding_ramp(bottom_pt)
+
+
+func _draw_terrain_anchor(mount: Vector2) -> void:
+	# Smooth ease-out heavy hydraulic drop
+	var t: float = 1.0 - pow(1.0 - _anchor_progress, 3.0)
+	var shaft_len: float = t * anchor_drop_depth
+
+	# Fixed hull-side iron housing clamp
+	var housing := Rect2(mount.x - 18.0, mount.y - 14.0, 36.0, 34.0)
+	draw_rect(housing, _anchor_dark)
+	draw_rect(housing, Color(_anchor_outline, 0.75), false, 2.0)
+	draw_line(
+		Vector2(mount.x - 14.0, mount.y + 2.0),
+		Vector2(mount.x + 14.0, mount.y + 2.0),
+		_anchor_accent,
+		3.0,
+		true
+	)
+
+	if _anchor_progress <= 0.005:
+		return
+
+	var tip_y: float = mount.y + 20.0 + shaft_len
+	var tip := Vector2(mount.x, tip_y)
+
+	# Ground impact shadow & rose-gold lock ring once spike drives into earth
+	if t > 0.35:
+		var impact_t: float = clampf((t - 0.35) / 0.65, 0.0, 1.0)
+		var rx: float = 34.0 * impact_t
+		var ry: float = 15.0 * impact_t
+		var impact_shadow := PackedVector2Array([
+			tip + Vector2(0.0, -ry * 0.4),
+			tip + Vector2(rx, ry * 0.3),
+			tip + Vector2(0.0, ry),
+			tip + Vector2(-rx, ry * 0.3),
+		])
+		draw_colored_polygon(impact_shadow, _shadow_color)
+		if t > 0.85:
+			var ring := PackedVector2Array([
+				tip + Vector2(0.0, -ry * 0.35),
+				tip + Vector2(rx * 0.92, ry * 0.3),
+				tip + Vector2(0.0, ry * 0.92),
+				tip + Vector2(-rx * 0.92, ry * 0.3),
+				tip + Vector2(0.0, -ry * 0.35),
+			])
+			draw_polyline(ring, Color(_anchor_accent, 0.75), 2.0, true)
+
+	# Heavy hydraulic iron shaft
+	var shaft := Rect2(mount.x - 10.0, mount.y + 18.0, 20.0, maxf(2.0, shaft_len - 18.0))
+	draw_rect(shaft, _anchor_iron)
+	draw_rect(shaft, Color(_anchor_outline, 0.8), false, 2.0)
+
+	# Tapered heavy iron anchor fluke head
+	var fluke := PackedVector2Array([
+		Vector2(mount.x - 22.0, tip_y - 24.0),
+		Vector2(mount.x + 22.0, tip_y - 24.0),
+		Vector2(mount.x + 14.0, tip_y - 8.0),
+		tip,
+		Vector2(mount.x - 14.0, tip_y - 8.0),
+	])
+	draw_colored_polygon(fluke, _anchor_dark)
+	draw_polyline(
+		PackedVector2Array([fluke[0], fluke[1], fluke[2], fluke[3], fluke[4], fluke[0]]),
+		_anchor_outline,
+		2.0,
+		true
+	)
+
+	# Rose-gold lock collar
+	draw_line(
+		Vector2(mount.x - 18.0, tip_y - 24.0),
+		Vector2(mount.x + 18.0, tip_y - 24.0),
+		_anchor_accent,
+		3.5,
+		true
+	)
+
+
+func _draw_boarding_ramp(bottom_pt: Vector2) -> void:
+	var half_w: float = ramp_width * 0.5
+	var top_y: float = bottom_pt.y - 6.0
+
+	# Compact stowed prow boarding sill
+	var sill := Rect2(-half_w - 4.0, top_y - 6.0, ramp_width + 8.0, 12.0)
+	draw_rect(sill, _anchor_dark)
+	draw_rect(sill, _ramp_rail, false, 2.0)
+
+	if _ramp_progress <= 0.005:
+		return
+
+	var t: float = 1.0 - pow(1.0 - _ramp_progress, 3.0)
+	var current_len: float = t * ramp_length
+	var bot_y: float = top_y + current_len
+	var flared_hw: float = half_w + 10.0 * t
+
+	# Ground shadow beneath extended ramp
+	var shadow := PackedVector2Array([
+		Vector2(-half_w, top_y + 12.0),
+		Vector2(half_w, top_y + 12.0),
+		Vector2(flared_hw + 14.0, bot_y + 14.0),
+		Vector2(-flared_hw - 14.0, bot_y + 14.0),
+	])
+	draw_colored_polygon(shadow, _shadow_color)
+
+	# Steel ramp deck surface
+	var ramp_poly := PackedVector2Array([
+		Vector2(-half_w, top_y),
+		Vector2(half_w, top_y),
+		Vector2(flared_hw, bot_y),
+		Vector2(-flared_hw, bot_y),
+	])
+	draw_colored_polygon(ramp_poly, _ramp_deck)
+
+	# Horizontal traction treads along the ramp
+	var tread_step: float = 22.0
+	var y_pos: float = top_y + tread_step
+	while y_pos < bot_y - 10.0:
+		var frac: float = (y_pos - top_y) / maxf(1.0, current_len)
+		var row_hw: float = lerpf(half_w, flared_hw, frac) - 6.0
+		draw_line(
+			Vector2(-row_hw, y_pos),
+			Vector2(row_hw, y_pos),
+			_ramp_tread,
+			4.0,
+			true
+		)
+		y_pos += tread_step
+
+	# Warm ivory ramp perimeter & muted rose-gold side rails
+	draw_polyline(
+		PackedVector2Array([ramp_poly[0], ramp_poly[1], ramp_poly[2], ramp_poly[3], ramp_poly[0]]),
+		Color(_ramp_outline, 0.85),
+		2.0,
+		true
+	)
+	draw_line(Vector2(-half_w, top_y), Vector2(-flared_hw, bot_y), _ramp_rail, 4.0, true)
+	draw_line(Vector2(half_w, top_y), Vector2(flared_hw, bot_y), _ramp_rail, 4.0, true)
+	draw_line(Vector2(-flared_hw, bot_y), Vector2(flared_hw, bot_y), _ramp_rail, 3.0, true)
 
 
 func _draw_leg(hip: Vector2, side_dir: float, is_front: bool, phase: float) -> void:
