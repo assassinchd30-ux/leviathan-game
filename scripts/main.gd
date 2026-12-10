@@ -40,6 +40,7 @@ const AI_DIRECTOR_CONFIG_PATH: String = "res://data/ai_director_config.json"
 @onready var _balance_status_label: Label = $HudLayer/SafeAreaMargin/TopCenterHud/BalancePanel/BalanceVBox/BalanceHeader/BalanceStatusLabel
 @onready var _starboard_weight_label: Label = $HudLayer/SafeAreaMargin/TopCenterHud/BalancePanel/BalanceVBox/BalanceHeader/StarboardWeightLabel
 @onready var _balance_meter_bar: BalanceMeterBar = $HudLayer/SafeAreaMargin/TopCenterHud/BalancePanel/BalanceVBox/BalanceMeterBar
+@onready var _chapter_badge_label: Label = $HudLayer/SafeAreaMargin/TopCenterHud/TopCenterStatusRow/ChapterBadgePanel/ChapterBadgeLabel
 @onready var _day_badge_label: Label = $HudLayer/SafeAreaMargin/TopCenterHud/TopCenterStatusRow/DayBadgePanel/DayBadgeLabel
 @onready var _sector_banner_label: Label = $HudLayer/SafeAreaMargin/TopCenterHud/TopCenterStatusRow/SectorBannerPanel/SectorBannerLabel
 @onready var _scout_alert_panel: PanelContainer = $HudLayer/SafeAreaMargin/TopCenterHud/ScoutAlertPanel
@@ -76,6 +77,7 @@ const AI_DIRECTOR_CONFIG_PATH: String = "res://data/ai_director_config.json"
 @onready var _vanguard_button: Button = $HudLayer/SafeAreaMargin/SquadDockPanel/SquadVBox/SquadButtons/VanguardButton
 @onready var _rifleman_button: Button = $HudLayer/SafeAreaMargin/SquadDockPanel/SquadVBox/SquadButtons/RiflemanButton
 @onready var _breacher_button: Button = $HudLayer/SafeAreaMargin/SquadDockPanel/SquadVBox/SquadButtons/BreacherButton
+@onready var _siege_ramp_button: Button = $HudLayer/SafeAreaMargin/BottomRightHud/SiegeRampButton
 @onready var _hail_outpost_button: Button = $HudLayer/SafeAreaMargin/BottomRightHud/HailOutpostButton
 @onready var _fire_harpoons_button: Button = $HudLayer/SafeAreaMargin/BottomRightHud/FireHarpoonsButton
 @onready var _anchor_button: Button = $HudLayer/SafeAreaMargin/BottomRightHud/AnchorButton
@@ -168,6 +170,19 @@ var _scout_spawn_dir: Vector2 = Vector2(1.0, -0.22)
 var _pending_doctrine_id: String = ""
 var _scout_pulse_phase: float = 0.0
 
+var _chapters: Array[Dictionary] = []
+var _chapter_index: int = 0
+var _next_chapter_unlocked: bool = false
+var _conquered_fortresses: Dictionary = {}
+var _claimed_fortress_loot: Dictionary = {}
+var _unlocked_blueprints: Dictionary = {}
+var _fortress_siege_active: bool = false
+var _fortress_reinforce_timer: float = 10.0
+var _sponson_tower_bonus_range: float = 280.0
+var _sponson_blueprint_dmg_mult: float = 1.0
+var _applied_furnace_bp_bonus: int = 0
+var _pending_advance_chapter_from_result: bool = false
+
 var _diplomacy_config: Dictionary = {}
 var _rep_tiers: Array[Dictionary] = []
 var _rep_min: int = -100
@@ -238,18 +253,21 @@ func _ready() -> void:
 	_load_story_config()
 	_load_market_config()
 	_load_director_config()
+	_load_campaign_chapters_config()
 
 	_background.color = _deck_grid.background_color
 	_tile_coord_label.add_theme_color_override("font_color", _deck_grid.label_text_color)
 	_safe_area_margin.set_base_padding(_deck_grid.safe_area_padding)
 
 	var sec_cfg: Dictionary = _forest_ground.load_sector(_forest_ground.current_sector_index, _ysort_layer)
+	_bind_active_fortress()
 	_titan_chassis.mount_deck(_deck_grid, _deck_buildings)
 	_titan_chassis.set_worker_container(_ysort_layer)
 	_titan_chassis.set_forest_ground(_forest_ground)
 	_titan_chassis.apply_furnace_tier(_titan_chassis.furnace_tier, false)
 	_titan_chassis.ore = _forest_ground.starting_ore
 	_apply_sector_config(sec_cfg, true)
+	_update_chapter_badge()
 	_harpoon_bridge.configure(_enemy_config)
 	_last_titan_pos = _titan_chassis.global_position
 	_save_checkpoint()
@@ -262,6 +280,7 @@ func _ready() -> void:
 
 	_camera.focus_world_position(_deck_grid.get_grid_center_global(), true)
 	_camera.register_ui_blocker(_anchor_button)
+	_camera.register_ui_blocker(_siege_ramp_button)
 	_camera.register_ui_blocker(_hail_outpost_button)
 	_camera.register_ui_blocker(_fire_harpoons_button)
 	_camera.register_ui_blocker(_market_button)
@@ -312,6 +331,7 @@ func _ready() -> void:
 	_harpoon_bridge.bridge_locked.connect(_on_bridge_locked)
 
 	_anchor_button.pressed.connect(_on_anchor_button_pressed)
+	_siege_ramp_button.pressed.connect(_on_siege_ramp_pressed)
 	_hail_outpost_button.pressed.connect(_on_hail_outpost_pressed)
 	_fire_harpoons_button.pressed.connect(_on_fire_harpoons_pressed)
 	_market_button.pressed.connect(_on_market_button_pressed)
@@ -529,17 +549,23 @@ func _apply_sector_config(sec_cfg: Dictionary, reset_rival_timer: bool) -> void:
 func _build_radar_snapshot() -> Dictionary:
 	var outpost: CulturalOutpost = _forest_ground.get_active_outpost()
 	var outpost_active: bool = outpost != null
+	var fortress: EnemyFortress = _forest_ground.get_active_fortress()
+	var fortress_active: bool = fortress != null
 	return {
 		"titan_pos": _titan_chassis.global_position,
 		"titan_anchored": _titan_chassis.anchor_state == TitanChassis.AnchorState.ANCHORED,
 		"gateway_pos": _forest_ground.get_gateway_world_pos(),
-		"has_next_sector": _forest_ground.has_next_sector(),
+		"has_next_sector": _forest_ground.has_next_sector() or _can_advance_campaign_chapter(),
 		"enemy_active": _enemy_titan != null and is_instance_valid(_enemy_titan),
 		"enemy_pos": _enemy_titan.global_position if (_enemy_titan != null and is_instance_valid(_enemy_titan)) else Vector2.ZERO,
 		"outpost_active": outpost_active,
 		"outpost_pos": outpost.global_position if outpost_active else Vector2.ZERO,
 		"outpost_color": outpost.accent_color if outpost_active else Color("#C88A6B"),
 		"outpost_raided": _is_outpost_raided(outpost.outpost_id) if outpost_active else false,
+		"fortress_active": fortress_active,
+		"fortress_pos": fortress.global_position if fortress_active else Vector2.ZERO,
+		"fortress_destroyed": fortress.is_destroyed if fortress_active else false,
+		"fortress_siege_active": _fortress_siege_active and fortress_active and not fortress.is_destroyed,
 		"scout_warning_active": _scout_warning_active,
 		"scout_spawn_dir": _scout_spawn_dir,
 		"nodes": _forest_ground.get_radar_nodes(),
@@ -1451,6 +1477,8 @@ func _resolve_story_choice(event_id: String, ev: Dictionary, choice: Dictionary)
 	if not ending_id.is_empty():
 		_unlocked_ending = ending_id
 		_apply_unlocked_ending_bonuses()
+		if _chapter_index + 1 < _chapters.size():
+			_next_chapter_unlocked = true
 
 	_radio_log.append({
 		"event_id": event_id,
@@ -1512,14 +1540,273 @@ func _tick_allied_tribute(delta: float) -> void:
 			_show_status_alert("Allied Tribute: %s" % ", ".join(parts))
 
 
+func _load_campaign_chapters_config() -> void:
+	_chapters = _forest_ground.get_chapters_config()
+	if _chapters.is_empty():
+		_chapters = [
+			{ "id": "chapter_1", "code": "CH I", "name": "Chapter I: The Frontier", "subtitle": "March from Timber Forest to the Iron Citadel.", "fortress_hp_mult": 1.0, "fortress_dmg_mult": 1.0, "enemy_hp_mult": 1.0, "loot_mult": 1.0 },
+			{ "id": "chapter_2", "code": "CH II", "name": "Chapter II: The Ashen Reach", "subtitle": "Reinforced bastion walls and hardened warbands.", "fortress_hp_mult": 1.45, "fortress_dmg_mult": 1.25, "enemy_hp_mult": 1.3, "loot_mult": 1.5 },
+			{ "id": "chapter_3", "code": "CH III", "name": "Chapter III: The Iron Crown", "subtitle": "Sovereign Citadels await.", "fortress_hp_mult": 1.95, "fortress_dmg_mult": 1.55, "enemy_hp_mult": 1.65, "loot_mult": 2.1 },
+		]
+	var siege_cfg: Dictionary = _forest_ground.get_siege_config()
+	_sponson_tower_bonus_range = maxf(120.0, float(siege_cfg.get("sponson_tower_range_bonus_px", _sponson_tower_bonus_range)))
+	_apply_current_chapter_scaling()
+
+
+func _get_current_chapter_cfg() -> Dictionary:
+	if _chapters.is_empty():
+		return { "id": "chapter_1", "code": "CH I", "name": "Chapter I: The Frontier", "fortress_hp_mult": 1.0, "fortress_dmg_mult": 1.0, "enemy_hp_mult": 1.0, "loot_mult": 1.0 }
+	var idx: int = clampi(_chapter_index, 0, _chapters.size() - 1)
+	return _chapters[idx]
+
+
+func _apply_current_chapter_scaling() -> void:
+	var ch: Dictionary = _get_current_chapter_cfg()
+	_forest_ground.set_chapter_fortress_scaling(
+		float(ch.get("fortress_hp_mult", 1.0)),
+		float(ch.get("fortress_dmg_mult", 1.0))
+	)
+
+
+func _update_chapter_badge() -> void:
+	var ch: Dictionary = _get_current_chapter_cfg()
+	_chapter_badge_label.text = str(ch.get("code", "CH I"))
+
+
+func _can_advance_campaign_chapter() -> bool:
+	return _next_chapter_unlocked and (_chapter_index + 1 < _chapters.size())
+
+
+func _fortress_conquest_key(fort_id: String) -> String:
+	return "ch%d_%s" % [_chapter_index, fort_id]
+
+
+func _apply_blueprint_bonuses() -> void:
+	var dmg_mult: float = 1.0
+	var target_furnace_bonus: int = 0
+	if _unlocked_blueprints.has("bp_bastion_plating"):
+		target_furnace_bonus += 80
+	if _unlocked_blueprints.has("bp_cinder_shells"):
+		dmg_mult += 0.12
+	if _unlocked_blueprints.has("bp_citadel_crown"):
+		target_furnace_bonus += 120
+		dmg_mult += 0.15
+	_sponson_blueprint_dmg_mult = dmg_mult
+	if target_furnace_bonus > _applied_furnace_bp_bonus:
+		_titan_chassis.boost_furnace_max_hp(target_furnace_bonus - _applied_furnace_bp_bonus)
+		_applied_furnace_bp_bonus = target_furnace_bonus
+
+
+func _bind_active_fortress() -> void:
+	_fortress_siege_active = false
+	var fort: EnemyFortress = _forest_ground.get_active_fortress()
+	if fort == null:
+		_siege_ramp_button.visible = false
+		return
+	if not fort.fortress_destroyed.is_connected(_on_fortress_destroyed):
+		fort.fortress_destroyed.connect(_on_fortress_destroyed)
+	if not fort.tower_destroyed.is_connected(_on_fortress_tower_destroyed):
+		fort.tower_destroyed.connect(_on_fortress_tower_destroyed)
+
+	var c_key: String = _fortress_conquest_key(fort.fortress_id)
+	if _conquered_fortresses.has(c_key):
+		fort.restore_state({
+			"is_destroyed": true,
+			"loot_claimed": _claimed_fortress_loot.has(c_key),
+			"current_keep_hp": 0,
+			"siege_active": false,
+		})
+	_update_fortress_siege_proximity()
+
+
+func _update_fortress_siege_proximity() -> void:
+	var fort: EnemyFortress = _forest_ground.get_active_fortress()
+	if fort == null or fort.is_destroyed or _titan_chassis.is_grappled or _battle_active:
+		_siege_ramp_button.visible = false
+		return
+
+	var in_range: bool = fort.is_within_siege_range(_titan_chassis.global_position)
+	if not in_range:
+		if _fortress_siege_active:
+			_stop_fortress_siege()
+		_siege_ramp_button.visible = false
+		return
+
+	_siege_ramp_button.visible = true
+	if _fortress_siege_active:
+		_siege_ramp_button.text = "Retract Siege Ramp"
+		_siege_ramp_button.disabled = false
+	elif _titan_chassis.anchor_state == TitanChassis.AnchorState.ANCHORED:
+		_siege_ramp_button.text = "Deploy Siege Ramp"
+		_siege_ramp_button.disabled = false
+	else:
+		_siege_ramp_button.text = "Drop Anchor & Siege"
+		_siege_ramp_button.disabled = false
+
+
+func _on_siege_ramp_pressed() -> void:
+	if _pause_overlay.visible or _battle_result_overlay.visible or _sector_gateway_overlay.visible or _outpost_overlay.visible or _market_overlay.visible:
+		return
+	var fort: EnemyFortress = _forest_ground.get_active_fortress()
+	if fort == null or fort.is_destroyed or not fort.is_within_siege_range(_titan_chassis.global_position):
+		return
+
+	AudioManager.play_sfx("ui_click")
+	if _fortress_siege_active:
+		_stop_fortress_siege()
+		_show_status_alert("Siege Ramp retracted")
+		return
+
+	if _titan_chassis.anchor_state == TitanChassis.AnchorState.RAISED:
+		_titan_chassis.drop_anchor()
+	_start_fortress_siege(fort)
+
+
+func _start_fortress_siege(fort: EnemyFortress) -> void:
+	if fort == null or fort.is_destroyed:
+		return
+	_save_checkpoint()
+	_fortress_siege_active = true
+	_fortress_reinforce_timer = fort.reinforce_interval_sec
+	var ramp_origin: Vector2 = _titan_chassis.get_siege_ramp_origin_world(fort.get_gate_world_pos())
+	fort.set_siege_active(true, ramp_origin)
+	AudioManager.play_sfx("bridge_lock")
+
+	# Spawn Castle garrison defenders in courtyard if none are active yet
+	if _enemy_units.is_empty():
+		for i in range(fort.garrison_roster.size()):
+			_spawn_fortress_garrison_unit(fort, fort.garrison_roster[i], i)
+
+	_show_status_alert("Siege Ramp locked onto %s — deploy squad to storm the courtyard!" % fort.display_name)
+	_update_fortress_siege_proximity()
+	_radar_minimap.refresh_now()
+
+
+func _stop_fortress_siege() -> void:
+	_fortress_siege_active = false
+	var fort: EnemyFortress = _forest_ground.get_active_fortress()
+	if fort != null:
+		fort.set_siege_active(false)
+	if not _battle_active:
+		_clear_enemy_units()
+	_update_fortress_siege_proximity()
+	_radar_minimap.refresh_now()
+
+
+func _spawn_fortress_garrison_unit(fort: EnemyFortress, unit_type: String, idx: int) -> void:
+	var cfg_raw: Variant = _combat_units_cfg.get(unit_type, {})
+	var cfg: Dictionary = cfg_raw if cfg_raw is Dictionary else {}
+	var ch: Dictionary = _get_current_chapter_cfg()
+	var ch_hp: float = float(ch.get("enemy_hp_mult", 1.0))
+	var ch_dmg: float = float(ch.get("fortress_dmg_mult", 1.0))
+	var day_steps: int = maxi(0, _expedition_day - 1)
+
+	var unit := CombatUnit.new()
+	unit.global_position = fort.get_garrison_spawn_world(idx)
+	_combat_layer.add_child(unit)
+	unit.setup(unit_type, CombatUnit.Team.ENEMY, cfg, _combat_colors)
+	unit.apply_day_scaling(
+		(1.0 + float(day_steps) * _unit_hp_scale) * ch_hp,
+		(1.0 + float(day_steps) * _unit_dmg_scale) * ch_dmg
+	)
+	unit.died.connect(_on_combat_unit_died)
+	_enemy_units.append(unit)
+
+
+func _damage_active_fortress_keep(amount: int) -> void:
+	var fort: EnemyFortress = _forest_ground.get_active_fortress()
+	if fort != null and not fort.is_destroyed:
+		fort.take_keep_damage(amount, _combat_vfx)
+
+
+func _on_fortress_tower_destroyed(fort: EnemyFortress, _tower_idx: int) -> void:
+	var left: int = fort.get_alive_tower_count()
+	if left > 0:
+		_show_status_alert("%s cannon tower destroyed! (%d remaining)" % [fort.display_name, left])
+	else:
+		_show_status_alert("All %s towers neutralized — Keep armor weakened!" % fort.display_name)
+
+
+func _on_fortress_destroyed(fort: EnemyFortress) -> void:
+	if fort == null:
+		return
+	var c_key: String = _fortress_conquest_key(fort.fortress_id)
+	_conquered_fortresses[c_key] = true
+	_fortress_siege_active = false
+	_clear_enemy_units()
+	_siege_ramp_button.visible = false
+	AudioManager.play_sfx("victory_fanfare")
+
+	var ch: Dictionary = _get_current_chapter_cfg()
+	var loot_mult: float = maxf(1.0, float(ch.get("loot_mult", 1.0)))
+	var loot_lines: Array[String] = []
+	if not _claimed_fortress_loot.has(c_key):
+		_claimed_fortress_loot[c_key] = true
+		var l_coal: float = round(float(fort.loot_cfg.get("coal", 50)) * loot_mult)
+		var l_lumber: int = int(round(float(fort.loot_cfg.get("lumber", 30)) * loot_mult))
+		var l_planks: int = int(round(float(fort.loot_cfg.get("planks", 12)) * loot_mult))
+		var l_steel: int = int(round(float(fort.loot_cfg.get("steel", 6)) * loot_mult))
+		var l_relics: int = maxi(1, int(round(float(fort.loot_cfg.get("relics", 1)) * loot_mult)))
+		_titan_chassis.award_fortress_loot(l_coal, l_lumber, l_planks, l_steel, l_relics)
+		loot_lines.append("+%d Relics  |  +%d Steel  |  +%d Coal  |  +%d Lumber  |  +%d Planks" % [
+			l_relics, l_steel, int(l_coal), l_lumber, l_planks
+		])
+		var bp_id: String = str(fort.loot_cfg.get("blueprint_id", ""))
+		var bp_label: String = str(fort.loot_cfg.get("blueprint_label", ""))
+		if not bp_id.is_empty() and not _unlocked_blueprints.has(bp_id):
+			_unlocked_blueprints[bp_id] = true
+			_apply_blueprint_bonuses()
+			loot_lines.append("Blueprint Unlocked: %s" % bp_label)
+
+	var conquered_iron_citadel: bool = (fort.fortress_id == "iron_citadel" or _forest_ground.current_sector_index >= 2)
+	_pending_advance_chapter_from_result = false
+	if conquered_iron_citadel and _chapter_index + 1 < _chapters.size():
+		_next_chapter_unlocked = true
+		_pending_advance_chapter_from_result = true
+		var next_ch: Dictionary = _chapters[_chapter_index + 1]
+		loot_lines.append("\nForward Chapter Unlocked: %s!" % str(next_ch.get("name", "Next Chapter")))
+	elif conquered_iron_citadel:
+		loot_lines.append("\nAll Sovereign Citadels of %s have fallen!" % str(ch.get("name", "The Iron Crown")))
+
+	_titan_chassis.restore_furnace_hp()
+	_save_checkpoint()
+	SaveManager.save_slot(SaveManager.autosave_id, _serialize_game_state())
+	_radar_minimap.refresh_now()
+
+	_last_result_was_victory = true
+	_result_title_label.text = "%s CONQUERED" % fort.display_name.to_upper()
+	_result_title_label.add_theme_color_override("font_color", Color("#C88A6B"))
+	_result_body_label.text = "Garrison broken and Keep shattered!\n%s" % "\n".join(loot_lines)
+	if _pending_advance_chapter_from_result:
+		var next_ch_name: String = str(_chapters[_chapter_index + 1].get("name", "Next Chapter"))
+		_result_action_button.text = "Advance to %s" % next_ch_name
+	else:
+		_result_action_button.text = "Claim Spoils & Continue"
+	_battle_result_overlay.visible = true
+
+
+func _launch_next_campaign_chapter() -> void:
+	if _chapter_index + 1 >= _chapters.size():
+		return
+	SaveManager.save_slot(SaveManager.autosave_id, _serialize_game_state())
+	_chapter_index += 1
+	_next_chapter_unlocked = false
+	_apply_current_chapter_scaling()
+	_update_chapter_badge()
+	# Carry over full multi-floor Titan (F1-F3), placed buildings, weapon sponsons, veteran Workers,
+	# stockpiles, Relics, Blueprints, and Heart Furnace tier directly into Sector 1 of the new chapter!
+	_transition_to_sector_index(0, false, true)
+
+
 func _launch_free_expedition_loop() -> void:
 	SaveManager.save_slot(SaveManager.autosave_id, _serialize_game_state())
 	_expedition_loop += 1
-	_transition_to_sector_index(0, true)
+	_transition_to_sector_index(0, true, false)
 
 
-func _transition_to_sector_index(target_index: int, is_loop: bool = false) -> void:
+func _transition_to_sector_index(target_index: int, is_loop: bool = false, is_new_chapter: bool = false) -> void:
 	# Clear sector-local combat/enemy entities while keeping player Titan deck, buildings, crew, Relics & Furnace intact
+	_stop_fortress_siege()
 	_clear_all_combat_units()
 	_combat_vfx.clear_all()
 	_speech_bubbles.clear_all()
@@ -1534,34 +1821,42 @@ func _transition_to_sector_index(target_index: int, is_loop: bool = false) -> vo
 	_scout_warning_timer = 0.0
 	_gateway_prompt_dismissed = false
 	_fire_harpoons_button.visible = false
+	_siege_ramp_button.visible = false
 	_refresh_scout_alert_banner()
 	_update_day_badge()
+	_update_chapter_badge()
 	_destination_marker.hide_marker()
 
+	_apply_current_chapter_scaling()
 	var next_cfg: Dictionary = _forest_ground.load_sector(target_index, _ysort_layer)
+	_bind_active_fortress()
 	_titan_chassis.prepare_sector_transition(_forest_ground.sector_spawn_pos)
 	_titan_chassis.award_sector_survival_xp()
 	_apply_sector_config(next_cfg, true)
 	_last_titan_pos = _titan_chassis.global_position
 	_camera.focus_world_position(_deck_grid.get_grid_center_global(), true)
 	_update_outpost_proximity()
+	_update_fortress_siege_proximity()
 	_radar_minimap.refresh_now()
 
-	if not is_loop:
+	if not is_loop and not is_new_chapter:
 		_trigger_sector_dispatch(target_index)
 	_check_endgame_twist_trigger()
 
 	# Save arrival sector checkpoint
 	_save_checkpoint()
 	SaveManager.save_slot(SaveManager.autosave_id, _serialize_game_state())
-	if is_loop:
+	if is_new_chapter:
+		var ch: Dictionary = _get_current_chapter_cfg()
+		_show_status_alert("%s Begun! Full Titan & Veteran Crew Carried Over." % str(ch.get("name", "Next Chapter")))
+	elif is_loop:
 		_show_status_alert("Free Expedition+ #%d — Returned to %s!" % [_expedition_loop, str(next_cfg.get("short_name", "Timber Forest"))])
 	else:
 		_show_status_alert("Entered %s (Checkpoint Saved)" % str(next_cfg.get("name", "Next Sector")))
 
 
 func _check_sector_gateway() -> void:
-	if _titan_chassis.is_grappled or _battle_active:
+	if _titan_chassis.is_grappled or _battle_active or _fortress_siege_active:
 		return
 	if _forest_ground.is_at_gateway(_titan_chassis.position):
 		if not _gateway_prompt_dismissed and not _sector_gateway_overlay.visible:
@@ -1587,6 +1882,16 @@ func _open_sector_gateway_prompt() -> void:
 		_advance_sector_button.visible = true
 		_advance_sector_button.text = "Advance to Next Sector"
 		_stay_sector_button.text = "Stay in Sector"
+	elif _can_advance_campaign_chapter():
+		var next_ch: Dictionary = _chapters[_chapter_index + 1]
+		_gateway_title_label.text = "FORWARD CAMPAIGN CHAPTER UNLOCKED"
+		_gateway_body_label.text = "Advance into %s?\n%s\n\nYour entire multi-floor Titan (F1–F3), polyomino buildings, weapon sponsons, Veteran Workers, stockpiles, Relics, and Heart Furnace tier carry over against stronger enemy Citadels and richer spoils." % [
+			str(next_ch.get("name", "Next Chapter")),
+			str(next_ch.get("subtitle", "")),
+		]
+		_advance_sector_button.visible = true
+		_advance_sector_button.text = "Advance to %s" % str(next_ch.get("code", "Next Chapter"))
+		_stay_sector_button.text = "Stay in Sector 3"
 	elif _unlocked_ending == "ending_seal":
 		_gateway_title_label.text = "FREE EXPEDITION+ FRONTIER"
 		_gateway_body_label.text = "The Heart Furnace is sealed for endless expeditions (Loop #%d).\nReturn to Sector 1 — Timber Forest with your upgraded Titan, deck buildings, Relics, and Veteran crew intact?" % _expedition_loop
@@ -1595,7 +1900,7 @@ func _open_sector_gateway_prompt() -> void:
 		_stay_sector_button.text = "Stay in Sector 3"
 	else:
 		_gateway_title_label.text = "IRON WASTES FRONTIER"
-		_gateway_body_label.text = "You have reached the far frontier of Sector 3 — Iron Wastes.\nUpgrade your Heart Furnace to Tier 2+ or defeat the Iron Wastes Rival to trigger the Heart Furnace Reckoning."
+		_gateway_body_label.text = "You have reached the far frontier of Sector 3 — Iron Wastes.\nConquer the Iron Citadel or resolve the Heart Furnace Reckoning to unlock the next Forward Campaign Chapter."
 		_advance_sector_button.visible = false
 		_stay_sector_button.text = "Continue Exploring"
 
@@ -1613,7 +1918,9 @@ func _on_advance_sector_pressed() -> void:
 	_sector_gateway_overlay.visible = false
 	if _forest_ground.has_next_sector():
 		SaveManager.save_slot(SaveManager.autosave_id, _serialize_game_state())
-		_transition_to_sector_index(_forest_ground.current_sector_index + 1, false)
+		_transition_to_sector_index(_forest_ground.current_sector_index + 1, false, false)
+	elif _can_advance_campaign_chapter():
+		_launch_next_campaign_chapter()
 	elif _unlocked_ending == "ending_seal":
 		_launch_free_expedition_loop()
 	else:
@@ -2045,10 +2352,10 @@ func _process(delta: float) -> void:
 	if get_tree().paused or _pause_overlay.visible or _outpost_overlay.visible or _market_overlay.visible:
 		return
 
-	# Keep any pre-recruited staged soldiers riding cleanly with the player Titan before boarding
+	# Keep any pre-recruited staged soldiers riding cleanly with the player Titan before boarding or siege
 	var titan_delta: Vector2 = _titan_chassis.global_position - _last_titan_pos
 	_last_titan_pos = _titan_chassis.global_position
-	if titan_delta.length_squared() > 0.0001 and not _harpoon_bridge.is_bridge_ready():
+	if titan_delta.length_squared() > 0.0001 and not _harpoon_bridge.is_bridge_ready() and not _fortress_siege_active:
 		for unit in _player_units:
 			if is_instance_valid(unit) and not unit.is_dead:
 				unit.global_position += titan_delta
@@ -2058,12 +2365,30 @@ func _process(delta: float) -> void:
 
 	_check_sector_gateway()
 	_update_outpost_proximity()
+	_update_fortress_siege_proximity()
 	_tick_allied_tribute(delta)
 	_tick_market_rates(delta)
 	_tick_expedition_day_and_director(delta)
 
+	var active_fortress: EnemyFortress = _forest_ground.get_active_fortress()
+	if active_fortress != null:
+		if _fortress_siege_active and not active_fortress.is_destroyed:
+			active_fortress.update_siege_ramp_anchor(_titan_chassis.get_siege_ramp_origin_world(active_fortress.get_gate_world_pos()))
+		var fort_res: Dictionary = active_fortress.tick_fortress(delta, _titan_chassis, _combat_vfx, _building_repair_sec)
+		var fort_disabled: Variant = fort_res.get("disabled_building", null)
+		if fort_disabled is DeckBuilding and is_instance_valid(fort_disabled):
+			_show_status_alert("Castle artillery suppressed %s (%ds repair)!" % [(fort_disabled as DeckBuilding).display_name, int(round(_building_repair_sec))])
+
 	_update_harpoon_range_check()
-	_titan_chassis.tick_turrets(delta, _enemy_units, _enemy_titan, _combat_vfx)
+	_titan_chassis.tick_turrets(
+		delta,
+		_enemy_units,
+		_enemy_titan,
+		_combat_vfx,
+		active_fortress,
+		_sponson_tower_bonus_range,
+		_sponson_blueprint_dmg_mult
+	)
 	_tick_combat(delta)
 
 
@@ -2163,7 +2488,8 @@ func _build_slot_row(summary: Dictionary, is_save_mode: bool) -> PanelContainer:
 	detail_lbl.add_theme_font_size_override("font_size", 15)
 	detail_lbl.add_theme_color_override("font_color", Color("#F4EFE6", 0.85 if exists else 0.45))
 	if exists:
-		detail_lbl.text = "Day %d | Coal %d | L %d | P %d | O %d | S %d | Core T%d | F%d | M %d%%" % [
+		detail_lbl.text = "%s | Day %d | Coal %d | L %d | P %d | O %d | S %d | Core T%d | F%d" % [
+			str(summary.get("chapter_code", "CH I")),
 			int(summary.get("expedition_day", 1)),
 			int(summary.get("coal", 0)),
 			int(summary.get("lumber", 0)),
@@ -2172,7 +2498,6 @@ func _build_slot_row(summary: Dictionary, is_save_mode: bool) -> PanelContainer:
 			int(summary.get("steel", 0)),
 			int(summary.get("furnace_tier", 1)),
 			int(summary.get("unlocked_floors", 1)),
-			int(summary.get("morale", 75)),
 		]
 	else:
 		detail_lbl.text = "No saved game data"
@@ -2274,6 +2599,21 @@ func _serialize_game_state() -> Dictionary:
 	for pe in _pending_story_event_ids:
 		pending_arr.append(pe)
 
+	var conquered_arr: Array = []
+	for ck in _conquered_fortresses.keys():
+		conquered_arr.append(str(ck))
+	var claimed_loot_arr: Array = []
+	for lk in _claimed_fortress_loot.keys():
+		claimed_loot_arr.append(str(lk))
+	var bp_arr: Array = []
+	for bk in _unlocked_blueprints.keys():
+		bp_arr.append(str(bk))
+	var active_fort_dict: Dictionary = {}
+	var cur_fort: EnemyFortress = _forest_ground.get_active_fortress()
+	if cur_fort != null:
+		active_fort_dict = cur_fort.serialize_state()
+	var cur_ch: Dictionary = _get_current_chapter_cfg()
+
 	var sec_cfg: Dictionary = _forest_ground.get_current_sector_config()
 	return {
 		"biome": str(sec_cfg.get("name", SaveManager.default_biome)),
@@ -2297,6 +2637,16 @@ func _serialize_game_state() -> Dictionary:
 			"scout_direction_label": _scout_direction_label,
 			"scout_spawn_dir": [_scout_spawn_dir.x, _scout_spawn_dir.y],
 			"pending_doctrine_id": _pending_doctrine_id,
+		},
+		"campaign": {
+			"chapter_index": _chapter_index,
+			"chapter_code": str(cur_ch.get("code", "CH I")),
+			"chapter_name": str(cur_ch.get("name", "Chapter I: The Frontier")),
+			"next_chapter_unlocked": _next_chapter_unlocked,
+			"conquered_fortresses": conquered_arr,
+			"claimed_fortress_loot": claimed_loot_arr,
+			"unlocked_blueprints": bp_arr,
+			"active_fortress_state": active_fort_dict,
 		},
 		"diplomacy": {
 			"reputations": _outpost_reputations.duplicate(true),
@@ -2455,24 +2805,67 @@ func _restore_game_state(data: Dictionary) -> void:
 	_apply_unlocked_ending_bonuses()
 	_update_comms_button_badge()
 
-	# 1. Restore Sector index, terrain, tree lumber pools, Coal/Ore vein yields, and Cultural Outpost
+	# 0c. Restore Forward Campaign Chapter index, Fortress conquest flags, loot claims & Blueprints
+	_chapter_index = 0
+	_next_chapter_unlocked = false
+	_conquered_fortresses.clear()
+	_claimed_fortress_loot.clear()
+	_unlocked_blueprints.clear()
+	_fortress_siege_active = false
+	_applied_furnace_bp_bonus = 0
+	_sponson_blueprint_dmg_mult = 1.0
+	var active_fort_state: Dictionary = {}
+	var camp_raw: Variant = data.get("campaign", {})
+	if camp_raw is Dictionary:
+		var c_dict: Dictionary = camp_raw as Dictionary
+		_chapter_index = clampi(int(c_dict.get("chapter_index", 0)), 0, maxi(0, _chapters.size() - 1))
+		_next_chapter_unlocked = bool(c_dict.get("next_chapter_unlocked", false))
+		var cf_raw: Variant = c_dict.get("conquered_fortresses", [])
+		if cf_raw is Array:
+			for cid in cf_raw as Array:
+				_conquered_fortresses[str(cid)] = true
+		var cl_raw: Variant = c_dict.get("claimed_fortress_loot", [])
+		if cl_raw is Array:
+			for lid in cl_raw as Array:
+				_claimed_fortress_loot[str(lid)] = true
+		var bp_raw: Variant = c_dict.get("unlocked_blueprints", [])
+		if bp_raw is Array:
+			for bid in bp_raw as Array:
+				_unlocked_blueprints[str(bid)] = true
+		var af_raw: Variant = c_dict.get("active_fortress_state", {})
+		if af_raw is Dictionary:
+			active_fort_state = af_raw as Dictionary
+	_apply_current_chapter_scaling()
+	_update_chapter_badge()
+
+	# 1. Restore Sector index, terrain, tree lumber pools, Coal/Ore vein yields, Cultural Outpost & Enemy Castle
 	var forest_raw: Variant = data.get("forest", {})
 	var forest_dict: Dictionary = (forest_raw as Dictionary).duplicate(true) if forest_raw is Dictionary else {}
 	if not forest_dict.has("sector_index"):
 		forest_dict["sector_index"] = int(data.get("sector_index", 0))
 	var sec_cfg: Dictionary = _forest_ground.restore_state(forest_dict, _ysort_layer)
 	_apply_sector_config(sec_cfg, false)
+	_bind_active_fortress()
 
 	# 2. Restore Player Titan, Deck Buildings, Heart Furnace tier, Relics, Port/Starboard balance & Workers
 	var titan_raw: Variant = data.get("titan", {})
 	if titan_raw is Dictionary:
 		_titan_chassis.restore_state(titan_raw as Dictionary)
+	_apply_blueprint_bonuses()
 	_update_furnace_tier_badge()
 	_refresh_floor_selector()
 	_on_active_tile_changed(_deck_grid.active_tile)
 	_last_titan_pos = _titan_chassis.global_position
 	_gateway_prompt_dismissed = _forest_ground.is_at_gateway(_titan_chassis.position)
 	_update_outpost_proximity()
+
+	var restored_fort: EnemyFortress = _forest_ground.get_active_fortress()
+	if restored_fort != null and not active_fort_state.is_empty():
+		restored_fort.restore_state(active_fort_state)
+		_fortress_siege_active = restored_fort.siege_active and not restored_fort.is_destroyed
+		if _fortress_siege_active:
+			restored_fort.update_siege_ramp_anchor(_titan_chassis.get_siege_ramp_origin_world(restored_fort.get_gate_world_pos()))
+	_update_fortress_siege_proximity()
 
 	if _titan_chassis.is_marching:
 		_destination_marker.show_at(_titan_chassis.target_position)
@@ -2619,9 +3012,12 @@ func _tick_combat(delta: float) -> void:
 		if disabled_sponson != null:
 			_show_status_alert("%s suppressed — repairing (%ds)!" % [disabled_sponson.display_name, int(round(_building_repair_sec))])
 
-	var bridge_ready: bool = _battle_active and _harpoon_bridge.is_bridge_ready() and _enemy_titan != null and is_instance_valid(_enemy_titan)
+	var titan_bridge_ready: bool = _battle_active and _harpoon_bridge.is_bridge_ready() and _enemy_titan != null and is_instance_valid(_enemy_titan)
+	var active_fort: EnemyFortress = _forest_ground.get_active_fortress()
+	var siege_ready: bool = (not titan_bridge_ready) and _fortress_siege_active and active_fort != null and not active_fort.is_destroyed
+	var bridge_ready: bool = titan_bridge_ready or siege_ready
 
-	if bridge_ready:
+	if titan_bridge_ready:
 		var day_bonus_cap: int = mini(_max_bonus_squad, (_expedition_day - 1) / maxi(1, _squad_bonus_interval))
 		var effective_max_enemies: int = _max_active_enemies + day_bonus_cap
 		_enemy_reinforce_timer -= delta * _sector_reinforce_mult
@@ -2633,13 +3029,32 @@ func _tick_combat(delta: float) -> void:
 				var pool: Array = pool_raw as Array if (pool_raw is Array and not (pool_raw as Array).is_empty()) else ["vanguard", "rifleman"]
 				var reinforce_type: String = str(pool[_enemy_units.size() % pool.size()])
 				_spawn_enemy_unit(reinforce_type, _enemy_units.size())
+	elif siege_ready:
+		var max_garrison: int = maxi(3, active_fort.garrison_roster.size())
+		_fortress_reinforce_timer -= delta
+		if _fortress_reinforce_timer <= 0.0:
+			_fortress_reinforce_timer = active_fort.reinforce_interval_sec
+			if _enemy_units.size() < max_garrison and not active_fort.garrison_roster.is_empty():
+				var g_type: String = active_fort.garrison_roster[_enemy_units.size() % active_fort.garrison_roster.size()]
+				_spawn_fortress_garrison_unit(active_fort, g_type, _enemy_units.size())
 
-	var p_entry: Vector2 = _harpoon_bridge.get_player_bridge_entry_world() if bridge_ready else Vector2.ZERO
-	var e_entry: Vector2 = _harpoon_bridge.get_enemy_bridge_entry_world() if bridge_ready else Vector2.ZERO
-	var enemy_furnace_pos: Vector2 = _enemy_titan.get_furnace_world_pos() if bridge_ready else Vector2.ZERO
+	var p_entry: Vector2 = Vector2.ZERO
+	var e_entry: Vector2 = Vector2.ZERO
+	var enemy_objective_pos: Vector2 = Vector2.ZERO
+	var enemy_objective_cb: Callable = Callable()
+
+	if titan_bridge_ready:
+		p_entry = _harpoon_bridge.get_player_bridge_entry_world()
+		e_entry = _harpoon_bridge.get_enemy_bridge_entry_world()
+		enemy_objective_pos = _enemy_titan.get_furnace_world_pos()
+		enemy_objective_cb = Callable(_enemy_titan, "take_furnace_damage")
+	elif siege_ready:
+		p_entry = _titan_chassis.get_siege_ramp_origin_world(active_fort.get_gate_world_pos())
+		e_entry = active_fort.get_gate_world_pos()
+		enemy_objective_pos = active_fort.get_keep_world_pos()
+		enemy_objective_cb = Callable(self, "_damage_active_fortress_keep")
+
 	var player_furnace_pos: Vector2 = _titan_chassis.get_furnace_world_pos()
-
-	var enemy_furnace_cb: Callable = Callable(_enemy_titan, "take_furnace_damage") if bridge_ready else Callable()
 	var player_furnace_cb: Callable = Callable(_titan_chassis, "take_furnace_damage")
 	var exposed_bldg_cb: Callable = Callable(_titan_chassis, "find_exposed_deck_building")
 
@@ -2653,8 +3068,8 @@ func _tick_combat(delta: float) -> void:
 			bridge_ready,
 			p_entry,
 			e_entry,
-			enemy_furnace_pos,
-			enemy_furnace_cb,
+			enemy_objective_pos,
+			enemy_objective_cb,
 			_combat_vfx
 		)
 
@@ -2736,7 +3151,8 @@ func _spawn_rival_titan(doctrine_override_id: String = "", spawn_dir_override: V
 	_active_doctrine_name = str(doc.get("name", "Warband"))
 
 	var day_steps: int = maxi(0, _expedition_day - 1)
-	var hp_scale: float = (1.0 + float(day_steps) * _day_hp_scale) * float(doc.get("titan_hp_multiplier", 1.0))
+	var ch_hp_mult: float = float(_get_current_chapter_cfg().get("enemy_hp_mult", 1.0))
+	var hp_scale: float = (1.0 + float(day_steps) * _day_hp_scale) * float(doc.get("titan_hp_multiplier", 1.0)) * ch_hp_mult
 	var scaled_hp: int = maxi(200, int(round(float(_enemy_furnace_max_hp) * hp_scale)))
 	var armor_val: float = minf(_max_armor_reduction, float(day_steps) * _day_armor_scale + float(doc.get("bonus_armor", 0.0)))
 	var speed_mult: float = float(doc.get("speed_multiplier", 1.0))
@@ -2927,6 +3343,7 @@ func _on_enemy_furnace_destroyed() -> void:
 		return
 	_battle_active = false
 	_last_result_was_victory = true
+	_pending_advance_chapter_from_result = false
 	AudioManager.play_sfx("victory_fanfare")
 
 	_clear_all_combat_units()
@@ -2958,10 +3375,12 @@ func _on_enemy_furnace_destroyed() -> void:
 
 
 func _on_player_furnace_destroyed() -> void:
-	if not _battle_active:
+	if _battle_result_overlay.visible:
 		return
 	_battle_active = false
+	_stop_fortress_siege()
 	_last_result_was_victory = false
+	_pending_advance_chapter_from_result = false
 	AudioManager.play_sfx("defeat_chord")
 
 	_result_title_label.text = "DEFEAT"
@@ -2975,8 +3394,12 @@ func _on_result_action_pressed() -> void:
 	AudioManager.play_sfx("ui_click")
 	_battle_result_overlay.visible = false
 	if _last_result_was_victory:
+		if _pending_advance_chapter_from_result:
+			_pending_advance_chapter_from_result = false
+			_launch_next_campaign_chapter()
 		return
 
+	_stop_fortress_siege()
 	_clear_all_combat_units()
 	_combat_vfx.clear_all()
 	_speech_bubbles.clear_all()
@@ -3357,6 +3780,8 @@ func _on_anchor_state_changed(new_state: TitanChassis.AnchorState) -> void:
 		TitanChassis.AnchorState.RAISED:
 			_anchor_button.text = "Drop Anchor"
 			_anchor_button.disabled = false
+			if _fortress_siege_active:
+				_stop_fortress_siege()
 		TitanChassis.AnchorState.DROPPING:
 			_anchor_button.text = "Dropping..."
 			_anchor_button.disabled = true
@@ -3366,10 +3791,15 @@ func _on_anchor_state_changed(new_state: TitanChassis.AnchorState) -> void:
 		TitanChassis.AnchorState.RECALLING:
 			_anchor_button.text = "Recalling..."
 			_anchor_button.disabled = true
+			if _fortress_siege_active:
+				_stop_fortress_siege()
 		TitanChassis.AnchorState.RAISING:
 			_anchor_button.text = "Raising..."
 			_anchor_button.disabled = true
+			if _fortress_siege_active:
+				_stop_fortress_siege()
 	_update_outpost_proximity()
+	_update_fortress_siege_proximity()
 
 
 func _on_active_tile_changed(tile: Vector2i) -> void:

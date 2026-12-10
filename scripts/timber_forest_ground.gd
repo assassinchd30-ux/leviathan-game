@@ -5,6 +5,7 @@ const CONFIG_PATH: String = "res://data/world_config.json"
 const HARVEST_CONFIG_PATH: String = "res://data/harvest_config.json"
 const SECTORS_CONFIG_PATH: String = "res://data/expedition_sectors_config.json"
 const DIPLOMACY_CONFIG_PATH: String = "res://data/diplomacy_upgrades_config.json"
+const FORTRESSES_CONFIG_PATH: String = "res://data/fortresses_campaign_config.json"
 
 var map_width: float = 8000.0
 var map_height: float = 5400.0
@@ -30,10 +31,15 @@ var gateway_clearing_radius: float = 340.0
 var outpost_hail_radius: float = 560.0
 var outpost_core_radius: float = 115.0
 var outpost_clearing_radius: float = 250.0
+var fortress_core_radius: float = 192.0
+var fortress_clearing_radius: float = 310.0
 
 var _sectors_root: Dictionary = {}
 var _sectors: Array[Dictionary] = []
 var _outposts_by_sector: Dictionary = {}
+var _fortresses_by_sector: Dictionary = {}
+var _siege_cfg: Dictionary = {}
+var _chapters_cfg: Array[Dictionary] = []
 var _node_types_cfg: Dictionary = {}
 var _radar_cfg: Dictionary = {}
 var _default_forest_colors: Dictionary = {}
@@ -56,6 +62,12 @@ var _active_outpost: CulturalOutpost = null
 var _active_outpost_cfg: Dictionary = {}
 var _active_outpost_local_pos: Vector2 = Vector2.ZERO
 var _has_active_outpost_pos: bool = false
+var _active_fortress: EnemyFortress = null
+var _active_fortress_cfg: Dictionary = {}
+var _active_fortress_local_pos: Vector2 = Vector2.ZERO
+var _has_active_fortress_pos: bool = false
+var _fortress_hp_mult: float = 1.0
+var _fortress_dmg_mult: float = 1.0
 
 
 func _ready() -> void:
@@ -133,9 +145,36 @@ func load_config() -> void:
 				var s_idx: int = int(o_dict.get("sector_index", 0))
 				_outposts_by_sector[s_idx] = o_dict.duplicate(true)
 
+	# Load Stationary Enemy Castles / Citadels & Forward Campaign Chapters
+	var fort_root: Dictionary = _read_json_dict(FORTRESSES_CONFIG_PATH)
+	var s_raw: Variant = fort_root.get("siege", {})
+	_siege_cfg = s_raw if s_raw is Dictionary else {}
+	fortress_clearing_radius = maxf(240.0, float(_siege_cfg.get("fortress_clearing_radius_px", fortress_clearing_radius)))
+
+	_fortresses_by_sector.clear()
+	var f_arr_raw: Variant = fort_root.get("fortresses", [])
+	if f_arr_raw is Array:
+		for f_item in f_arr_raw as Array:
+			if f_item is Dictionary:
+				var f_dict: Dictionary = f_item as Dictionary
+				var fs_idx: int = int(f_dict.get("sector_index", 0))
+				_fortresses_by_sector[fs_idx] = f_dict.duplicate(true)
+
+	_chapters_cfg.clear()
+	var ch_raw: Variant = fort_root.get("chapters", [])
+	if ch_raw is Array:
+		for c_item in ch_raw as Array:
+			if c_item is Dictionary:
+				_chapters_cfg.append((c_item as Dictionary).duplicate(true))
+
+
+func set_chapter_fortress_scaling(hp_mult: float, dmg_mult: float) -> void:
+	_fortress_hp_mult = maxf(0.5, hp_mult)
+	_fortress_dmg_mult = maxf(0.5, dmg_mult)
+
 
 func load_sector(sector_index: int, ysort_parent: Node2D) -> Dictionary:
-	# Remove existing Y-sorted trees, veins, and outpost cleanly
+	# Remove existing Y-sorted trees, veins, outpost, and fortress cleanly
 	for cluster in _tree_clusters:
 		if is_instance_valid(cluster):
 			cluster.queue_free()
@@ -152,14 +191,22 @@ func load_sector(sector_index: int, ysort_parent: Node2D) -> Dictionary:
 	_active_outpost_cfg = {}
 	_has_active_outpost_pos = false
 
+	if _active_fortress != null and is_instance_valid(_active_fortress):
+		_active_fortress.queue_free()
+	_active_fortress = null
+	_active_fortress_cfg = {}
+	_has_active_fortress_pos = false
+
 	if _sectors.is_empty():
 		current_sector_index = 0
 		_prepare_active_outpost_cfg(0)
+		_prepare_active_fortress_cfg(0)
 		_apply_palette(_default_forest_colors)
 		_generate_layout({})
 	else:
 		current_sector_index = clampi(sector_index, 0, _sectors.size() - 1)
 		_prepare_active_outpost_cfg(current_sector_index)
+		_prepare_active_fortress_cfg(current_sector_index)
 		var sec_cfg: Dictionary = _sectors[current_sector_index]
 		rng_seed = int(sec_cfg.get("seed", rng_seed))
 		tree_cluster_count = maxi(0, int(sec_cfg.get("tree_cluster_count", tree_cluster_count)))
@@ -196,6 +243,22 @@ func _prepare_active_outpost_cfg(sector_idx: int) -> void:
 		_has_active_outpost_pos = false
 
 
+func _prepare_active_fortress_cfg(sector_idx: int) -> void:
+	if _fortresses_by_sector.has(sector_idx):
+		var f_cfg: Dictionary = _fortresses_by_sector[sector_idx] as Dictionary
+		_active_fortress_cfg = f_cfg.duplicate(true)
+		var pos_raw: Variant = f_cfg.get("position", [780.0, 200.0])
+		if pos_raw is Array and (pos_raw as Array).size() >= 2:
+			var arr: Array = pos_raw as Array
+			_active_fortress_local_pos = Vector2(float(arr[0]), float(arr[1]))
+		else:
+			_active_fortress_local_pos = Vector2(780.0, 200.0)
+		_has_active_fortress_pos = true
+	else:
+		_active_fortress_cfg = {}
+		_has_active_fortress_pos = false
+
+
 func _spawn_sector_nodes(ysort_parent: Node2D) -> void:
 	if ysort_parent == null:
 		return
@@ -224,6 +287,13 @@ func _spawn_sector_nodes(ysort_parent: Node2D) -> void:
 		outpost.setup(_active_outpost_cfg, outpost_hail_radius, outpost_core_radius)
 		_active_outpost = outpost
 
+	if _has_active_fortress_pos and not _active_fortress_cfg.is_empty():
+		var fortress := EnemyFortress.new()
+		fortress.position = _active_fortress_local_pos
+		ysort_parent.add_child(fortress)
+		fortress.setup(_active_fortress_cfg, _siege_cfg, _fortress_hp_mult, _fortress_dmg_mult)
+		_active_fortress = fortress
+
 
 func get_active_outpost() -> CulturalOutpost:
 	if _active_outpost != null and is_instance_valid(_active_outpost):
@@ -233,6 +303,20 @@ func get_active_outpost() -> CulturalOutpost:
 
 func get_active_outpost_config() -> Dictionary:
 	return _active_outpost_cfg
+
+
+func get_active_fortress() -> EnemyFortress:
+	if _active_fortress != null and is_instance_valid(_active_fortress):
+		return _active_fortress
+	return null
+
+
+func get_siege_config() -> Dictionary:
+	return _siege_cfg
+
+
+func get_chapters_config() -> Array[Dictionary]:
+	return _chapters_cfg
 
 
 func get_sector_count() -> int:
@@ -469,6 +553,11 @@ func is_open_ground(world_pos: Vector2, tree_clearance: float = 68.0) -> bool:
 	if _has_active_outpost_pos and local_pos.distance_to(_active_outpost_local_pos) < outpost_core_radius:
 		return false
 
+	# Keep the Titan outside the stone curtain walls of an active Enemy Castle (approachable up to the siege ring)
+	if _has_active_fortress_pos and _active_fortress != null and is_instance_valid(_active_fortress) and not _active_fortress.is_destroyed:
+		if local_pos.distance_to(_active_fortress_local_pos) < fortress_core_radius:
+			return false
+
 	# Always allow marching directly into the Sector Gateway threshold
 	if local_pos.distance_to(gateway_local_pos) <= gateway_clearing_radius:
 		return true
@@ -504,7 +593,9 @@ func is_open_ground(world_pos: Vector2, tree_clearance: float = 68.0) -> bool:
 
 
 func _is_in_outpost_clearing(pos: Vector2) -> bool:
-	return _has_active_outpost_pos and pos.distance_to(_active_outpost_local_pos) < outpost_clearing_radius
+	var in_outpost: bool = _has_active_outpost_pos and pos.distance_to(_active_outpost_local_pos) < outpost_clearing_radius
+	var in_fortress: bool = _has_active_fortress_pos and pos.distance_to(_active_fortress_local_pos) < fortress_clearing_radius
+	return in_outpost or in_fortress
 
 
 func _apply_palette(colors: Dictionary) -> void:

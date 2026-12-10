@@ -268,7 +268,10 @@ func tick_turret(
 	enemy_units: Array[CombatUnit],
 	enemy_titan: EnemyTitan,
 	vfx_layer: CombatVfxLayer,
-	consume_ammo_cb: Callable
+	consume_ammo_cb: Callable,
+	enemy_fortress: EnemyFortress = null,
+	sponson_tower_bonus_range: float = 280.0,
+	dmg_multiplier: float = 1.0
 ) -> void:
 	if not is_turret or is_disabled:
 		return
@@ -284,9 +287,11 @@ func tick_turret(
 	var turret_origin: Vector2 = to_global(Vector2(0.0, -34.0))
 	var target_unit: CombatUnit = null
 	var target_world: Vector2 = Vector2.ZERO
+	var target_fortress_tower_idx: int = -1
+	var target_fortress_keep: bool = false
 	var has_target: bool = false
 
-	# Priority 1: Enemy boarders within weapon range
+	# Priority 1: Enemy boarders / castle garrison within weapon range
 	var best_dist_sq: float = turret_range * turret_range
 	for eu in enemy_units:
 		if not is_instance_valid(eu) or eu.is_dead:
@@ -306,6 +311,23 @@ func tick_turret(
 			target_world = furnace_pos + Vector2(randf_range(-40.0, 40.0), randf_range(-20.0, 20.0))
 			has_target = true
 
+	# Priority 3: Bombard active Enemy Castle defensive cannon towers (then Keep) during siege approach
+	if not has_target and enemy_fortress != null and is_instance_valid(enemy_fortress) and not enemy_fortress.is_destroyed:
+		var siege_weapon_range: float = turret_range + sponson_tower_bonus_range
+		var tower_info: Dictionary = enemy_fortress.find_live_tower_target(turret_origin)
+		if not tower_info.is_empty():
+			var t_pos: Vector2 = tower_info["world_pos"] as Vector2
+			if turret_origin.distance_to(t_pos) <= siege_weapon_range:
+				target_fortress_tower_idx = int(tower_info["index"])
+				target_world = t_pos
+				has_target = true
+		if not has_target:
+			var keep_pos: Vector2 = enemy_fortress.get_keep_world_pos()
+			if turret_origin.distance_to(keep_pos) <= siege_weapon_range:
+				target_fortress_keep = true
+				target_world = keep_pos
+				has_target = true
+
 	if has_target:
 		var desired_angle: float = (target_world - turret_origin).angle()
 		if not is_equal_approx(_turret_angle, desired_angle):
@@ -316,7 +338,7 @@ func tick_turret(
 		_burst_timer -= delta
 		if _burst_timer <= 0.0:
 			if has_target:
-				_fire_turret_round(turret_origin, target_world, target_unit, enemy_titan, vfx_layer)
+				_fire_turret_round(turret_origin, target_world, target_unit, enemy_titan, enemy_fortress, target_fortress_tower_idx, target_fortress_keep, dmg_multiplier, vfx_layer)
 				_burst_shots_left -= 1
 				_burst_timer = burst_shot_interval
 				redraw_needed = true
@@ -327,7 +349,7 @@ func tick_turret(
 		var steel_needed: int = 1 if (ammo_steel_every_n_bursts > 0 and (next_burst_num % ammo_steel_every_n_bursts) == 0) else 0
 		if consume_ammo_cb.is_valid() and bool(consume_ammo_cb.call(ammo_coal_per_burst, steel_needed)):
 			_burst_counter = next_burst_num
-			_fire_turret_round(turret_origin, target_world, target_unit, enemy_titan, vfx_layer)
+			_fire_turret_round(turret_origin, target_world, target_unit, enemy_titan, enemy_fortress, target_fortress_tower_idx, target_fortress_keep, dmg_multiplier, vfx_layer)
 			_burst_shots_left = maxi(0, burst_shots - 1)
 			_burst_timer = burst_shot_interval
 			_fire_cooldown_remaining = fire_cooldown
@@ -342,21 +364,36 @@ func _fire_turret_round(
 	target_world: Vector2,
 	target_unit: CombatUnit,
 	enemy_titan: EnemyTitan,
+	enemy_fortress: EnemyFortress,
+	fortress_tower_idx: int,
+	fortress_keep: bool,
+	dmg_multiplier: float,
 	vfx_layer: CombatVfxLayer
 ) -> void:
 	_muzzle_flash = 0.14 if is_heavy_cannon else 0.09
 	var barrel_len: float = 34.0 if is_heavy_cannon else 24.0
 	var muzzle_world: Vector2 = origin_world + Vector2(cos(_turret_angle), sin(_turret_angle)) * barrel_len
+	var dmg: int = maxi(1, int(round(float(turret_damage) * maxf(0.5, dmg_multiplier))))
 	AudioManager.play_sfx("breacher_blast" if is_heavy_cannon else "rifle_shot")
 
 	if vfx_layer != null:
-		vfx_layer.spawn_tracer(muzzle_world, target_world, _tracer_color)
-		vfx_layer.spawn_damage_tick(target_world, turret_damage, _accent_color, is_heavy_cannon)
+		if is_heavy_cannon and (fortress_tower_idx >= 0 or fortress_keep):
+			vfx_layer.spawn_artillery_shell(muzzle_world, target_world, _accent_color, 95.0)
+		else:
+			vfx_layer.spawn_tracer(muzzle_world, target_world, _tracer_color)
 
 	if target_unit != null and is_instance_valid(target_unit) and not target_unit.is_dead:
-		target_unit.take_damage(turret_damage)
+		if vfx_layer != null:
+			vfx_layer.spawn_damage_tick(target_world, dmg, _accent_color, is_heavy_cannon)
+		target_unit.take_damage(dmg)
+	elif fortress_tower_idx >= 0 and enemy_fortress != null and is_instance_valid(enemy_fortress):
+		enemy_fortress.damage_tower(fortress_tower_idx, dmg, vfx_layer)
+	elif fortress_keep and enemy_fortress != null and is_instance_valid(enemy_fortress):
+		enemy_fortress.take_keep_damage(dmg, vfx_layer)
 	elif enemy_titan != null and is_instance_valid(enemy_titan) and enemy_titan.current_hp > 0:
-		enemy_titan.take_furnace_damage(turret_damage)
+		if vfx_layer != null:
+			vfx_layer.spawn_damage_tick(target_world, dmg, _accent_color, is_heavy_cannon)
+		enemy_titan.take_furnace_damage(dmg)
 
 
 func serialize_state() -> Dictionary:

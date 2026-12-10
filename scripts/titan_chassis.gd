@@ -948,11 +948,32 @@ func tick_turrets(
 	delta: float,
 	enemy_units: Array[CombatUnit],
 	enemy_titan: EnemyTitan,
-	vfx_layer: CombatVfxLayer
+	vfx_layer: CombatVfxLayer,
+	enemy_fortress: EnemyFortress = null,
+	sponson_tower_bonus_range: float = 280.0,
+	dmg_multiplier: float = 1.0
 ) -> void:
 	for bldg in _placed_buildings:
 		if is_instance_valid(bldg) and bldg.is_turret:
-			bldg.tick_turret(delta, enemy_units, enemy_titan, vfx_layer, Callable(self, "_consume_turret_ammo"))
+			bldg.tick_turret(
+				delta,
+				enemy_units,
+				enemy_titan,
+				vfx_layer,
+				Callable(self, "_consume_turret_ammo"),
+				enemy_fortress,
+				sponson_tower_bonus_range,
+				dmg_multiplier
+			)
+
+
+func get_siege_ramp_origin_world(target_world: Vector2) -> Vector2:
+	var diff: Vector2 = target_world - global_position
+	var dir: Vector2 = diff.normalized() if diff.length_squared() > 1.0 else Vector2.RIGHT
+	var ext: Vector2 = get_hull_half_extents()
+	var denom: float = absf(dir.x) / maxf(1.0, ext.x) + absf(dir.y) / maxf(1.0, ext.y)
+	var edge_dist: float = (1.0 / denom) if denom > 0.0001 else ext.x * 0.5
+	return global_position + dir * (edge_dist * 0.88)
 
 
 func tick_building_repairs(delta: float) -> void:
@@ -1532,6 +1553,33 @@ func award_salvage(add_coal: float, add_lumber: int, add_planks: int) -> void:
 		planks_changed.emit(planks)
 		AudioManager.play_storage_sfx("planks")
 	_update_granary_visuals()
+
+
+func award_fortress_loot(
+	add_coal: float,
+	add_lumber: int,
+	add_planks: int,
+	add_steel: int,
+	add_relics: int
+) -> void:
+	award_salvage(add_coal, add_lumber, add_planks)
+	if add_steel > 0:
+		steel = mini(max_steel, steel + add_steel)
+		steel_changed.emit(steel)
+		AudioManager.play_storage_sfx("steel")
+	if add_relics > 0:
+		relics += add_relics
+		relics_changed.emit(relics)
+	_update_granary_visuals()
+
+
+func boost_furnace_max_hp(bonus_hp: int) -> void:
+	if bonus_hp <= 0:
+		return
+	furnace_max_hp += bonus_hp
+	furnace_hp = mini(furnace_max_hp, furnace_hp + bonus_hp)
+	furnace_hp_changed.emit(furnace_hp, furnace_max_hp)
+	queue_redraw()
 
 
 func restore_checkpoint_resources(cp_coal: float, cp_lumber: int, cp_planks: int) -> void:

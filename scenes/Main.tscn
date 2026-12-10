@@ -623,6 +623,18 @@ size_flags_horizontal = 4
 mouse_filter = 2
 theme_override_constants/separation = 6
 
+[node name="ChapterBadgePanel" type="PanelContainer" parent="HudLayer/SafeAreaMargin/TopCenterHud/TopCenterStatusRow"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_badge")
+
+[node name="ChapterBadgeLabel" type="Label" parent="HudLayer/SafeAreaMargin/TopCenterHud/TopCenterStatusRow/ChapterBadgePanel"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.956863, 0.937255, 0.901961, 1)
+theme_override_font_sizes/font_size = 15
+text = "CH I"
+
 [node name="DayBadgePanel" type="PanelContainer" parent="HudLayer/SafeAreaMargin/TopCenterHud/TopCenterStatusRow"]
 layout_mode = 2
 mouse_filter = 2
@@ -777,8 +789,8 @@ script = ExtResource("14_radar")
 [node name="RadarLegendLabel" type="Label" parent="HudLayer/SafeAreaMargin/TopRightHud/RadarDrawerPanel/RadarVBox"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.956863, 0.937255, 0.901961, 0.78)
-theme_override_font_sizes/font_size = 11
-text = "● Tree  ◆ Coal  ■ Ore  ★ Outpost  > Gate"
+theme_override_font_sizes/font_size = 10
+text = "● Tree  ◆ Coal  ■ Ore  ★ Outpost  ♜ Castle  > Gate"
 horizontal_alignment = 1
 
 [node name="BottomLeftHud" type="VBoxContainer" parent="HudLayer/SafeAreaMargin"]
@@ -1166,6 +1178,22 @@ size_flags_horizontal = 8
 size_flags_vertical = 8
 mouse_filter = 2
 theme_override_constants/separation = 10
+
+[node name="SiegeRampButton" type="Button" parent="HudLayer/SafeAreaMargin/BottomRightHud"]
+visible = false
+custom_minimum_size = Vector2(236, 62)
+layout_mode = 2
+focus_mode = 0
+theme_override_colors/font_color = Color(0.956863, 0.937255, 0.901961, 1)
+theme_override_colors/font_hover_color = Color(0.956863, 0.937255, 0.901961, 1)
+theme_override_colors/font_pressed_color = Color(0.0784314, 0.0823529, 0.0941176, 1)
+theme_override_colors/font_disabled_color = Color(0.956863, 0.937255, 0.901961, 0.55)
+theme_override_font_sizes/font_size = 20
+theme_override_styles/normal = SubResource("StyleBoxFlat_btn_normal")
+theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_pressed")
+theme_override_styles/disabled = SubResource("StyleBoxFlat_btn_disabled")
+text = "Drop Anchor & Siege"
 
 [node name="HailOutpostButton" type="Button" parent="HudLayer/SafeAreaMargin/BottomRightHud"]
 visible = false

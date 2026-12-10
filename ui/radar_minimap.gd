@@ -16,6 +16,10 @@ var _outpost_active: bool = false
 var _outpost_pos: Vector2 = Vector2.ZERO
 var _outpost_color: Color = Color("#C88A6B")
 var _outpost_raided: bool = false
+var _fortress_active: bool = false
+var _fortress_pos: Vector2 = Vector2.ZERO
+var _fortress_destroyed: bool = false
+var _fortress_siege_active: bool = false
 var _scout_warning_active: bool = false
 var _scout_spawn_dir: Vector2 = Vector2.RIGHT
 var _nodes: Array[Dictionary] = []
@@ -60,6 +64,10 @@ func refresh_now() -> void:
 			var o_col: Variant = d.get("outpost_color", Color("#C88A6B"))
 			_outpost_color = o_col as Color if o_col is Color else Color("#C88A6B")
 			_outpost_raided = bool(d.get("outpost_raided", false))
+			_fortress_active = bool(d.get("fortress_active", false))
+			_fortress_pos = d.get("fortress_pos", Vector2.ZERO) as Vector2
+			_fortress_destroyed = bool(d.get("fortress_destroyed", false))
+			_fortress_siege_active = bool(d.get("fortress_siege_active", false))
 			_scout_warning_active = bool(d.get("scout_warning_active", false))
 			var s_dir: Variant = d.get("scout_spawn_dir", Vector2.RIGHT)
 			_scout_spawn_dir = (s_dir as Vector2).normalized() if (s_dir is Vector2 and (s_dir as Vector2).length_squared() > 0.01) else Vector2.RIGHT
@@ -164,6 +172,23 @@ func _draw() -> void:
 			true
 		)
 		draw_circle(out_pt, 1.8, Color("#141518") if _outpost_raided else Color("#F4EFE6"))
+
+	# Stationary Enemy Castle / Citadel distinct crenellated fortress tower icon
+	if _fortress_active:
+		var fort_pt: Vector2 = _world_to_map(_fortress_pos, map_rect)
+		if not _fortress_destroyed:
+			draw_arc(fort_pt, 10.5, 0.0, TAU, 18, Color("#C88A6B" if _fortress_siege_active else "#C95A5A", (0.72 if _fortress_siege_active else 0.38) * gate_pulse), 1.6, true)
+		var tower_fill: Color = Color("#3A3E48", 0.75) if _fortress_destroyed else Color("#B84545")
+		var tower_trim: Color = Color("#C88A6B", 0.75) if _fortress_destroyed else Color("#F4EFE6", 0.96)
+		# Main tower keep silhouette + 3 top battlements
+		var base_r := Rect2(fort_pt + Vector2(-5.5, -3.5), Vector2(11.0, 9.0))
+		draw_rect(base_r, tower_fill)
+		draw_rect(Rect2(fort_pt + Vector2(-5.5, -6.5), Vector2(2.8, 3.0)), tower_fill)
+		draw_rect(Rect2(fort_pt + Vector2(-1.4, -6.5), Vector2(2.8, 3.0)), tower_fill)
+		draw_rect(Rect2(fort_pt + Vector2(2.7, -6.5), Vector2(2.8, 3.0)), tower_fill)
+		draw_rect(base_r, tower_trim, false, 1.1)
+		# Dark iron gate arch
+		draw_rect(Rect2(fort_pt + Vector2(-1.8, 1.2), Vector2(3.6, 4.2)), Color("#141518"))
 
 	# Urgent Early-Warning Scout Alert incoming raid radar pulse & bearing arrow
 	if _scout_warning_active:
