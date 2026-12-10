@@ -101,6 +101,18 @@ func reset_grapple() -> void:
 	queue_redraw()
 
 
+func is_bridge_ready() -> bool:
+	return state == GrappleState.LOCKED
+
+
+func get_player_bridge_entry_world() -> Vector2:
+	return _player_edge_world - _cable_dir * 26.0
+
+
+func get_enemy_bridge_entry_world() -> Vector2:
+	return _enemy_edge_world + _cable_dir * 26.0
+
+
 func _process(delta: float) -> void:
 	if _player_titan == null or not is_instance_valid(_player_titan) or _enemy_titan == null or not is_instance_valid(_enemy_titan):
 		reset_grapple()

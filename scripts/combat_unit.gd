@@ -1,0 +1,324 @@
+class_name CombatUnit
+extends Node2D
+
+enum Team {
+	PLAYER,
+	ENEMY,
+}
+
+enum TargetMode {
+	ATTACK_SQUAD,
+	FOCUS_FURNACE,
+}
+
+signal died(unit: CombatUnit)
+
+var unit_type: String = "vanguard"
+var role: String = "melee"
+var team: Team = Team.PLAYER
+var max_hp: int = 165
+var current_hp: int = 165
+var attack_damage: int = 18
+var furnace_damage_multiplier: float = 1.0
+var attack_range: float = 54.0
+var attack_cooldown_sec: float = 0.9
+var move_speed: float = 175.0
+
+var is_dead: bool = false
+
+var _step_phase: float = 0.0
+var _attack_timer: float = 0.0
+var _attack_anim_timer: float = 0.0
+var _hit_flash_timer: float = 0.0
+var _facing_dir: float = 1.0
+var _is_moving: bool = false
+
+var _body_color: Color = Color("#252932")
+var _trim_color: Color = Color("#F4EFE6")
+var _accent_color: Color = Color("#C88A6B")
+var _hp_bg: Color = Color("#141518")
+var _hp_fill: Color = Color("#C88A6B")
+var _slash_color: Color = Color("#F4EFE6")
+var _tracer_color: Color = Color("#F4EFE6")
+var _dmg_normal: Color = Color("#F4EFE6")
+var _dmg_heavy: Color = Color("#C88A6B")
+
+
+func setup(
+	p_type: String,
+	p_team: Team,
+	unit_cfg: Dictionary,
+	colors: Dictionary
+) -> void:
+	unit_type = p_type
+	team = p_team
+	role = str(unit_cfg.get("role", "melee"))
+	max_hp = maxi(1, int(unit_cfg.get("max_hp", max_hp)))
+	current_hp = max_hp
+	attack_damage = maxi(1, int(unit_cfg.get("attack_damage", attack_damage)))
+	furnace_damage_multiplier = maxf(0.5, float(unit_cfg.get("furnace_damage_multiplier", 1.0)))
+	attack_range = maxf(24.0, float(unit_cfg.get("attack_range", attack_range)))
+	attack_cooldown_sec = maxf(0.2, float(unit_cfg.get("attack_cooldown_sec", attack_cooldown_sec)))
+	move_speed = maxf(30.0, float(unit_cfg.get("move_speed", move_speed)))
+
+	_hp_bg = Color(str(colors.get("hp_bg", "#141518")))
+	_dmg_normal = Color(str(colors.get("dmg_text_normal", "#F4EFE6")))
+	_dmg_heavy = Color(str(colors.get("dmg_text_heavy", "#C88A6B")))
+
+	if team == Team.PLAYER:
+		_body_color = Color(str(colors.get("player_body", "#252932")))
+		_trim_color = Color(str(colors.get("player_trim", "#F4EFE6")))
+		_accent_color = Color(str(colors.get("player_accent", "#C88A6B")))
+		_hp_fill = Color(str(colors.get("hp_player", "#C88A6B")))
+		_slash_color = Color(str(colors.get("slash_player", "#F4EFE6")))
+		_tracer_color = Color(str(colors.get("tracer_player", "#F4EFE6")))
+	else:
+		_body_color = Color(str(colors.get("enemy_body", "#361C20")))
+		_trim_color = Color(str(colors.get("enemy_trim", "#E07A7A")))
+		_accent_color = Color(str(colors.get("enemy_accent", "#E05A3F")))
+		_hp_fill = Color(str(colors.get("hp_enemy", "#C95A5A")))
+		_slash_color = Color(str(colors.get("slash_enemy", "#E05A3F")))
+		_tracer_color = Color(str(colors.get("tracer_enemy", "#E05A3F")))
+
+	queue_redraw()
+
+
+func take_damage(amount: int, vfx: CombatVfxLayer = null) -> void:
+	if is_dead:
+		return
+	current_hp = maxi(0, current_hp - amount)
+	_hit_flash_timer = 0.12
+	if vfx != null:
+		vfx.spawn_damage_tick(global_position, amount, _dmg_normal, false)
+	queue_redraw()
+
+	if current_hp <= 0:
+		is_dead = true
+		died.emit(self)
+
+
+func tick_combat(
+	delta: float,
+	enemies: Array[CombatUnit],
+	target_mode: TargetMode,
+	bridge_ready: bool,
+	player_entry: Vector2,
+	enemy_entry: Vector2,
+	target_furnace_pos: Vector2,
+	furnace_callback: Callable,
+	vfx: CombatVfxLayer
+) -> void:
+	if is_dead:
+		return
+
+	var needs_redraw: bool = false
+	if _attack_timer > 0.0:
+		_attack_timer = maxf(0.0, _attack_timer - delta)
+	if _attack_anim_timer > 0.0:
+		_attack_anim_timer = maxf(0.0, _attack_anim_timer - delta)
+		needs_redraw = true
+	if _hit_flash_timer > 0.0:
+		_hit_flash_timer = maxf(0.0, _hit_flash_timer - delta)
+		needs_redraw = true
+
+	# If boarding bridge isn't extended yet, player units hold staging position cleanly on deck
+	if not bridge_ready:
+		if _is_moving:
+			_is_moving = false
+			needs_redraw = true
+		if needs_redraw:
+			queue_redraw()
+		return
+
+	# Choose target: enemy squad member vs Heart Furnace
+	var target_unit: CombatUnit = null
+	var focus_furnace: bool = (team == Team.PLAYER and target_mode == TargetMode.FOCUS_FURNACE)
+	if not focus_furnace:
+		target_unit = _find_nearest_enemy(enemies)
+
+	var goal_pos: Vector2 = target_furnace_pos
+	var attacking_furnace: bool = true
+	var engage_range: float = attack_range + 46.0
+
+	if target_unit != null:
+		goal_pos = target_unit.global_position
+		attacking_furnace = false
+		engage_range = attack_range
+
+	var to_goal: Vector2 = goal_pos - global_position
+	var dist_to_goal: float = to_goal.length()
+
+	if dist_to_goal <= engage_range:
+		_is_moving = false
+		if absf(to_goal.x) > 1.0:
+			_facing_dir = 1.0 if to_goal.x >= 0.0 else -1.0
+
+		if _attack_timer <= 0.0:
+			_perform_attack(target_unit, attacking_furnace, goal_pos, furnace_callback, vfx)
+			needs_redraw = true
+	else:
+		# Navigate via Boarding Bridge waypoints whenever crossing between the two Titans
+		var move_target: Vector2 = _resolve_bridge_waypoint(goal_pos, player_entry, enemy_entry)
+		var to_wp: Vector2 = move_target - global_position
+		var wp_dist: float = to_wp.length()
+		if wp_dist > 2.0:
+			var step_vec: Vector2 = (to_wp / wp_dist) * minf(move_speed * delta, wp_dist)
+			global_position += step_vec
+			if absf(to_wp.x) > 1.0:
+				_facing_dir = 1.0 if to_wp.x >= 0.0 else -1.0
+			_step_phase = fmod(_step_phase + delta * 12.0, TAU)
+			_is_moving = true
+			needs_redraw = true
+		else:
+			_is_moving = false
+
+	if needs_redraw:
+		queue_redraw()
+
+
+func _resolve_bridge_waypoint(goal_pos: Vector2, player_entry: Vector2, enemy_entry: Vector2) -> Vector2:
+	var bridge_vec: Vector2 = enemy_entry - player_entry
+	var bridge_len: float = bridge_vec.length()
+	if bridge_len < 10.0:
+		return goal_pos
+
+	var dir: Vector2 = bridge_vec / bridge_len
+	var mid: Vector2 = (player_entry + enemy_entry) * 0.5
+	var my_proj: float = (global_position - mid).dot(dir)
+	var goal_proj: float = (goal_pos - mid).dot(dir)
+	var half_span: float = bridge_len * 0.5
+
+	# Crossing from Player side -> Enemy side
+	if my_proj < half_span - 18.0 and goal_proj > half_span - 10.0:
+		if my_proj < -half_span + 18.0 and global_position.distance_to(player_entry) > 36.0:
+			return player_entry
+		return enemy_entry
+
+	# Crossing from Enemy side -> Player side
+	if my_proj > -half_span + 18.0 and goal_proj < -half_span + 10.0:
+		if my_proj > half_span - 18.0 and global_position.distance_to(enemy_entry) > 36.0:
+			return enemy_entry
+		return player_entry
+
+	return goal_pos
+
+
+func _find_nearest_enemy(enemies: Array[CombatUnit]) -> CombatUnit:
+	var best: CombatUnit = null
+	var best_dist_sq: float = INF
+	for candidate in enemies:
+		if candidate == null or not is_instance_valid(candidate) or candidate.is_dead:
+			continue
+		var d_sq: float = global_position.distance_squared_to(candidate.global_position)
+		if d_sq < best_dist_sq:
+			best_dist_sq = d_sq
+			best = candidate
+	return best
+
+
+func _perform_attack(
+	target_unit: CombatUnit,
+	attacking_furnace: bool,
+	goal_pos: Vector2,
+	furnace_callback: Callable,
+	vfx: CombatVfxLayer
+) -> void:
+	_attack_timer = attack_cooldown_sec
+	_attack_anim_timer = 0.2
+
+	var dir: Vector2 = (goal_pos - global_position).normalized()
+	var dmg: int = attack_damage
+	var heavy: bool = false
+
+	if attacking_furnace:
+		dmg = int(round(float(attack_damage) * furnace_damage_multiplier))
+		heavy = furnace_damage_multiplier > 1.25
+
+	if vfx != null:
+		if role == "ranged":
+			var muzzle: Vector2 = global_position + Vector2(_facing_dir * 16.0, -18.0)
+			vfx.spawn_tracer(muzzle, goal_pos + Vector2(0.0, -18.0), _tracer_color)
+		else:
+			var slash_pos: Vector2 = global_position + dir * 24.0 + Vector2(0.0, -16.0)
+			var slash_r: float = 34.0 if role == "demolisher" else 26.0
+			vfx.spawn_melee_slash(slash_pos, dir, _slash_color, slash_r)
+
+	if attacking_furnace:
+		if furnace_callback.is_valid():
+			furnace_callback.call(dmg)
+		if vfx != null:
+			vfx.spawn_damage_tick(goal_pos + Vector2(0.0, -24.0), dmg, _dmg_heavy if heavy else _dmg_normal, heavy)
+	elif target_unit != null and is_instance_valid(target_unit):
+		target_unit.take_damage(dmg, vfx)
+
+
+func _draw() -> void:
+	var bob: float = absf(sin(_step_phase)) * 3.5 if _is_moving else 0.0
+	var stride: float = sin(_step_phase) * 3.5 if _is_moving else 0.0
+	var lunge: float = (_facing_dir * 5.0) if _attack_anim_timer > 0.0 else 0.0
+	var scale_f: float = 1.22 if role == "demolisher" else (0.95 if role == "ranged" else 1.05)
+
+	var body_col: Color = _trim_color if _hit_flash_timer > 0.0 else _body_color
+
+	# Ground shadow
+	var shadow := PackedVector2Array([
+		Vector2(0.0, -5.0 * scale_f),
+		Vector2(14.0 * scale_f, 1.0),
+		Vector2(0.0, 7.0 * scale_f),
+		Vector2(-14.0 * scale_f, 1.0),
+	])
+	draw_colored_polygon(shadow, Color("#0B0C0E", 0.55))
+
+	# Feet
+	draw_circle(Vector2(-4.5 + stride, -2.0), 3.0 * scale_f, _body_color)
+	draw_circle(Vector2(4.5 - stride, -2.0), 3.0 * scale_f, _body_color)
+
+	# Armored torso
+	var w_bot: float = 9.0 * scale_f
+	var w_top: float = 8.0 * scale_f
+	var h_top: float = 24.0 * scale_f
+	var torso := PackedVector2Array([
+		Vector2(-w_bot + lunge * 0.4, -5.0 - bob),
+		Vector2(w_bot + lunge * 0.4, -5.0 - bob),
+		Vector2(w_top + lunge, -h_top - bob),
+		Vector2(-w_top + lunge, -h_top - bob),
+	])
+	draw_colored_polygon(torso, body_col)
+	draw_polyline(PackedVector2Array([torso[0], torso[1], torso[2], torso[3], torso[0]]), _trim_color, 1.6, true)
+
+	# Role-specific gear silhouette
+	if role == "melee":
+		# Vanguard heavy front buckler shield + blade
+		var sx: float = _facing_dir * (w_bot + 3.0) + lunge
+		var shield := Rect2(sx - 3.0, -23.0 - bob, 6.0, 17.0)
+		draw_rect(shield, _accent_color)
+		draw_rect(shield, _trim_color, false, 1.5)
+	elif role == "ranged":
+		# Rifleman long precision rifle barrel
+		var gun_start := Vector2(lunge, -16.0 - bob)
+		var gun_end := gun_start + Vector2(_facing_dir * 20.0, -2.0)
+		draw_line(gun_start, gun_end, _trim_color, 3.0, true)
+		draw_circle(gun_end, 2.2, _accent_color)
+	elif role == "demolisher":
+		# Breacher heavy shoulder pauldrons + furnace-breaker maul
+		draw_circle(Vector2(-w_top - 2.0 + lunge, -h_top + 4.0 - bob), 5.5, _accent_color)
+		draw_circle(Vector2(w_top + 2.0 + lunge, -h_top + 4.0 - bob), 5.5, _accent_color)
+		var maul_start := Vector2(_facing_dir * 6.0 + lunge, -16.0 - bob)
+		var maul_end := maul_start + Vector2(_facing_dir * 16.0, -9.0)
+		draw_line(maul_start, maul_end, _trim_color, 3.0, true)
+		draw_rect(Rect2(maul_end.x - 5.0, maul_end.y - 5.0, 10.0, 10.0), _accent_color)
+
+	# Helmet / head
+	var head_pos := Vector2(lunge, -h_top - 6.0 - bob)
+	draw_circle(head_pos, 6.2 * scale_f, _trim_color)
+	draw_arc(head_pos, 6.2 * scale_f, 0.0, TAU, 14, _accent_color, 1.8, true)
+
+	# Compact HP bar above unit
+	var bar_w: float = 30.0 * scale_f
+	var bar_h: float = 5.0
+	var bar_pos := Vector2(-bar_w * 0.5, -h_top - 20.0 - bob)
+	var hp_frac: float = clampf(float(current_hp) / float(maxi(1, max_hp)), 0.0, 1.0)
+	draw_rect(Rect2(bar_pos, Vector2(bar_w, bar_h)), Color(_hp_bg, 0.9))
+	if hp_frac > 0.0:
+		draw_rect(Rect2(bar_pos + Vector2(1.0, 1.0), Vector2((bar_w - 2.0) * hp_frac, bar_h - 2.0)), _hp_fill)
+	draw_rect(Rect2(bar_pos, Vector2(bar_w, bar_h)), Color(_trim_color, 0.7), false, 1.0)

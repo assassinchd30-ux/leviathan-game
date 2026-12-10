@@ -7,6 +7,8 @@ enum EnemyState {
 	GRAPPLED,
 }
 
+signal furnace_destroyed
+
 var hull_half_width: float = 560.0
 var hull_half_height: float = 280.0
 var hull_thickness: float = 62.0
@@ -31,6 +33,7 @@ var _walk_phase: float = 0.0
 var _walk_blend: float = 0.0
 var _move_dir: Vector2 = Vector2.LEFT
 var _furnace_pulse: float = 0.0
+var _hit_flash_timer: float = 0.0
 
 var _shadow_color: Color = Color("#0B0C0E", 0.5)
 var _hull_top: Color = Color("#26181B")
@@ -103,12 +106,34 @@ func get_deck_center_world() -> Vector2:
 	return to_global(Vector2(0.0, deck_elevation_y - _get_hull_bob()))
 
 
+func get_furnace_world_pos() -> Vector2:
+	return get_deck_center_world()
+
+
+func set_furnace_max_hp(hp: int) -> void:
+	max_hp = maxi(1, hp)
+	current_hp = max_hp
+	queue_redraw()
+
+
+func take_furnace_damage(amount: int) -> void:
+	if current_hp <= 0:
+		return
+	current_hp = maxi(0, current_hp - maxi(0, amount))
+	_hit_flash_timer = 0.14
+	queue_redraw()
+	if current_hp <= 0:
+		furnace_destroyed.emit()
+
+
 func lock_for_grapple() -> void:
 	state = EnemyState.GRAPPLED
 
 
 func _process(delta: float) -> void:
 	_furnace_pulse = fmod(_furnace_pulse + delta * 3.0, TAU)
+	if _hit_flash_timer > 0.0:
+		_hit_flash_timer = maxf(0.0, _hit_flash_timer - delta)
 	var is_walking: bool = false
 
 	if state != EnemyState.GRAPPLED and _target_titan != null and is_instance_valid(_target_titan):
@@ -251,8 +276,9 @@ func _draw_heart_furnace(center: Vector2) -> void:
 
 	# Pulsing glowing Heart Furnace ember core
 	var glow_r: float = lerpf(36.0, 44.0, pulse)
-	draw_circle(core_center, glow_r, Color(_furnace_glow, lerpf(0.24, 0.42, pulse)))
-	draw_circle(core_center, 24.0, _furnace_glow)
+	var core_glow: Color = _furnace_core if _hit_flash_timer > 0.0 else _furnace_glow
+	draw_circle(core_center, glow_r, Color(core_glow, lerpf(0.24, 0.45, pulse)))
+	draw_circle(core_center, 24.0, core_glow)
 	draw_circle(core_center, lerpf(11.0, 14.0, pulse), _furnace_core)
 	draw_arc(core_center, 26.0, 0.0, TAU, 24, _furnace_ring, 3.0, true)
 

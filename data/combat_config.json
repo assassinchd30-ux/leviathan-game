@@ -1,0 +1,71 @@
+{
+  "player_furnace_max_hp": 600,
+  "enemy_furnace_max_hp": 600,
+  "max_active_enemies": 5,
+  "enemy_reinforce_interval_sec": 10.0,
+  "initial_enemy_squad": [
+    "vanguard",
+    "vanguard",
+    "rifleman"
+  ],
+  "victory_salvage": {
+    "coal": 50.0,
+    "lumber": 40,
+    "planks": 12
+  },
+  "units": {
+    "vanguard": {
+      "display_name": "Vanguard",
+      "role": "melee",
+      "max_hp": 165,
+      "attack_damage": 18,
+      "furnace_damage_multiplier": 1.0,
+      "attack_range": 54.0,
+      "attack_cooldown_sec": 0.9,
+      "move_speed": 175.0,
+      "lumber_cost": 10,
+      "planks_cost": 0
+    },
+    "rifleman": {
+      "display_name": "Rifleman",
+      "role": "ranged",
+      "max_hp": 95,
+      "attack_damage": 16,
+      "furnace_damage_multiplier": 1.0,
+      "attack_range": 255.0,
+      "attack_cooldown_sec": 1.05,
+      "move_speed": 160.0,
+      "lumber_cost": 10,
+      "planks_cost": 2
+    },
+    "breacher": {
+      "display_name": "Breacher",
+      "role": "demolisher",
+      "max_hp": 215,
+      "attack_damage": 20,
+      "furnace_damage_multiplier": 2.75,
+      "attack_range": 58.0,
+      "attack_cooldown_sec": 1.25,
+      "move_speed": 140.0,
+      "lumber_cost": 15,
+      "planks_cost": 4
+    }
+  },
+  "colors": {
+    "player_body": "#252932",
+    "player_trim": "#F4EFE6",
+    "player_accent": "#C88A6B",
+    "enemy_body": "#361C20",
+    "enemy_trim": "#E07A7A",
+    "enemy_accent": "#E05A3F",
+    "hp_bg": "#141518",
+    "hp_player": "#C88A6B",
+    "hp_enemy": "#C95A5A",
+    "slash_player": "#F4EFE6",
+    "slash_enemy": "#E05A3F",
+    "tracer_player": "#F4EFE6",
+    "tracer_enemy": "#E05A3F",
+    "dmg_text_normal": "#F4EFE6",
+    "dmg_text_heavy": "#C88A6B"
+  }
+}

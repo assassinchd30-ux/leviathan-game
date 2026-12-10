@@ -1,4 +1,4 @@
-[gd_scene load_steps=18 format=3]
+[gd_scene load_steps=21 format=3]
 
 [ext_resource type="Script" path="res://scripts/main.gd" id="1_main"]
 [ext_resource type="Script" path="res://scripts/iso_deck_grid.gd" id="2_grid"]
@@ -9,6 +9,7 @@
 [ext_resource type="Script" path="res://scripts/destination_marker.gd" id="7_marker"]
 [ext_resource type="Script" path="res://ui/balance_meter_bar.gd" id="8_balance"]
 [ext_resource type="Script" path="res://scripts/harpoon_bridge.gd" id="9_bridge"]
+[ext_resource type="Script" path="res://scripts/combat_vfx_layer.gd" id="10_vfx"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_badge"]
 content_margin_left = 14.0
@@ -62,10 +63,10 @@ corner_radius_bottom_right = 6
 corner_radius_bottom_left = 6
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_btn_normal"]
-content_margin_left = 22.0
-content_margin_top = 14.0
-content_margin_right = 22.0
-content_margin_bottom = 14.0
+content_margin_left = 20.0
+content_margin_top = 12.0
+content_margin_right = 20.0
+content_margin_bottom = 12.0
 bg_color = Color(0.0784314, 0.0823529, 0.0941176, 0.94)
 border_width_left = 2
 border_width_top = 2
@@ -78,10 +79,10 @@ corner_radius_bottom_right = 8
 corner_radius_bottom_left = 8
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_btn_hover"]
-content_margin_left = 22.0
-content_margin_top = 14.0
-content_margin_right = 22.0
-content_margin_bottom = 14.0
+content_margin_left = 20.0
+content_margin_top = 12.0
+content_margin_right = 20.0
+content_margin_bottom = 12.0
 bg_color = Color(0.168627, 0.137255, 0.129412, 0.96)
 border_width_left = 2
 border_width_top = 2
@@ -94,10 +95,10 @@ corner_radius_bottom_right = 8
 corner_radius_bottom_left = 8
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_btn_pressed"]
-content_margin_left = 22.0
-content_margin_top = 14.0
-content_margin_right = 22.0
-content_margin_bottom = 14.0
+content_margin_left = 20.0
+content_margin_top = 12.0
+content_margin_right = 20.0
+content_margin_bottom = 12.0
 bg_color = Color(0.784314, 0.541176, 0.419608, 1)
 border_width_left = 2
 border_width_top = 2
@@ -110,10 +111,10 @@ corner_radius_bottom_right = 8
 corner_radius_bottom_left = 8
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_btn_disabled"]
-content_margin_left = 22.0
-content_margin_top = 14.0
-content_margin_right = 22.0
-content_margin_bottom = 14.0
+content_margin_left = 20.0
+content_margin_top = 12.0
+content_margin_right = 20.0
+content_margin_bottom = 12.0
 bg_color = Color(0.0784314, 0.0823529, 0.0941176, 0.72)
 border_width_left = 2
 border_width_top = 2
@@ -124,6 +125,38 @@ corner_radius_top_left = 8
 corner_radius_top_right = 8
 corner_radius_bottom_right = 8
 corner_radius_bottom_left = 8
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_squad_btn"]
+content_margin_left = 12.0
+content_margin_top = 6.0
+content_margin_right = 12.0
+content_margin_bottom = 6.0
+bg_color = Color(0.105882, 0.113725, 0.133333, 0.96)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.784314, 0.541176, 0.419608, 0.85)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_modal"]
+content_margin_left = 34.0
+content_margin_top = 28.0
+content_margin_right = 34.0
+content_margin_bottom = 28.0
+bg_color = Color(0.0784314, 0.0823529, 0.0941176, 0.98)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.784314, 0.541176, 0.419608, 1)
+corner_radius_top_left = 10
+corner_radius_top_right = 10
+corner_radius_bottom_right = 10
+corner_radius_bottom_left = 10
 
 [node name="Main" type="Node2D"]
 script = ExtResource("1_main")
@@ -164,6 +197,14 @@ y_sort_enabled = true
 
 [node name="HarpoonBridge" type="Node2D" parent="World/YSortLayer"]
 script = ExtResource("9_bridge")
+
+[node name="CombatLayer" type="Node2D" parent="World"]
+z_index = 15
+y_sort_enabled = true
+
+[node name="CombatVfxLayer" type="Node2D" parent="World"]
+z_index = 25
+script = ExtResource("10_vfx")
 
 [node name="Camera2D" type="Camera2D" parent="."]
 script = ExtResource("6_camera")
@@ -376,10 +417,10 @@ layout_mode = 2
 size_flags_horizontal = 0
 size_flags_vertical = 8
 mouse_filter = 2
-theme_override_constants/separation = 12
+theme_override_constants/separation = 10
 
 [node name="BuildSawmillButton" type="Button" parent="HudLayer/SafeAreaMargin/BottomLeftHud"]
-custom_minimum_size = Vector2(238, 66)
+custom_minimum_size = Vector2(226, 66)
 layout_mode = 2
 focus_mode = 0
 toggle_mode = true
@@ -387,7 +428,7 @@ theme_override_colors/font_color = Color(0.956863, 0.937255, 0.901961, 1)
 theme_override_colors/font_hover_color = Color(0.956863, 0.937255, 0.901961, 1)
 theme_override_colors/font_pressed_color = Color(0.0784314, 0.0823529, 0.0941176, 1)
 theme_override_colors/font_hover_pressed_color = Color(0.0784314, 0.0823529, 0.0941176, 1)
-theme_override_font_sizes/font_size = 22
+theme_override_font_sizes/font_size = 20
 theme_override_styles/normal = SubResource("StyleBoxFlat_btn_normal")
 theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
 theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_pressed")
@@ -395,7 +436,7 @@ theme_override_styles/disabled = SubResource("StyleBoxFlat_btn_disabled")
 text = "Build Sawmill (20)"
 
 [node name="DemolishButton" type="Button" parent="HudLayer/SafeAreaMargin/BottomLeftHud"]
-custom_minimum_size = Vector2(148, 66)
+custom_minimum_size = Vector2(134, 66)
 layout_mode = 2
 focus_mode = 0
 toggle_mode = true
@@ -403,12 +444,94 @@ theme_override_colors/font_color = Color(0.956863, 0.937255, 0.901961, 1)
 theme_override_colors/font_hover_color = Color(0.956863, 0.937255, 0.901961, 1)
 theme_override_colors/font_pressed_color = Color(0.0784314, 0.0823529, 0.0941176, 1)
 theme_override_colors/font_hover_pressed_color = Color(0.0784314, 0.0823529, 0.0941176, 1)
-theme_override_font_sizes/font_size = 22
+theme_override_font_sizes/font_size = 20
 theme_override_styles/normal = SubResource("StyleBoxFlat_btn_normal")
 theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
 theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_pressed")
 theme_override_styles/disabled = SubResource("StyleBoxFlat_btn_disabled")
 text = "Remove"
+
+[node name="SquadDockPanel" type="PanelContainer" parent="HudLayer/SafeAreaMargin"]
+layout_mode = 2
+size_flags_horizontal = 4
+size_flags_vertical = 8
+theme_override_styles/panel = SubResource("StyleBoxFlat_badge")
+
+[node name="SquadVBox" type="VBoxContainer" parent="HudLayer/SafeAreaMargin/SquadDockPanel"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="SquadHeader" type="HBoxContainer" parent="HudLayer/SafeAreaMargin/SquadDockPanel/SquadVBox"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="SquadTitleLabel" type="Label" parent="HudLayer/SafeAreaMargin/SquadDockPanel/SquadVBox/SquadHeader"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.784314, 0.541176, 0.419608, 1)
+theme_override_font_sizes/font_size = 16
+text = "SQUAD DOCK"
+
+[node name="TargetModeButton" type="Button" parent="HudLayer/SafeAreaMargin/SquadDockPanel/SquadVBox/SquadHeader"]
+custom_minimum_size = Vector2(236, 36)
+layout_mode = 2
+size_flags_horizontal = 10
+focus_mode = 0
+toggle_mode = true
+theme_override_colors/font_color = Color(0.956863, 0.937255, 0.901961, 1)
+theme_override_colors/font_hover_color = Color(0.956863, 0.937255, 0.901961, 1)
+theme_override_colors/font_pressed_color = Color(0.0784314, 0.0823529, 0.0941176, 1)
+theme_override_colors/font_hover_pressed_color = Color(0.0784314, 0.0823529, 0.0941176, 1)
+theme_override_font_sizes/font_size = 16
+theme_override_styles/normal = SubResource("StyleBoxFlat_squad_btn")
+theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_pressed")
+text = "Target: Enemy Squad"
+
+[node name="SquadButtons" type="HBoxContainer" parent="HudLayer/SafeAreaMargin/SquadDockPanel/SquadVBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="VanguardButton" type="Button" parent="HudLayer/SafeAreaMargin/SquadDockPanel/SquadVBox/SquadButtons"]
+custom_minimum_size = Vector2(168, 56)
+layout_mode = 2
+focus_mode = 0
+theme_override_colors/font_color = Color(0.956863, 0.937255, 0.901961, 1)
+theme_override_colors/font_hover_color = Color(0.956863, 0.937255, 0.901961, 1)
+theme_override_colors/font_pressed_color = Color(0.0784314, 0.0823529, 0.0941176, 1)
+theme_override_font_sizes/font_size = 17
+theme_override_styles/normal = SubResource("StyleBoxFlat_squad_btn")
+theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_pressed")
+text = "Vanguard
+10L"
+
+[node name="RiflemanButton" type="Button" parent="HudLayer/SafeAreaMargin/SquadDockPanel/SquadVBox/SquadButtons"]
+custom_minimum_size = Vector2(168, 56)
+layout_mode = 2
+focus_mode = 0
+theme_override_colors/font_color = Color(0.956863, 0.937255, 0.901961, 1)
+theme_override_colors/font_hover_color = Color(0.956863, 0.937255, 0.901961, 1)
+theme_override_colors/font_pressed_color = Color(0.0784314, 0.0823529, 0.0941176, 1)
+theme_override_font_sizes/font_size = 17
+theme_override_styles/normal = SubResource("StyleBoxFlat_squad_btn")
+theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_pressed")
+text = "Rifleman
+10L  2P"
+
+[node name="BreacherButton" type="Button" parent="HudLayer/SafeAreaMargin/SquadDockPanel/SquadVBox/SquadButtons"]
+custom_minimum_size = Vector2(168, 56)
+layout_mode = 2
+focus_mode = 0
+theme_override_colors/font_color = Color(0.956863, 0.937255, 0.901961, 1)
+theme_override_colors/font_hover_color = Color(0.956863, 0.937255, 0.901961, 1)
+theme_override_colors/font_pressed_color = Color(0.0784314, 0.0823529, 0.0941176, 1)
+theme_override_font_sizes/font_size = 17
+theme_override_styles/normal = SubResource("StyleBoxFlat_squad_btn")
+theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_pressed")
+text = "Breacher
+15L  4P"
 
 [node name="BottomRightHud" type="VBoxContainer" parent="HudLayer/SafeAreaMargin"]
 layout_mode = 2
@@ -447,3 +570,57 @@ theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
 theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_pressed")
 theme_override_styles/disabled = SubResource("StyleBoxFlat_btn_disabled")
 text = "Drop Anchor"
+
+[node name="BattleResultOverlay" type="ColorRect" parent="HudLayer"]
+visible = false
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.0784314, 0.0823529, 0.0941176, 0.78)
+
+[node name="ResultCenter" type="CenterContainer" parent="HudLayer/BattleResultOverlay"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="ResultCard" type="PanelContainer" parent="HudLayer/BattleResultOverlay/ResultCenter"]
+custom_minimum_size = Vector2(560, 0)
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_modal")
+
+[node name="ResultVBox" type="VBoxContainer" parent="HudLayer/BattleResultOverlay/ResultCenter/ResultCard"]
+layout_mode = 2
+theme_override_constants/separation = 20
+
+[node name="ResultTitleLabel" type="Label" parent="HudLayer/BattleResultOverlay/ResultCenter/ResultCard/ResultVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.784314, 0.541176, 0.419608, 1)
+theme_override_font_sizes/font_size = 40
+text = "VICTORY"
+horizontal_alignment = 1
+
+[node name="ResultBodyLabel" type="Label" parent="HudLayer/BattleResultOverlay/ResultCenter/ResultCard/ResultVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.956863, 0.937255, 0.901961, 1)
+theme_override_font_sizes/font_size = 22
+text = "Enemy Heart Furnace destroyed!"
+horizontal_alignment = 1
+
+[node name="ResultActionButton" type="Button" parent="HudLayer/BattleResultOverlay/ResultCenter/ResultCard/ResultVBox"]
+custom_minimum_size = Vector2(300, 64)
+layout_mode = 2
+size_flags_horizontal = 4
+focus_mode = 0
+theme_override_colors/font_color = Color(0.956863, 0.937255, 0.901961, 1)
+theme_override_colors/font_hover_color = Color(0.956863, 0.937255, 0.901961, 1)
+theme_override_colors/font_pressed_color = Color(0.0784314, 0.0823529, 0.0941176, 1)
+theme_override_font_sizes/font_size = 22
+theme_override_styles/normal = SubResource("StyleBoxFlat_btn_normal")
+theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_pressed")
+text = "Continue"

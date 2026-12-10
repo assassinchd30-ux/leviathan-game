@@ -1,6 +1,7 @@
 extends Node2D
 
 const ENEMY_CONFIG_PATH: String = "res://data/enemy_titan_config.json"
+const COMBAT_CONFIG_PATH: String = "res://data/combat_config.json"
 
 @onready var _background: ColorRect = $BackgroundLayer/Background
 @onready var _forest_ground: TimberForestGround = $World/TimberForestGround
@@ -10,6 +11,8 @@ const ENEMY_CONFIG_PATH: String = "res://data/enemy_titan_config.json"
 @onready var _deck_grid: IsoDeckGrid = $World/YSortLayer/TitanChassis/IsoDeckGrid
 @onready var _deck_buildings: Node2D = $World/YSortLayer/TitanChassis/IsoDeckGrid/DeckBuildings
 @onready var _harpoon_bridge: HarpoonBridge = $World/YSortLayer/HarpoonBridge
+@onready var _combat_layer: Node2D = $World/CombatLayer
+@onready var _combat_vfx: CombatVfxLayer = $World/CombatVfxLayer
 @onready var _camera: CameraController = $Camera2D
 @onready var _safe_area_margin: SafeAreaMargin = $HudLayer/SafeAreaMargin
 @onready var _coal_value_label: Label = $HudLayer/SafeAreaMargin/TopLeftHud/TopRow/CoalPanel/CoalVBox/CoalHeader/CoalValueLabel
@@ -26,8 +29,17 @@ const ENEMY_CONFIG_PATH: String = "res://data/enemy_titan_config.json"
 @onready var _summon_rival_button: Button = $HudLayer/SafeAreaMargin/SummonRivalButton
 @onready var _build_sawmill_button: Button = $HudLayer/SafeAreaMargin/BottomLeftHud/BuildSawmillButton
 @onready var _demolish_button: Button = $HudLayer/SafeAreaMargin/BottomLeftHud/DemolishButton
+@onready var _squad_dock_panel: PanelContainer = $HudLayer/SafeAreaMargin/SquadDockPanel
+@onready var _target_mode_button: Button = $HudLayer/SafeAreaMargin/SquadDockPanel/SquadVBox/SquadHeader/TargetModeButton
+@onready var _vanguard_button: Button = $HudLayer/SafeAreaMargin/SquadDockPanel/SquadVBox/SquadButtons/VanguardButton
+@onready var _rifleman_button: Button = $HudLayer/SafeAreaMargin/SquadDockPanel/SquadVBox/SquadButtons/RiflemanButton
+@onready var _breacher_button: Button = $HudLayer/SafeAreaMargin/SquadDockPanel/SquadVBox/SquadButtons/BreacherButton
 @onready var _fire_harpoons_button: Button = $HudLayer/SafeAreaMargin/BottomRightHud/FireHarpoonsButton
 @onready var _anchor_button: Button = $HudLayer/SafeAreaMargin/BottomRightHud/AnchorButton
+@onready var _battle_result_overlay: ColorRect = $HudLayer/BattleResultOverlay
+@onready var _result_title_label: Label = $HudLayer/BattleResultOverlay/ResultCenter/ResultCard/ResultVBox/ResultTitleLabel
+@onready var _result_body_label: Label = $HudLayer/BattleResultOverlay/ResultCenter/ResultCard/ResultVBox/ResultBodyLabel
+@onready var _result_action_button: Button = $HudLayer/BattleResultOverlay/ResultCenter/ResultCard/ResultVBox/ResultActionButton
 
 var _alert_tween: Tween = null
 var _build_mode: bool = false
@@ -41,9 +53,35 @@ var _rival_spawned: bool = false
 var _harpoon_range_gap: float = 620.0
 var _harpoon_ring_color: Color = Color("#C88A6B", 0.28)
 
+var _combat_config: Dictionary = {}
+var _combat_units_cfg: Dictionary = {}
+var _combat_colors: Dictionary = {}
+var _player_furnace_max_hp: int = 600
+var _enemy_furnace_max_hp: int = 600
+var _max_active_enemies: int = 5
+var _enemy_reinforce_interval_sec: float = 10.0
+var _initial_enemy_squad: Array[String] = ["vanguard", "vanguard", "rifleman"]
+var _salvage_coal: float = 50.0
+var _salvage_lumber: int = 40
+var _salvage_planks: int = 12
+
+var _player_units: Array[CombatUnit] = []
+var _enemy_units: Array[CombatUnit] = []
+var _target_mode: CombatUnit.TargetMode = CombatUnit.TargetMode.ATTACK_SQUAD
+var _battle_active: bool = false
+var _enemy_reinforce_timer: float = 10.0
+var _last_result_was_victory: bool = true
+var _last_titan_pos: Vector2 = Vector2.ZERO
+
+var _checkpoint_coal: float = 100.0
+var _checkpoint_lumber: int = 0
+var _checkpoint_planks: int = 0
+var _checkpoint_titan_pos: Vector2 = Vector2.ZERO
+
 
 func _ready() -> void:
 	_load_enemy_config()
+	_load_combat_config()
 
 	_background.color = _deck_grid.background_color
 	_tile_coord_label.add_theme_color_override("font_color", _deck_grid.label_text_color)
@@ -53,7 +91,10 @@ func _ready() -> void:
 	_titan_chassis.mount_deck(_deck_grid, _deck_buildings)
 	_titan_chassis.set_worker_container(_ysort_layer)
 	_titan_chassis.set_forest_ground(_forest_ground)
+	_titan_chassis.set_furnace_max_hp(_player_furnace_max_hp)
 	_harpoon_bridge.configure(_enemy_config)
+	_last_titan_pos = _titan_chassis.global_position
+	_save_checkpoint()
 
 	_camera.focus_world_position(_deck_grid.get_grid_center_global(), true)
 	_camera.register_ui_blocker(_anchor_button)
@@ -61,6 +102,8 @@ func _ready() -> void:
 	_camera.register_ui_blocker(_summon_rival_button)
 	_camera.register_ui_blocker(_build_sawmill_button)
 	_camera.register_ui_blocker(_demolish_button)
+	_camera.register_ui_blocker(_squad_dock_panel)
+	_camera.register_ui_blocker(_battle_result_overlay)
 	_camera.short_tap.connect(_on_camera_short_tap)
 	_camera.pointer_hover.connect(_on_camera_pointer_hover)
 
@@ -74,6 +117,7 @@ func _ready() -> void:
 	_titan_chassis.movement_halted.connect(_on_movement_halted)
 	_titan_chassis.walk_blocked_anchored.connect(_on_walk_blocked_anchored)
 	_titan_chassis.walk_blocked_grappled.connect(_on_walk_blocked_grappled)
+	_titan_chassis.player_furnace_destroyed.connect(_on_player_furnace_destroyed)
 	_titan_chassis.area_cleared.connect(_on_area_cleared)
 	_titan_chassis.anchor_state_changed.connect(_on_anchor_state_changed)
 	_harpoon_bridge.bridge_locked.connect(_on_bridge_locked)
@@ -83,10 +127,17 @@ func _ready() -> void:
 	_summon_rival_button.pressed.connect(_on_summon_rival_pressed)
 	_build_sawmill_button.toggled.connect(_on_build_sawmill_toggled)
 	_demolish_button.toggled.connect(_on_demolish_toggled)
+	_target_mode_button.toggled.connect(_on_target_mode_toggled)
+	_vanguard_button.pressed.connect(func() -> void: _on_recruit_pressed("vanguard"))
+	_rifleman_button.pressed.connect(func() -> void: _on_recruit_pressed("rifleman"))
+	_breacher_button.pressed.connect(func() -> void: _on_recruit_pressed("breacher"))
+	_result_action_button.pressed.connect(_on_result_action_pressed)
 
 	_status_alert_panel.visible = false
 	_fire_harpoons_button.visible = false
+	_battle_result_overlay.visible = false
 	_update_build_button_labels()
+	_update_squad_dock_labels()
 	_on_active_tile_changed(_deck_grid.active_tile)
 	_on_coal_changed(_titan_chassis.coal, _titan_chassis.max_coal)
 	_on_lumber_changed(_titan_chassis.lumber)
@@ -96,13 +147,7 @@ func _ready() -> void:
 
 
 func _load_enemy_config() -> void:
-	if FileAccess.file_exists(ENEMY_CONFIG_PATH):
-		var file := FileAccess.open(ENEMY_CONFIG_PATH, FileAccess.READ)
-		if file != null:
-			var parsed: Variant = JSON.parse_string(file.get_as_text())
-			if parsed is Dictionary:
-				_enemy_config = parsed as Dictionary
-
+	_enemy_config = _read_json_dict(ENEMY_CONFIG_PATH)
 	_patrol_spawn_distance = maxf(1400.0, float(_enemy_config.get("patrol_spawn_distance", _patrol_spawn_distance)))
 	_auto_spawn_timer = maxf(2.0, float(_enemy_config.get("auto_spawn_delay_sec", _auto_spawn_timer)))
 	_harpoon_range_gap = maxf(240.0, float(_enemy_config.get("harpoon_range_gap", _harpoon_range_gap)))
@@ -113,16 +158,56 @@ func _load_enemy_config() -> void:
 	_harpoon_ring_color = Color(str(colors.get("range_ring", "#C88A6B")), ring_alpha)
 
 
+func _load_combat_config() -> void:
+	_combat_config = _read_json_dict(COMBAT_CONFIG_PATH)
+	_player_furnace_max_hp = maxi(100, int(_combat_config.get("player_furnace_max_hp", _player_furnace_max_hp)))
+	_enemy_furnace_max_hp = maxi(100, int(_combat_config.get("enemy_furnace_max_hp", _enemy_furnace_max_hp)))
+	_max_active_enemies = maxi(1, int(_combat_config.get("max_active_enemies", _max_active_enemies)))
+	_enemy_reinforce_interval_sec = maxf(3.0, float(_combat_config.get("enemy_reinforce_interval_sec", _enemy_reinforce_interval_sec)))
+
+	var squad_raw: Variant = _combat_config.get("initial_enemy_squad", [])
+	if squad_raw is Array and not (squad_raw as Array).is_empty():
+		_initial_enemy_squad.clear()
+		for item in squad_raw as Array:
+			_initial_enemy_squad.append(str(item))
+
+	var units_raw: Variant = _combat_config.get("units", {})
+	_combat_units_cfg = units_raw if units_raw is Dictionary else {}
+
+	var colors_raw: Variant = _combat_config.get("colors", {})
+	_combat_colors = colors_raw if colors_raw is Dictionary else {}
+
+	var salvage_raw: Variant = _combat_config.get("victory_salvage", {})
+	var salvage: Dictionary = salvage_raw if salvage_raw is Dictionary else {}
+	_salvage_coal = maxf(0.0, float(salvage.get("coal", _salvage_coal)))
+	_salvage_lumber = maxi(0, int(salvage.get("lumber", _salvage_lumber)))
+	_salvage_planks = maxi(0, int(salvage.get("planks", _salvage_planks)))
+
+
 func _process(delta: float) -> void:
+	# Keep any pre-recruited staged soldiers riding cleanly with the player Titan before boarding
+	var titan_delta: Vector2 = _titan_chassis.global_position - _last_titan_pos
+	_last_titan_pos = _titan_chassis.global_position
+	if titan_delta.length_squared() > 0.0001 and not _harpoon_bridge.is_bridge_ready():
+		for unit in _player_units:
+			if is_instance_valid(unit) and not unit.is_dead:
+				unit.global_position += titan_delta
+
+	if _battle_result_overlay.visible:
+		return
+
 	if not _rival_spawned:
 		_auto_spawn_timer -= delta
 		if _auto_spawn_timer <= 0.0:
 			_spawn_rival_titan()
-		return
 
+	_update_harpoon_range_check()
+	_tick_combat(delta)
+
+
+func _update_harpoon_range_check() -> void:
 	if _enemy_titan == null or not is_instance_valid(_enemy_titan):
 		return
-
 	if _harpoon_bridge.state != HarpoonBridge.GrappleState.IDLE:
 		return
 
@@ -148,16 +233,74 @@ func _process(delta: float) -> void:
 		_fire_harpoons_button.visible = false
 
 
+func _tick_combat(delta: float) -> void:
+	var bridge_ready: bool = _battle_active and _harpoon_bridge.is_bridge_ready() and _enemy_titan != null and is_instance_valid(_enemy_titan)
+
+	if bridge_ready:
+		_enemy_reinforce_timer -= delta
+		if _enemy_reinforce_timer <= 0.0:
+			_enemy_reinforce_timer = _enemy_reinforce_interval_sec
+			if _enemy_units.size() < _max_active_enemies:
+				var reinforce_type: String = "vanguard" if (_enemy_units.size() % 2 == 0) else "rifleman"
+				_spawn_enemy_unit(reinforce_type, _enemy_units.size())
+
+	var p_entry: Vector2 = _harpoon_bridge.get_player_bridge_entry_world() if bridge_ready else Vector2.ZERO
+	var e_entry: Vector2 = _harpoon_bridge.get_enemy_bridge_entry_world() if bridge_ready else Vector2.ZERO
+	var enemy_furnace_pos: Vector2 = _enemy_titan.get_furnace_world_pos() if bridge_ready else Vector2.ZERO
+	var player_furnace_pos: Vector2 = _titan_chassis.get_furnace_world_pos()
+
+	var enemy_furnace_cb: Callable = Callable(_enemy_titan, "take_furnace_damage") if bridge_ready else Callable()
+	var player_furnace_cb: Callable = Callable(_titan_chassis, "take_furnace_damage")
+
+	for unit in _player_units.duplicate():
+		if not is_instance_valid(unit) or unit.is_dead:
+			continue
+		unit.tick_combat(
+			delta,
+			_enemy_units,
+			_target_mode,
+			bridge_ready,
+			p_entry,
+			e_entry,
+			enemy_furnace_pos,
+			enemy_furnace_cb,
+			_combat_vfx
+		)
+
+	if not bridge_ready:
+		return
+
+	for enemy_unit in _enemy_units.duplicate():
+		if not is_instance_valid(enemy_unit) or enemy_unit.is_dead:
+			continue
+		enemy_unit.tick_combat(
+			delta,
+			_player_units,
+			CombatUnit.TargetMode.ATTACK_SQUAD,
+			bridge_ready,
+			p_entry,
+			e_entry,
+			player_furnace_pos,
+			player_furnace_cb,
+			_combat_vfx
+		)
+
+
 func _on_summon_rival_pressed() -> void:
+	if _battle_result_overlay.visible:
+		return
 	_spawn_rival_titan()
 
 
 func _spawn_rival_titan() -> void:
 	_rival_spawned = true
+	_battle_active = false
+	_clear_enemy_units()
+	_combat_vfx.clear_all()
 
-	# Clean reset if a previous Rival Titan or grapple bridge is active
 	_harpoon_bridge.reset_grapple()
 	_titan_chassis.set_grappled(false)
+	_titan_chassis.restore_furnace_hp()
 	_titan_chassis.set_harpoon_range_indicator(false, 0.0, _harpoon_ring_color)
 	_fire_harpoons_button.visible = false
 
@@ -174,6 +317,8 @@ func _spawn_rival_titan() -> void:
 	_enemy_titan.global_position = spawn_pos
 	_ysort_layer.add_child(_enemy_titan)
 	_enemy_titan.setup(_enemy_config, _titan_chassis)
+	_enemy_titan.set_furnace_max_hp(_enemy_furnace_max_hp)
+	_enemy_titan.furnace_destroyed.connect(_on_enemy_furnace_destroyed)
 
 	_summon_rival_button.text = "Reset Rival"
 	_show_status_alert("Rival Titan approaching!")
@@ -185,6 +330,7 @@ func _on_fire_harpoons_pressed() -> void:
 	if _harpoon_bridge.state != HarpoonBridge.GrappleState.IDLE:
 		return
 
+	_save_checkpoint()
 	_titan_chassis.set_grappled(true)
 	_enemy_titan.lock_for_grapple()
 	_harpoon_bridge.fire_harpoons(_titan_chassis, _enemy_titan)
@@ -194,9 +340,195 @@ func _on_fire_harpoons_pressed() -> void:
 
 
 func _on_bridge_locked() -> void:
+	_battle_active = true
+	_enemy_reinforce_timer = _enemy_reinforce_interval_sec
 	_fire_harpoons_button.text = "Harpoons Locked"
 	_fire_harpoons_button.disabled = true
-	_show_status_alert("Harpoons locked — Boarding Bridge deployed")
+
+	# Spawn enemy defenders on the rival Titan's deck guarding its Heart Furnace
+	for i in range(_initial_enemy_squad.size()):
+		_spawn_enemy_unit(_initial_enemy_squad[i], i)
+
+	_show_status_alert("Boarding Bridge locked — deploy squad!")
+
+
+func _on_recruit_pressed(unit_type: String) -> void:
+	if _battle_result_overlay.visible:
+		return
+
+	var cfg_raw: Variant = _combat_units_cfg.get(unit_type, {})
+	var cfg: Dictionary = cfg_raw if cfg_raw is Dictionary else {}
+	var l_cost: int = maxi(0, int(cfg.get("lumber_cost", 10)))
+	var p_cost: int = maxi(0, int(cfg.get("planks_cost", 0)))
+
+	if not _titan_chassis.spend_resources(l_cost, p_cost):
+		if p_cost > 0:
+			_show_status_alert("Need %d Lumber, %d Planks" % [l_cost, p_cost])
+		else:
+			_show_status_alert("Need %d Lumber" % l_cost)
+		return
+
+	var spawn_base: Vector2 = _titan_chassis.get_deck_center_world()
+	if _harpoon_bridge.is_bridge_ready():
+		spawn_base = _harpoon_bridge.get_player_bridge_entry_world()
+
+	var idx: int = _player_units.size()
+	var jitter := Vector2(randf_range(-42.0, 42.0), randf_range(-28.0, 28.0))
+	if idx == 0:
+		jitter = Vector2(-18.0, 0.0)
+
+	var unit := CombatUnit.new()
+	unit.global_position = spawn_base + jitter
+	_combat_layer.add_child(unit)
+	unit.setup(unit_type, CombatUnit.Team.PLAYER, cfg, _combat_colors)
+	unit.died.connect(_on_combat_unit_died)
+	_player_units.append(unit)
+
+
+func _spawn_enemy_unit(unit_type: String, slot_index: int) -> void:
+	if _enemy_titan == null or not is_instance_valid(_enemy_titan):
+		return
+
+	var cfg_raw: Variant = _combat_units_cfg.get(unit_type, {})
+	var cfg: Dictionary = cfg_raw if cfg_raw is Dictionary else {}
+	var furnace_pos: Vector2 = _enemy_titan.get_furnace_world_pos()
+	var angle: float = float(slot_index) * 1.45 + 0.6
+	var offset := Vector2(cos(angle) * 125.0, sin(angle) * 68.0)
+
+	var unit := CombatUnit.new()
+	unit.global_position = furnace_pos + offset
+	_combat_layer.add_child(unit)
+	unit.setup(unit_type, CombatUnit.Team.ENEMY, cfg, _combat_colors)
+	unit.died.connect(_on_combat_unit_died)
+	_enemy_units.append(unit)
+
+
+func _on_combat_unit_died(unit: CombatUnit) -> void:
+	_player_units.erase(unit)
+	_enemy_units.erase(unit)
+	if is_instance_valid(unit):
+		unit.queue_free()
+
+
+func _on_target_mode_toggled(toggled_on: bool) -> void:
+	if toggled_on:
+		_target_mode = CombatUnit.TargetMode.FOCUS_FURNACE
+		_target_mode_button.text = "Target: Heart Furnace"
+	else:
+		_target_mode = CombatUnit.TargetMode.ATTACK_SQUAD
+		_target_mode_button.text = "Target: Enemy Squad"
+
+
+func _update_squad_dock_labels() -> void:
+	_vanguard_button.text = _format_recruit_label("vanguard", "Vanguard")
+	_rifleman_button.text = _format_recruit_label("rifleman", "Rifleman")
+	_breacher_button.text = _format_recruit_label("breacher", "Breacher")
+	_target_mode_button.text = "Target: Enemy Squad"
+
+
+func _format_recruit_label(unit_type: String, fallback_name: String) -> String:
+	var cfg_raw: Variant = _combat_units_cfg.get(unit_type, {})
+	var cfg: Dictionary = cfg_raw if cfg_raw is Dictionary else {}
+	var label_name: String = str(cfg.get("display_name", fallback_name))
+	var l_cost: int = maxi(0, int(cfg.get("lumber_cost", 10)))
+	var p_cost: int = maxi(0, int(cfg.get("planks_cost", 0)))
+	if p_cost > 0:
+		return "%s\n%dL  %dP" % [label_name, l_cost, p_cost]
+	return "%s\n%dL" % [label_name, l_cost]
+
+
+func _on_enemy_furnace_destroyed() -> void:
+	if not _battle_active:
+		return
+	_battle_active = false
+	_last_result_was_victory = true
+
+	_clear_all_combat_units()
+	_combat_vfx.clear_all()
+	_harpoon_bridge.reset_grapple()
+	_titan_chassis.set_grappled(false)
+	_titan_chassis.restore_furnace_hp()
+	_fire_harpoons_button.visible = false
+	_summon_rival_button.text = "Summon Rival"
+
+	if _enemy_titan != null and is_instance_valid(_enemy_titan):
+		_enemy_titan.queue_free()
+		_enemy_titan = null
+
+	_titan_chassis.award_salvage(_salvage_coal, _salvage_lumber, _salvage_planks)
+	_save_checkpoint()
+
+	_result_title_label.text = "VICTORY"
+	_result_title_label.add_theme_color_override("font_color", Color("#C88A6B"))
+	_result_body_label.text = "Enemy Heart Furnace destroyed!\nSalvage: +%d Coal   |   +%d Lumber   |   +%d Planks" % [
+		int(round(_salvage_coal)),
+		_salvage_lumber,
+		_salvage_planks,
+	]
+	_result_action_button.text = "Claim Salvage & Continue"
+	_battle_result_overlay.visible = true
+
+
+func _on_player_furnace_destroyed() -> void:
+	if not _battle_active:
+		return
+	_battle_active = false
+	_last_result_was_victory = false
+
+	_result_title_label.text = "DEFEAT"
+	_result_title_label.add_theme_color_override("font_color", Color("#C95A5A"))
+	_result_body_label.text = "Your Heart Furnace was destroyed.\nReload your pre-battle checkpoint to try again."
+	_result_action_button.text = "Restart from Checkpoint"
+	_battle_result_overlay.visible = true
+
+
+func _on_result_action_pressed() -> void:
+	_battle_result_overlay.visible = false
+	if _last_result_was_victory:
+		return
+
+	# Cleanly reset full battle state from checkpoint without crashing
+	_clear_all_combat_units()
+	_combat_vfx.clear_all()
+	_harpoon_bridge.reset_grapple()
+
+	if _enemy_titan != null and is_instance_valid(_enemy_titan):
+		_enemy_titan.queue_free()
+		_enemy_titan = null
+
+	_titan_chassis.set_grappled(false)
+	_titan_chassis.restore_furnace_hp()
+	_titan_chassis.position = _checkpoint_titan_pos
+	_last_titan_pos = _titan_chassis.global_position
+	_titan_chassis.restore_checkpoint_resources(_checkpoint_coal, _checkpoint_lumber, _checkpoint_planks)
+	_destination_marker.hide_marker()
+
+	_fire_harpoons_button.visible = false
+	_summon_rival_button.text = "Summon Rival"
+	_camera.focus_world_position(_deck_grid.get_grid_center_global(), false)
+	_show_status_alert("Restored from Checkpoint")
+
+
+func _save_checkpoint() -> void:
+	_checkpoint_coal = _titan_chassis.coal
+	_checkpoint_lumber = _titan_chassis.lumber
+	_checkpoint_planks = _titan_chassis.planks
+	_checkpoint_titan_pos = _titan_chassis.position
+
+
+func _clear_enemy_units() -> void:
+	for unit in _enemy_units:
+		if is_instance_valid(unit):
+			unit.queue_free()
+	_enemy_units.clear()
+
+
+func _clear_all_combat_units() -> void:
+	for unit in _player_units:
+		if is_instance_valid(unit):
+			unit.queue_free()
+	_player_units.clear()
+	_clear_enemy_units()
 
 
 static func _diamond_edge_distance(dir: Vector2, hw: float, hh: float) -> float:
@@ -236,6 +568,9 @@ func _update_build_button_labels() -> void:
 
 
 func _on_camera_short_tap(screen_pos: Vector2) -> void:
+	if _battle_result_overlay.visible:
+		return
+
 	var tapped_tile: Vector2i = _deck_grid.screen_to_grid(screen_pos)
 	var on_deck: bool = _deck_grid.is_in_bounds(tapped_tile)
 
@@ -282,6 +617,9 @@ func _on_camera_short_tap(screen_pos: Vector2) -> void:
 
 
 func _on_camera_pointer_hover(screen_pos: Vector2) -> void:
+	if _battle_result_overlay.visible:
+		return
+
 	if _build_mode:
 		var tile: Vector2i = _deck_grid.screen_to_grid(screen_pos)
 		if _deck_grid.is_in_bounds(tile):
@@ -406,3 +744,21 @@ func _show_status_alert(message: String) -> void:
 	_alert_tween.tween_interval(hold_time)
 	_alert_tween.tween_property(_status_alert_panel, "modulate:a", 0.0, 0.5)
 	_alert_tween.tween_callback(func() -> void: _status_alert_panel.visible = false)
+
+
+func _read_json_dict(path: String) -> Dictionary:
+	if not FileAccess.file_exists(path):
+		push_warning("Main: missing config at %s, using defaults." % path)
+		return {}
+
+	var file := FileAccess.open(path, FileAccess.READ)
+	if file == null:
+		push_warning("Main: unable to open %s, using defaults." % path)
+		return {}
+
+	var parsed: Variant = JSON.parse_string(file.get_as_text())
+	if parsed is Dictionary:
+		return parsed as Dictionary
+
+	push_warning("Main: invalid JSON in %s, using defaults." % path)
+	return {}

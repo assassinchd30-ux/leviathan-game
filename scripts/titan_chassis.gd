@@ -18,6 +18,7 @@ signal destination_reached
 signal movement_halted
 signal walk_blocked_anchored
 signal walk_blocked_grappled
+signal player_furnace_destroyed
 signal area_cleared
 signal anchor_state_changed(new_state: AnchorState)
 
@@ -132,6 +133,9 @@ var _spawn_cooldown: float = 0.0
 var _area_cleared_notified: bool = false
 var _target_tilt_rad: float = 0.0
 var is_grappled: bool = false
+var furnace_max_hp: int = 600
+var furnace_hp: int = 600
+var _furnace_hit_flash: float = 0.0
 var _show_harpoon_ring: bool = false
 var _harpoon_ring_radius: float = 1600.0
 var _harpoon_ring_color: Color = Color("#C88A6B", 0.28)
@@ -405,6 +409,72 @@ func get_deck_center_world() -> Vector2:
 	return to_global(Vector2(0.0, deck_elevation_y - _get_hull_bob()))
 
 
+func get_furnace_world_pos() -> Vector2:
+	var hull_hh: float = _deck_half_h + hull_padding * 0.5
+	return to_global(Vector2(0.0, deck_elevation_y - hull_hh + 28.0 - _get_hull_bob()))
+
+
+func set_furnace_max_hp(hp: int) -> void:
+	furnace_max_hp = maxi(1, hp)
+	furnace_hp = furnace_max_hp
+	queue_redraw()
+
+
+func restore_furnace_hp() -> void:
+	furnace_hp = furnace_max_hp
+	_furnace_hit_flash = 0.0
+	queue_redraw()
+
+
+func take_furnace_damage(amount: int) -> void:
+	if furnace_hp <= 0:
+		return
+	furnace_hp = maxi(0, furnace_hp - maxi(0, amount))
+	_furnace_hit_flash = 0.14
+	queue_redraw()
+	if furnace_hp <= 0:
+		player_furnace_destroyed.emit()
+
+
+func can_afford(lumber_cost: int, planks_cost: int) -> bool:
+	return lumber >= lumber_cost and planks >= planks_cost
+
+
+func spend_resources(lumber_cost: int, planks_cost: int) -> bool:
+	if not can_afford(lumber_cost, planks_cost):
+		return false
+	if lumber_cost > 0:
+		lumber -= lumber_cost
+		lumber_changed.emit(lumber)
+	if planks_cost > 0:
+		planks -= planks_cost
+		planks_changed.emit(planks)
+	return true
+
+
+func award_salvage(add_coal: float, add_lumber: int, add_planks: int) -> void:
+	if add_coal > 0.0:
+		coal = minf(max_coal, coal + add_coal)
+		coal_changed.emit(coal, max_coal)
+	if add_lumber > 0:
+		lumber += add_lumber
+		lumber_changed.emit(lumber)
+		_kick_idle_buildings()
+	if add_planks > 0:
+		planks += add_planks
+		planks_changed.emit(planks)
+
+
+func restore_checkpoint_resources(cp_coal: float, cp_lumber: int, cp_planks: int) -> void:
+	coal = clampf(cp_coal, 0.0, max_coal)
+	lumber = maxi(0, cp_lumber)
+	planks = maxi(0, cp_planks)
+	coal_changed.emit(coal, max_coal)
+	lumber_changed.emit(lumber)
+	planks_changed.emit(planks)
+	_kick_idle_buildings()
+
+
 func set_grappled(locked: bool) -> void:
 	is_grappled = locked
 	if is_grappled:
@@ -504,6 +574,10 @@ func raise_anchor() -> void:
 
 func _process(delta: float) -> void:
 	var needs_redraw: bool = false
+
+	if _furnace_hit_flash > 0.0:
+		_furnace_hit_flash = maxf(0.0, _furnace_hit_flash - delta)
+		needs_redraw = true
 
 	# Smooth Port / Starboard chassis tilt
 	if not is_equal_approx(rotation, _target_tilt_rad):
@@ -793,6 +867,35 @@ func _draw() -> void:
 
 	# Extending Boarding Ramp at the South prow
 	_draw_boarding_ramp(bottom_pt)
+
+	# Player Heart Furnace bastion mounted at the North stern rim
+	_draw_player_heart_furnace(top_pt)
+
+
+func _draw_player_heart_furnace(top_pt: Vector2) -> void:
+	var base: Vector2 = top_pt + Vector2(0.0, 14.0)
+	var core_pos: Vector2 = base + Vector2(0.0, -24.0)
+
+	var housing := Rect2(base.x - 38.0, core_pos.y, 76.0, 26.0)
+	draw_rect(housing, _hull_side_left)
+	draw_rect(housing, _hull_outline, false, 2.0)
+
+	var core_col: Color = Color("#F4EFE6") if _furnace_hit_flash > 0.0 else _hull_accent
+	draw_circle(core_pos, 26.0, Color(core_col, 0.25))
+	draw_circle(core_pos, 16.0, core_col)
+	draw_circle(core_pos, 8.0, Color("#F4EFE6"))
+	draw_arc(core_pos, 18.0, 0.0, TAU, 20, _hull_outline, 2.0, true)
+
+	# Compact HP bar when grappled or damaged
+	if is_grappled or furnace_hp < furnace_max_hp:
+		var bar_w: float = 116.0
+		var bar_h: float = 9.0
+		var bar_pos: Vector2 = core_pos + Vector2(-bar_w * 0.5, -36.0)
+		var frac: float = clampf(float(furnace_hp) / float(maxi(1, furnace_max_hp)), 0.0, 1.0)
+		draw_rect(Rect2(bar_pos, Vector2(bar_w, bar_h)), Color("#141518", 0.92))
+		if frac > 0.0:
+			draw_rect(Rect2(bar_pos + Vector2(1.0, 1.0), Vector2((bar_w - 2.0) * frac, bar_h - 2.0)), _hull_accent)
+		draw_rect(Rect2(bar_pos, Vector2(bar_w, bar_h)), Color("#F4EFE6", 0.85), false, 1.5)
 
 
 func _draw_terrain_anchor(mount: Vector2) -> void:
