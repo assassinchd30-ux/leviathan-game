@@ -1578,7 +1578,6 @@ func boost_furnace_max_hp(bonus_hp: int) -> void:
 		return
 	furnace_max_hp += bonus_hp
 	furnace_hp = mini(furnace_max_hp, furnace_hp + bonus_hp)
-	furnace_hp_changed.emit(furnace_hp, furnace_max_hp)
 	queue_redraw()
 
 
