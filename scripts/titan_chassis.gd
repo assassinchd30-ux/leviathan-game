@@ -1016,7 +1016,10 @@ func get_deck_tactical_profile() -> Dictionary:
 
 
 func find_exposed_deck_building(from_world_pos: Vector2) -> DeckBuilding:
-	# Prioritize high-value exposed deck economy structures (Sawmills, Granaries, Coops, Kitchens)
+	# 1. Blocking intact Obsidian Walls near the raider MUST be smashed through first
+	var best_wall: DeckBuilding = null
+	var best_wall_d2: float = 190.0 * 190.0
+	# 2. High-value exposed deck economy structures (Sawmills, Coops, Granaries, Smelteries, Kitchens)
 	var best_priority: DeckBuilding = null
 	var best_priority_d2: float = INF
 	var best_any: DeckBuilding = null
@@ -1025,14 +1028,51 @@ func find_exposed_deck_building(from_world_pos: Vector2) -> DeckBuilding:
 		if not is_instance_valid(bldg) or bldg.is_disabled or bldg.is_turret:
 			continue
 		var d2: float = from_world_pos.distance_squared_to(bldg.global_position)
-		if bldg.building_id in ["sawmill", "granary_stockpile", "poultry_coop", "mess_kitchen"]:
+		if bldg.is_wall:
+			if d2 < best_wall_d2:
+				best_wall_d2 = d2
+				best_wall = bldg
+		if bldg.building_id in ["sawmill", "granary_stockpile", "poultry_coop", "mess_kitchen", "smeltery"]:
 			if d2 < best_priority_d2:
 				best_priority_d2 = d2
 				best_priority = bldg
 		if d2 < best_any_d2:
 			best_any_d2 = d2
 			best_any = bldg
+	if best_wall != null:
+		return best_wall
 	return best_priority if best_priority != null else best_any
+
+
+func get_cover_bonus_at(world_pos: Vector2) -> float:
+	var best_bonus: float = 0.0
+	var cover_radius_sq: float = 112.0 * 112.0
+	for bldg in _placed_buildings:
+		if not is_instance_valid(bldg) or bldg.is_disabled or not bldg.is_wall:
+			continue
+		if world_pos.distance_squared_to(bldg.global_position) <= cover_radius_sq:
+			best_bonus = maxf(best_bonus, bldg.cover_defense_bonus)
+	return best_bonus
+
+
+func try_repair_building_at_tile(tile: Vector2i) -> Dictionary:
+	if _mounted_deck == null:
+		return { "ok": false }
+	var bldg: DeckBuilding = _mounted_deck.get_building_at_tile(tile, active_floor)
+	if bldg == null or not is_instance_valid(bldg):
+		return { "ok": false }
+	if not bldg.is_disabled and bldg.current_hp >= bldg.max_hp:
+		return { "ok": false }
+	var repair_lumber_cost: int = 4 if bldg.is_disabled else 2
+	if lumber < repair_lumber_cost:
+		return { "ok": false, "reason": "Need %d Lumber to repair %s" % [repair_lumber_cost, bldg.display_name] }
+	lumber -= repair_lumber_cost
+	lumber_changed.emit(lumber)
+	bldg.repair_now()
+	_kick_idle_buildings()
+	_update_granary_visuals()
+	AudioManager.play_storage_sfx("lumber")
+	return { "ok": true, "name": bldg.display_name, "cost": repair_lumber_cost }
 
 
 func find_active_sponson_target(from_world_pos: Vector2) -> DeckBuilding:
@@ -1806,6 +1846,11 @@ func restore_state(data: Dictionary) -> void:
 					int(b_dict.get("burst_counter", 0)),
 					float(b_dict.get("fire_cooldown_remaining", 0.0))
 				)
+				sp_bldg.restore_structural_state(
+					int(b_dict.get("current_hp", sp_bldg.max_hp)),
+					bool(b_dict.get("is_disabled", false)),
+					float(b_dict.get("repair_timer", 0.0))
+				)
 				_mounted_deck.register_building(sp_bldg)
 				_placed_buildings.append(sp_bldg)
 				continue
@@ -1842,6 +1887,11 @@ func restore_state(data: Dictionary) -> void:
 				float(b_dict.get("cycle_elapsed", 0.0)),
 				int(b_dict.get("burst_counter", 0)),
 				float(b_dict.get("fire_cooldown_remaining", 0.0))
+			)
+			bldg.restore_structural_state(
+				int(b_dict.get("current_hp", bldg.max_hp)),
+				bool(b_dict.get("is_disabled", false)),
+				float(b_dict.get("repair_timer", 0.0))
 			)
 			_mounted_deck.register_building(bldg)
 			_placed_buildings.append(bldg)

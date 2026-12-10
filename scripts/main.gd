@@ -64,6 +64,7 @@ const AI_DIRECTOR_CONFIG_PATH: String = "res://data/ai_director_config.json"
 @onready var _build_quarters_button: Button = $HudLayer/SafeAreaMargin/BottomLeftHud/BuildDrawerPanel/BuildDrawerGrid/BuildQuartersButton
 @onready var _build_granary_button: Button = $HudLayer/SafeAreaMargin/BottomLeftHud/BuildDrawerPanel/BuildDrawerGrid/BuildGranaryButton
 @onready var _build_market_button: Button = $HudLayer/SafeAreaMargin/BottomLeftHud/BuildDrawerPanel/BuildDrawerGrid/BuildMarketButton
+@onready var _build_wall_button: Button = $HudLayer/SafeAreaMargin/BottomLeftHud/BuildDrawerPanel/BuildDrawerGrid/BuildWallButton
 @onready var _demolish_button: Button = $HudLayer/SafeAreaMargin/BottomLeftHud/BuildDrawerPanel/BuildDrawerGrid/DemolishButton
 @onready var _floor1_button: Button = $HudLayer/SafeAreaMargin/BottomLeftHud/FloorSelectorRow/Floor1Button
 @onready var _floor2_button: Button = $HudLayer/SafeAreaMargin/BottomLeftHud/FloorSelectorRow/Floor2Button
@@ -73,6 +74,7 @@ const AI_DIRECTOR_CONFIG_PATH: String = "res://data/ai_director_config.json"
 @onready var _squad_dock_panel: PanelContainer = $HudLayer/SafeAreaMargin/SquadDockPanel
 @onready var _squad_title_label: Label = $HudLayer/SafeAreaMargin/SquadDockPanel/SquadVBox/SquadHeader/SquadTitleLabel
 @onready var _induct_worker_button: Button = $HudLayer/SafeAreaMargin/SquadDockPanel/SquadVBox/SquadHeader/InductWorkerButton
+@onready var _rally_order_button: Button = $HudLayer/SafeAreaMargin/SquadDockPanel/SquadVBox/SquadHeader/RallyOrderButton
 @onready var _target_mode_button: Button = $HudLayer/SafeAreaMargin/SquadDockPanel/SquadVBox/SquadHeader/TargetModeButton
 @onready var _vanguard_button: Button = $HudLayer/SafeAreaMargin/SquadDockPanel/SquadVBox/SquadButtons/VanguardButton
 @onready var _rifleman_button: Button = $HudLayer/SafeAreaMargin/SquadDockPanel/SquadVBox/SquadButtons/RiflemanButton
@@ -182,6 +184,11 @@ var _sponson_tower_bonus_range: float = 280.0
 var _sponson_blueprint_dmg_mult: float = 1.0
 var _applied_furnace_bp_bonus: int = 0
 var _pending_advance_chapter_from_result: bool = false
+var _rally_order_mode: bool = false
+var _has_rally_point: bool = false
+var _rally_world_pos: Vector2 = Vector2.ZERO
+var _focus_enemy_unit: CombatUnit = null
+var _last_wall_paint_tile: Vector2i = Vector2i(-99, -99)
 
 var _diplomacy_config: Dictionary = {}
 var _rep_tiers: Array[Dictionary] = []
@@ -305,6 +312,7 @@ func _ready() -> void:
 	_camera.register_ui_blocker(_market_overlay)
 	_camera.short_tap.connect(_on_camera_short_tap)
 	_camera.pointer_hover.connect(_on_camera_pointer_hover)
+	_camera.drag_paint.connect(_on_camera_drag_paint)
 
 	_deck_grid.active_tile_changed.connect(_on_active_tile_changed)
 	_titan_chassis.coal_changed.connect(_on_coal_changed)
@@ -362,12 +370,14 @@ func _ready() -> void:
 	_build_quarters_button.toggled.connect(func(on: bool) -> void: _on_build_option_toggled("crew_quarters", on))
 	_build_granary_button.toggled.connect(func(on: bool) -> void: _on_build_option_toggled("granary_stockpile", on))
 	_build_market_button.toggled.connect(func(on: bool) -> void: _on_build_option_toggled("deck_marketplace", on))
+	_build_wall_button.toggled.connect(func(on: bool) -> void: _on_build_option_toggled("obsidian_wall", on))
 	_demolish_button.toggled.connect(_on_demolish_toggled)
 	_floor1_button.pressed.connect(func() -> void: _on_floor_button_pressed(0))
 	_floor2_button.pressed.connect(func() -> void: _on_floor_button_pressed(1))
 	_floor3_button.pressed.connect(func() -> void: _on_floor_button_pressed(2))
 	_rotate_shape_button.pressed.connect(_on_rotate_shape_pressed)
 	_induct_worker_button.pressed.connect(_on_induct_worker_pressed)
+	_rally_order_button.toggled.connect(_on_rally_order_toggled)
 	_target_mode_button.toggled.connect(_on_target_mode_toggled)
 	_vanguard_button.pressed.connect(func() -> void: _on_recruit_pressed("vanguard"))
 	_rifleman_button.pressed.connect(func() -> void: _on_recruit_pressed("rifleman"))
@@ -551,13 +561,31 @@ func _build_radar_snapshot() -> Dictionary:
 	var outpost_active: bool = outpost != null
 	var fortress: EnemyFortress = _forest_ground.get_active_fortress()
 	var fortress_active: bool = fortress != null
+	var enemy_active: bool = _enemy_titan != null and is_instance_valid(_enemy_titan)
+	var enemy_heading: Vector2 = Vector2.ZERO
+	if enemy_active and not _titan_chassis.is_grappled:
+		var diff: Vector2 = _titan_chassis.global_position - _enemy_titan.global_position
+		if diff.length_squared() > 1.0:
+			enemy_heading = diff.normalized()
+
+	var p_positions: Array[Vector2] = []
+	for pu in _player_units:
+		if is_instance_valid(pu) and not pu.is_dead:
+			p_positions.append(pu.global_position)
+
+	var e_positions: Array[Vector2] = []
+	for eu in _enemy_units:
+		if is_instance_valid(eu) and not eu.is_dead:
+			e_positions.append(eu.global_position)
+
 	return {
 		"titan_pos": _titan_chassis.global_position,
 		"titan_anchored": _titan_chassis.anchor_state == TitanChassis.AnchorState.ANCHORED,
 		"gateway_pos": _forest_ground.get_gateway_world_pos(),
 		"has_next_sector": _forest_ground.has_next_sector() or _can_advance_campaign_chapter(),
-		"enemy_active": _enemy_titan != null and is_instance_valid(_enemy_titan),
-		"enemy_pos": _enemy_titan.global_position if (_enemy_titan != null and is_instance_valid(_enemy_titan)) else Vector2.ZERO,
+		"enemy_active": enemy_active,
+		"enemy_pos": _enemy_titan.global_position if enemy_active else Vector2.ZERO,
+		"enemy_heading": enemy_heading,
 		"outpost_active": outpost_active,
 		"outpost_pos": outpost.global_position if outpost_active else Vector2.ZERO,
 		"outpost_color": outpost.accent_color if outpost_active else Color("#C88A6B"),
@@ -568,6 +596,10 @@ func _build_radar_snapshot() -> Dictionary:
 		"fortress_siege_active": _fortress_siege_active and fortress_active and not fortress.is_destroyed,
 		"scout_warning_active": _scout_warning_active,
 		"scout_spawn_dir": _scout_spawn_dir,
+		"rally_active": _has_rally_point,
+		"rally_pos": _rally_world_pos,
+		"player_units": p_positions,
+		"enemy_units": e_positions,
 		"nodes": _forest_ground.get_radar_nodes(),
 	}
 
@@ -1693,7 +1725,7 @@ func _stop_fortress_siege() -> void:
 	_radar_minimap.refresh_now()
 
 
-func _spawn_fortress_garrison_unit(fort: EnemyFortress, unit_type: String, idx: int) -> void:
+func _spawn_fortress_garrison_unit(fort: EnemyFortress, unit_type: String, idx: int, is_sally: bool = false) -> void:
 	var cfg_raw: Variant = _combat_units_cfg.get(unit_type, {})
 	var cfg: Dictionary = cfg_raw if cfg_raw is Dictionary else {}
 	var ch: Dictionary = _get_current_chapter_cfg()
@@ -1702,9 +1734,10 @@ func _spawn_fortress_garrison_unit(fort: EnemyFortress, unit_type: String, idx: 
 	var day_steps: int = maxi(0, _expedition_day - 1)
 
 	var unit := CombatUnit.new()
-	unit.global_position = fort.get_garrison_spawn_world(idx)
+	unit.global_position = fort.get_gate_world_pos() + Vector2(randf_range(-28.0, 28.0), randf_range(8.0, 32.0)) if is_sally else fort.get_garrison_spawn_world(idx)
 	_combat_layer.add_child(unit)
 	unit.setup(unit_type, CombatUnit.Team.ENEMY, cfg, _combat_colors)
+	unit.is_sally_raider = is_sally
 	unit.apply_day_scaling(
 		(1.0 + float(day_steps) * _unit_hp_scale) * ch_hp,
 		(1.0 + float(day_steps) * _unit_dmg_scale) * ch_dmg
@@ -2352,13 +2385,16 @@ func _process(delta: float) -> void:
 	if get_tree().paused or _pause_overlay.visible or _outpost_overlay.visible or _market_overlay.visible:
 		return
 
-	# Keep any pre-recruited staged soldiers riding cleanly with the player Titan before boarding or siege
+	# Keep any pre-recruited staged soldiers and deck rally banner riding cleanly with the player Titan
 	var titan_delta: Vector2 = _titan_chassis.global_position - _last_titan_pos
 	_last_titan_pos = _titan_chassis.global_position
 	if titan_delta.length_squared() > 0.0001 and not _harpoon_bridge.is_bridge_ready() and not _fortress_siege_active:
 		for unit in _player_units:
 			if is_instance_valid(unit) and not unit.is_dead:
 				unit.global_position += titan_delta
+		if _has_rally_point:
+			_rally_world_pos += titan_delta
+			_combat_vfx.set_rally_banner(true, _rally_world_pos)
 
 	if _battle_result_overlay.visible or _sector_gateway_overlay.visible:
 		return
@@ -2374,10 +2410,20 @@ func _process(delta: float) -> void:
 	if active_fortress != null:
 		if _fortress_siege_active and not active_fortress.is_destroyed:
 			active_fortress.update_siege_ramp_anchor(_titan_chassis.get_siege_ramp_origin_world(active_fortress.get_gate_world_pos()))
+		# Sallying garrison soldiers march out of the Castle Gate automatically on sight to intercept the Titan!
+		if not active_fortress.is_destroyed and not active_fortress.sally_dispatched and not _battle_active:
+			if active_fortress.is_within_sally_range(_titan_chassis.global_position):
+				active_fortress.sally_dispatched = true
+				for s_i in range(active_fortress.sally_count):
+					var g_type: String = active_fortress.garrison_roster[s_i % active_fortress.garrison_roster.size()]
+					_spawn_fortress_garrison_unit(active_fortress, g_type, s_i, true)
+				AudioManager.play_sfx("harpoon_launch")
+				_show_status_alert("ALERT: %s garrison sallying out to intercept!" % active_fortress.display_name)
+				_radar_minimap.refresh_now()
 		var fort_res: Dictionary = active_fortress.tick_fortress(delta, _titan_chassis, _combat_vfx, _building_repair_sec)
 		var fort_disabled: Variant = fort_res.get("disabled_building", null)
 		if fort_disabled is DeckBuilding and is_instance_valid(fort_disabled):
-			_show_status_alert("Castle artillery suppressed %s (%ds repair)!" % [(fort_disabled as DeckBuilding).display_name, int(round(_building_repair_sec))])
+			_show_status_alert("Castle artillery wrecked %s — tap rubble to repair!" % (fort_disabled as DeckBuilding).display_name)
 
 	_update_harpoon_range_check()
 	_titan_chassis.tick_turrets(
@@ -2994,7 +3040,20 @@ func _update_harpoon_range_check() -> void:
 	var e_edge: float = _diamond_edge_distance(dir, e_ext.x, e_ext.y)
 	var surface_gap: float = dist - (p_edge + e_edge)
 
+	# Unprovoked Auto-Boarding: approaching Enemy Titans never wait for player permission!
 	if surface_gap <= _harpoon_range_gap:
+		_stop_fortress_siege()
+		_save_checkpoint()
+		_titan_chassis.set_grappled(true)
+		_enemy_titan.set_grappled(true)
+		_destination_marker.hide_marker()
+		_titan_chassis.set_harpoon_range_indicator(false, 0.0, _harpoon_ring_color)
+		_fire_harpoons_button.visible = true
+		_fire_harpoons_button.disabled = true
+		_fire_harpoons_button.text = "Boarded!"
+		_harpoon_bridge.fire_harpoons(_titan_chassis, _enemy_titan, true)
+		_show_status_alert("ALERT: %s fired crimson harpoons — auto-boarding!" % _active_doctrine_name)
+	elif surface_gap <= _harpoon_range_gap + 220.0:
 		var visual_ring_radius: float = p_edge + _harpoon_range_gap
 		_titan_chassis.set_harpoon_range_indicator(true, visual_ring_radius, _harpoon_ring_color)
 		if not _fire_harpoons_button.visible:
@@ -3007,10 +3066,14 @@ func _update_harpoon_range_check() -> void:
 
 
 func _tick_combat(delta: float) -> void:
+	if _focus_enemy_unit != null and (not is_instance_valid(_focus_enemy_unit) or _focus_enemy_unit.is_dead):
+		_focus_enemy_unit = null
+		_combat_vfx.set_focus_target(null)
+
 	if _enemy_titan != null and is_instance_valid(_enemy_titan):
 		var disabled_sponson: DeckBuilding = _enemy_titan.tick_counterfire(delta, _titan_chassis, _combat_vfx)
 		if disabled_sponson != null:
-			_show_status_alert("%s suppressed — repairing (%ds)!" % [disabled_sponson.display_name, int(round(_building_repair_sec))])
+			_show_status_alert("%s wrecked into rubble — tap to repair!" % disabled_sponson.display_name)
 
 	var titan_bridge_ready: bool = _battle_active and _harpoon_bridge.is_bridge_ready() and _enemy_titan != null and is_instance_valid(_enemy_titan)
 	var active_fort: EnemyFortress = _forest_ground.get_active_fortress()
@@ -3057,6 +3120,7 @@ func _tick_combat(delta: float) -> void:
 	var player_furnace_pos: Vector2 = _titan_chassis.get_furnace_world_pos()
 	var player_furnace_cb: Callable = Callable(_titan_chassis, "take_furnace_damage")
 	var exposed_bldg_cb: Callable = Callable(_titan_chassis, "find_exposed_deck_building")
+	var cover_cb: Callable = Callable(_titan_chassis, "get_cover_bonus_at")
 
 	for unit in _player_units.duplicate():
 		if not is_instance_valid(unit) or unit.is_dead:
@@ -3070,14 +3134,20 @@ func _tick_combat(delta: float) -> void:
 			e_entry,
 			enemy_objective_pos,
 			enemy_objective_cb,
-			_combat_vfx
+			_combat_vfx,
+			Callable(),
+			_defender_leash_px,
+			_building_repair_sec,
+			_focus_enemy_unit,
+			_has_rally_point,
+			_rally_world_pos,
+			cover_cb
 		)
-
-	if not bridge_ready:
-		return
 
 	for enemy_unit in _enemy_units.duplicate():
 		if not is_instance_valid(enemy_unit) or enemy_unit.is_dead:
+			continue
+		if not bridge_ready and not enemy_unit.is_sally_raider:
 			continue
 		enemy_unit.tick_combat(
 			delta,
@@ -3159,7 +3229,7 @@ func _spawn_rival_titan(doctrine_override_id: String = "", spawn_dir_override: V
 	var cf_cd: float = _cf_cooldown * float(doc.get("counterfire_cooldown_multiplier", 1.0))
 	var cf_dmg: int = _cf_base_dmg + day_steps * _cf_dmg_per_day
 
-	var spawn_pos: Vector2 = _titan_chassis.global_position + spawn_dir * _patrol_spawn_distance
+	var spawn_pos: Vector2 = _compute_map_edge_spawn_pos(spawn_dir)
 	_enemy_titan = EnemyTitan.new()
 	_enemy_titan.global_position = spawn_pos
 	_ysort_layer.add_child(_enemy_titan)
@@ -3179,13 +3249,33 @@ func _spawn_rival_titan(doctrine_override_id: String = "", spawn_dir_override: V
 	_enemy_titan.furnace_destroyed.connect(_on_enemy_furnace_destroyed)
 
 	_update_day_badge()
-	_show_status_alert("Day %d %s Titan incoming (%d HP, %d%% Armor)!" % [
+	_show_status_alert("Day %d %s Titan crossed the %s border (%d HP)!" % [
 		_expedition_day,
 		_active_doctrine_name,
+		_scout_direction_label,
 		scaled_hp,
-		int(round(armor_val * 100.0)),
 	])
 	_on_crew_speech_event("rival_spotted")
+	_radar_minimap.refresh_now()
+
+
+func _compute_map_edge_spawn_pos(dir: Vector2) -> Vector2:
+	var rad_cfg: Dictionary = _forest_ground.get_radar_config()
+	var b_raw: Variant = rad_cfg.get("world_bounds", {})
+	var b: Dictionary = b_raw if b_raw is Dictionary else {}
+	var left: float = float(b.get("left", -1750.0))
+	var right: float = float(b.get("right", 1750.0))
+	var top: float = float(b.get("top", -1150.0))
+	var bottom: float = float(b.get("bottom", 1150.0))
+
+	var center := Vector2((left + right) * 0.5, (top + bottom) * 0.5)
+	var hw: float = maxf(400.0, (right - left) * 0.5 + 140.0)
+	var hh: float = maxf(300.0, (bottom - top) * 0.5 + 120.0)
+	var d: Vector2 = dir.normalized() if dir.length_squared() > 0.001 else Vector2.RIGHT
+	var tx: float = (hw / absf(d.x)) if absf(d.x) > 0.001 else INF
+	var ty: float = (hh / absf(d.y)) if absf(d.y) > 0.001 else INF
+	var t: float = minf(tx, ty)
+	return center + d * t
 
 
 func _on_fire_harpoons_pressed() -> void:
@@ -3445,6 +3535,14 @@ func _clear_all_combat_units() -> void:
 			unit.queue_free()
 	_player_units.clear()
 	_clear_enemy_units()
+	_has_rally_point = false
+	_focus_enemy_unit = null
+	_rally_order_mode = false
+	_rally_order_button.set_pressed_no_signal(false)
+	_rally_order_button.text = "Rally Order"
+	if _combat_vfx != null:
+		_combat_vfx.set_rally_banner(false)
+		_combat_vfx.set_focus_target(null)
 	_update_logistics_hud()
 
 
@@ -3459,6 +3557,8 @@ func _clear_build_selection() -> void:
 	_selected_build_id = ""
 	_build_rotation = 0
 	_demolish_mode = false
+	_last_wall_paint_tile = Vector2i(-99, -99)
+	_camera.drag_paint_enabled = false
 	_build_sawmill_button.set_pressed_no_signal(false)
 	_build_coop_button.set_pressed_no_signal(false)
 	_build_kitchen_button.set_pressed_no_signal(false)
@@ -3469,6 +3569,7 @@ func _clear_build_selection() -> void:
 	_build_quarters_button.set_pressed_no_signal(false)
 	_build_granary_button.set_pressed_no_signal(false)
 	_build_market_button.set_pressed_no_signal(false)
+	_build_wall_button.set_pressed_no_signal(false)
 	_demolish_button.set_pressed_no_signal(false)
 	_rotate_shape_button.visible = false
 	_deck_grid.set_show_balance_spine(false)
@@ -3490,6 +3591,8 @@ func _on_build_option_toggled(building_id: String, toggled_on: bool) -> void:
 		_selected_build_id = building_id
 		_build_rotation = 0
 		_demolish_mode = false
+		_last_wall_paint_tile = Vector2i(-99, -99)
+		_camera.drag_paint_enabled = (building_id == "obsidian_wall")
 		_build_sawmill_button.set_pressed_no_signal(building_id == "sawmill")
 		_build_coop_button.set_pressed_no_signal(building_id == "poultry_coop")
 		_build_kitchen_button.set_pressed_no_signal(building_id == "mess_kitchen")
@@ -3500,6 +3603,7 @@ func _on_build_option_toggled(building_id: String, toggled_on: bool) -> void:
 		_build_quarters_button.set_pressed_no_signal(building_id == "crew_quarters")
 		_build_granary_button.set_pressed_no_signal(building_id == "granary_stockpile")
 		_build_market_button.set_pressed_no_signal(building_id == "deck_marketplace")
+		_build_wall_button.set_pressed_no_signal(building_id == "obsidian_wall")
 		_demolish_button.set_pressed_no_signal(false)
 		var is_sponson: bool = _titan_chassis.is_building_sponson_only(building_id)
 		var is_rotatable: bool = _titan_chassis.is_building_rotatable(building_id)
@@ -3510,9 +3614,13 @@ func _on_build_option_toggled(building_id: String, toggled_on: bool) -> void:
 		_deck_grid.clear_placement_preview()
 		if is_sponson and _titan_chassis.active_floor != 0:
 			_titan_chassis.set_active_floor(0)
+		if building_id == "obsidian_wall":
+			_show_status_alert("Obsidian Wall: tap or drag across deck tiles to paint walls!")
 	elif _selected_build_id == building_id:
 		_selected_build_id = ""
 		_build_rotation = 0
+		_last_wall_paint_tile = Vector2i(-99, -99)
+		_camera.drag_paint_enabled = false
 		_rotate_shape_button.visible = false
 		_deck_grid.set_show_balance_spine(_demolish_mode)
 		_deck_grid.set_highlight_sponsons(_demolish_mode)
@@ -3526,6 +3634,7 @@ func _on_demolish_toggled(toggled_on: bool) -> void:
 	if _demolish_mode:
 		_selected_build_id = ""
 		_build_rotation = 0
+		_camera.drag_paint_enabled = false
 		_build_sawmill_button.set_pressed_no_signal(false)
 		_build_coop_button.set_pressed_no_signal(false)
 		_build_kitchen_button.set_pressed_no_signal(false)
@@ -3536,6 +3645,7 @@ func _on_demolish_toggled(toggled_on: bool) -> void:
 		_build_quarters_button.set_pressed_no_signal(false)
 		_build_granary_button.set_pressed_no_signal(false)
 		_build_market_button.set_pressed_no_signal(false)
+		_build_wall_button.set_pressed_no_signal(false)
 		_rotate_shape_button.visible = false
 		_deck_grid.clear_placement_preview()
 
@@ -3642,7 +3752,52 @@ func _update_build_button_labels() -> void:
 	_build_quarters_button.text = _format_build_button_label("crew_quarters")
 	_build_granary_button.text = _format_build_button_label("granary_stockpile")
 	_build_market_button.text = _format_build_button_label("deck_marketplace")
+	_build_wall_button.text = _format_build_button_label("obsidian_wall")
 	_demolish_button.text = "Removing..." if _demolish_mode else "Remove Building"
+
+
+func _on_rally_order_toggled(toggled_on: bool) -> void:
+	AudioManager.play_sfx("ui_click")
+	_rally_order_mode = toggled_on
+	if _rally_order_mode:
+		_clear_build_selection()
+		_rally_order_button.text = "Tap to Rally..."
+		_show_status_alert("Rally Mode: tap deck wall cover, enemy unit, or Castle gate!")
+	else:
+		_rally_order_button.text = "Rally Order"
+
+
+func _on_camera_drag_paint(screen_pos: Vector2) -> void:
+	if _selected_build_id != "obsidian_wall":
+		return
+	if _battle_result_overlay.visible or _pause_overlay.visible or _sector_gateway_overlay.visible or _outpost_overlay.visible or _market_overlay.visible:
+		return
+	var tile: Vector2i = _deck_grid.screen_to_grid(screen_pos)
+	if not _deck_grid.is_in_bounds(tile) or tile == _last_wall_paint_tile:
+		return
+	_last_wall_paint_tile = tile
+	var shape_cells: Array[Vector2i] = _titan_chassis.get_building_rotated_cells("obsidian_wall", 0)
+	var origin: Vector2i = _deck_grid.clamp_shape_origin(tile, shape_cells)
+	var res: Dictionary = _titan_chassis.try_place_building("obsidian_wall", origin, 0)
+	if bool(res.get("ok", false)):
+		AudioManager.play_sfx("ui_click")
+	else:
+		var reason: String = str(res.get("reason", ""))
+		if reason.begins_with("Need"):
+			_show_status_alert(reason)
+
+
+func _find_enemy_unit_near_world(world_pos: Vector2, max_radius: float = 68.0) -> CombatUnit:
+	var best: CombatUnit = null
+	var best_d2: float = max_radius * max_radius
+	for eu in _enemy_units:
+		if not is_instance_valid(eu) or eu.is_dead:
+			continue
+		var d2: float = world_pos.distance_squared_to(eu.global_position + Vector2(0.0, -14.0))
+		if d2 <= best_d2:
+			best_d2 = d2
+			best = eu
+	return best
 
 
 func _show_demolish_feedback(dem_res: Dictionary) -> void:
@@ -3670,6 +3825,7 @@ func _on_camera_short_tap(screen_pos: Vector2) -> void:
 	var tapped_tile: Vector2i = _deck_grid.screen_to_grid(screen_pos)
 	var on_deck: bool = _deck_grid.is_in_bounds(tapped_tile)
 	var tapped_sponson: String = _deck_grid.screen_to_sponson_id(screen_pos)
+	var world_pos: Vector2 = get_viewport().get_canvas_transform().affine_inverse() * screen_pos
 
 	if not _selected_build_id.is_empty():
 		if _titan_chassis.is_building_sponson_only(_selected_build_id):
@@ -3716,12 +3872,52 @@ func _on_camera_short_tap(screen_pos: Vector2) -> void:
 			_show_status_alert("No building on F%d tile" % (_titan_chassis.active_floor + 1))
 		return
 
+	# Interactive Squad Focus-Target: tapping an enemy soldier anytime locks squad focus onto that threat!
+	var tapped_enemy: CombatUnit = _find_enemy_unit_near_world(world_pos, 72.0)
+	if tapped_enemy != null and not _player_units.is_empty():
+		_focus_enemy_unit = tapped_enemy
+		_combat_vfx.set_focus_target(_focus_enemy_unit)
+		AudioManager.play_sfx("ui_click")
+		if _rally_order_mode:
+			_rally_order_mode = false
+			_rally_order_button.set_pressed_no_signal(false)
+			_rally_order_button.text = "Rally Order"
+		_show_status_alert("Squad Focus Target: Enemy %s!" % tapped_enemy.unit_type.capitalize())
+		return
+
+	# Interactive Rally Banner mode: tap any deck defense spot, Obsidian Wall cover, or Castle gate/Keep!
+	if _rally_order_mode:
+		_has_rally_point = true
+		_rally_world_pos = world_pos
+		_focus_enemy_unit = null
+		_combat_vfx.set_focus_target(null)
+		_combat_vfx.set_rally_banner(true, _rally_world_pos)
+		_rally_order_mode = false
+		_rally_order_button.set_pressed_no_signal(false)
+		_rally_order_button.text = "Rally Order"
+		AudioManager.play_sfx("ui_click")
+		var cov_bonus: float = _titan_chassis.get_cover_bonus_at(_rally_world_pos)
+		if cov_bonus > 0.01:
+			_show_status_alert("Squad Rally: Obsidian Wall Cover (+%d%% Def)!" % int(round(cov_bonus * 100.0)))
+		else:
+			_show_status_alert("Squad Rally Banner planted!")
+		_radar_minimap.refresh_now()
+		return
+
 	if on_deck or not tapped_sponson.is_empty():
+		# Tap wrecked/damaged deck rubble for quick manual field repair!
+		if on_deck:
+			var rep_res: Dictionary = _titan_chassis.try_repair_building_at_tile(tapped_tile)
+			if bool(rep_res.get("ok", false)):
+				_show_status_alert("Repaired %s (-%dL)" % [str(rep_res.get("name", "Building")), int(rep_res.get("cost", 4))])
+				return
+			elif rep_res.has("reason"):
+				_show_status_alert(str(rep_res["reason"]))
+				return
 		_deck_grid.select_tile_at_screen_pos(screen_pos)
 		return
 
 	_deck_grid.select_tile_at_screen_pos(screen_pos)
-	var world_pos: Vector2 = get_viewport().get_canvas_transform().affine_inverse() * screen_pos
 	var walk_target: Vector2 = _titan_chassis.clamp_walk_target(world_pos)
 
 	if not _forest_ground.is_open_ground(walk_target, _titan_chassis.tree_clearance_px):

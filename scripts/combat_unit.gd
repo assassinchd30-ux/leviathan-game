@@ -25,6 +25,8 @@ var attack_cooldown_sec: float = 0.9
 var move_speed: float = 175.0
 
 var is_dead: bool = false
+var is_sally_raider: bool = false
+var cover_bonus: float = 0.0
 
 var _step_phase: float = 0.0
 var _attack_timer: float = 0.0
@@ -93,10 +95,13 @@ func apply_day_scaling(hp_mult: float, dmg_mult: float) -> void:
 func take_damage(amount: int, vfx: CombatVfxLayer = null) -> void:
 	if is_dead:
 		return
-	current_hp = maxi(0, current_hp - amount)
+	var mitigated: int = amount
+	if team == Team.PLAYER and cover_bonus > 0.01:
+		mitigated = maxi(1, int(round(float(amount) * (1.0 - clampf(cover_bonus, 0.0, 0.75)))))
+	current_hp = maxi(0, current_hp - mitigated)
 	_hit_flash_timer = 0.12
 	if vfx != null:
-		vfx.spawn_damage_tick(global_position, amount, _dmg_normal, false)
+		vfx.spawn_damage_tick(global_position, mitigated, _dmg_normal, false)
 	queue_redraw()
 
 	if current_hp <= 0:
@@ -116,7 +121,11 @@ func tick_combat(
 	vfx: CombatVfxLayer,
 	exposed_building_provider: Callable = Callable(),
 	defender_leash_px: float = 270.0,
-	building_repair_sec: float = 12.0
+	building_repair_sec: float = 18.0,
+	focus_enemy: CombatUnit = null,
+	has_rally_point: bool = false,
+	rally_world_pos: Vector2 = Vector2.ZERO,
+	cover_provider: Callable = Callable()
 ) -> void:
 	if is_dead:
 		return
@@ -131,8 +140,24 @@ func tick_combat(
 		_hit_flash_timer = maxf(0.0, _hit_flash_timer - delta)
 		needs_redraw = true
 
-	# If boarding bridge isn't extended yet, player units hold staging position cleanly on deck
-	if not bridge_ready:
+	# Update Obsidian Wall cover defense bonus for player soldiers
+	if team == Team.PLAYER and cover_provider.is_valid():
+		var new_cov: float = float(cover_provider.call(global_position))
+		if not is_equal_approx(new_cov, cover_bonus):
+			cover_bonus = new_cov
+			needs_redraw = true
+	elif cover_bonus != 0.0:
+		cover_bonus = 0.0
+		needs_redraw = true
+
+	# Allow player units to rally on deck or shoot sallying ground raiders even before a bridge is locked!
+	var can_act_without_bridge: bool = false
+	if team == Team.PLAYER:
+		can_act_without_bridge = has_rally_point or (not enemies.is_empty())
+	elif is_sally_raider:
+		can_act_without_bridge = true
+
+	if not bridge_ready and not can_act_without_bridge:
 		if _is_moving:
 			_is_moving = false
 			needs_redraw = true
@@ -140,31 +165,51 @@ func tick_combat(
 			queue_redraw()
 		return
 
-	# Choose target: enemy squad member vs exposed deck building (for enemy raiders) vs Heart Furnace
+	# Choose target: player Focus Target / Rally defense vs enemy squad vs Obsidian Wall/economy building vs Heart Furnace
 	var target_unit: CombatUnit = null
 	var target_building: DeckBuilding = null
-	var focus_furnace: bool = (team == Team.PLAYER and target_mode == TargetMode.FOCUS_FURNACE)
-	if not focus_furnace:
+	var move_to_rally_only: bool = false
+	var focus_furnace: bool = (team == Team.PLAYER and target_mode == TargetMode.FOCUS_FURNACE and bridge_ready)
+
+	if team == Team.PLAYER and focus_enemy != null and is_instance_valid(focus_enemy) and not focus_enemy.is_dead:
+		target_unit = focus_enemy
+	elif not focus_furnace:
 		target_unit = _find_nearest_enemy(enemies)
 
-	# Reactive enemy boarding AI: if defenders fall back beyond engagement leash (or none exist),
-	# re-target exposed economy/deck buildings (Sawmills, Granaries, Coops) before the Heart Furnace!
+	# If player planted a Rally Banner, maneuver there and hold/fire unless an enemy is already in engagement range!
+	if team == Team.PLAYER and has_rally_point and (focus_enemy == null or not is_instance_valid(focus_enemy) or focus_enemy.is_dead):
+		var dist_to_rally: float = global_position.distance_to(rally_world_pos)
+		var enemy_in_fire_range: bool = (
+			target_unit != null
+			and global_position.distance_to(target_unit.global_position) <= attack_range + (35.0 if role == "ranged" else 65.0)
+		)
+		if not enemy_in_fire_range and (dist_to_rally > 42.0 or not bridge_ready):
+			move_to_rally_only = true
+			target_unit = null
+
+	# Relentless destructive enemy AI: smash through blocking Obsidian Walls & exposed deck buildings
 	if team == Team.ENEMY and exposed_building_provider.is_valid():
 		var defender_far: bool = (
 			target_unit == null
 			or global_position.distance_to(target_unit.global_position) > defender_leash_px
 		)
-		if defender_far:
+		if defender_far or role == "demolisher":
 			var cand: Variant = exposed_building_provider.call(global_position)
 			if cand is DeckBuilding and is_instance_valid(cand) and not (cand as DeckBuilding).is_disabled:
-				target_building = cand as DeckBuilding
-				target_unit = null
+				var c_bldg: DeckBuilding = cand as DeckBuilding
+				if c_bldg.is_wall or defender_far:
+					target_building = c_bldg
+					target_unit = null
 
 	var goal_pos: Vector2 = target_furnace_pos
-	var attacking_furnace: bool = true
+	var attacking_furnace: bool = bridge_ready or is_sally_raider
 	var engage_range: float = attack_range + 46.0
 
-	if target_unit != null:
+	if move_to_rally_only:
+		goal_pos = rally_world_pos
+		attacking_furnace = false
+		engage_range = 34.0
+	elif target_unit != null:
 		goal_pos = target_unit.global_position
 		attacking_furnace = false
 		engage_range = attack_range
@@ -172,6 +217,13 @@ func tick_combat(
 		goal_pos = target_building.global_position
 		attacking_furnace = false
 		engage_range = attack_range + 44.0
+	elif not attacking_furnace:
+		if _is_moving:
+			_is_moving = false
+			needs_redraw = true
+		if needs_redraw:
+			queue_redraw()
+		return
 
 	var to_goal: Vector2 = goal_pos - global_position
 	var dist_to_goal: float = to_goal.length()
@@ -181,12 +233,12 @@ func tick_combat(
 		if absf(to_goal.x) > 1.0:
 			_facing_dir = 1.0 if to_goal.x >= 0.0 else -1.0
 
-		if _attack_timer <= 0.0:
+		if not move_to_rally_only and _attack_timer <= 0.0:
 			_perform_attack(target_unit, target_building, attacking_furnace, goal_pos, furnace_callback, vfx, building_repair_sec)
 			needs_redraw = true
 	else:
-		# Navigate via Boarding Bridge waypoints whenever crossing between the two Titans
-		var move_target: Vector2 = _resolve_bridge_waypoint(goal_pos, player_entry, enemy_entry)
+		# Navigate via Boarding Bridge / Siege Ramp waypoints whenever crossing between hulls
+		var move_target: Vector2 = _resolve_bridge_waypoint(goal_pos, player_entry, enemy_entry) if bridge_ready else goal_pos
 		var to_wp: Vector2 = move_target - global_position
 		var wp_dist: float = to_wp.length()
 		if wp_dist > 2.0:
@@ -361,3 +413,16 @@ func _draw() -> void:
 	if hp_frac > 0.0:
 		draw_rect(Rect2(bar_pos + Vector2(1.0, 1.0), Vector2((bar_w - 2.0) * hp_frac, bar_h - 2.0)), _hp_fill)
 	draw_rect(Rect2(bar_pos, Vector2(bar_w, bar_h)), Color(_trim_color, 0.7), false, 1.0)
+
+	# Warm-ivory shield pip when taking cover behind an Obsidian Wall
+	if team == Team.PLAYER and cover_bonus > 0.01:
+		var sh_c := Vector2(0.0, bar_pos.y - 8.0)
+		var sh_poly := PackedVector2Array([
+			sh_c + Vector2(-5.0, -5.0),
+			sh_c + Vector2(5.0, -5.0),
+			sh_c + Vector2(5.0, 1.0),
+			sh_c + Vector2(0.0, 6.0),
+			sh_c + Vector2(-5.0, 1.0),
+		])
+		draw_colored_polygon(sh_poly, Color("#C88A6B"))
+		draw_polyline(PackedVector2Array([sh_poly[0], sh_poly[1], sh_poly[2], sh_poly[3], sh_poly[4], sh_poly[0]]), Color("#F4EFE6"), 1.2, true)

@@ -33,6 +33,8 @@ var cycle_duration_sec: float = 3.5
 
 var is_producing: bool = false
 var is_utility: bool = false
+var is_wall: bool = false
+var cover_defense_bonus: float = 0.0
 var worker_cap_bonus: int = 0
 var squad_cap_bonus: int = 0
 var max_food_bonus: float = 0.0
@@ -46,13 +48,14 @@ var _granary_food_fill: float = 0.25
 var _granary_wood_fill: float = 0.25
 var _granary_metal_fill: float = 0.15
 
-# Structural integrity & reactive raid damage/auto-repair state
+# Structural integrity & reactive raid damage/wrecked rubble state
 var max_hp: int = 180
 var current_hp: int = 180
 var is_disabled: bool = false
-var repair_duration_sec: float = 12.0
+var repair_duration_sec: float = 18.0
 var _repair_timer: float = 0.0
 var _hit_flash: float = 0.0
+var _smoke_phase: float = 0.0
 
 # Turret & Heavy Broadside Cannon parameters
 var is_turret: bool = false
@@ -142,6 +145,8 @@ func setup(
 	cycle_duration_sec = maxf(0.4, float(cfg.get("cycle_duration_sec", 3.5)))
 
 	is_utility = bool(cfg.get("is_utility", false))
+	is_wall = bool(cfg.get("is_wall", id == "obsidian_wall"))
+	cover_defense_bonus = clampf(float(cfg.get("cover_defense_bonus", 0.35 if is_wall else 0.0)), 0.0, 0.75)
 	worker_cap_bonus = maxi(0, int(cfg.get("worker_cap_bonus", 0)))
 	squad_cap_bonus = maxi(0, int(cfg.get("squad_cap_bonus", 0)))
 	max_food_bonus = maxf(0.0, float(cfg.get("max_food_bonus", 0.0)))
@@ -153,12 +158,13 @@ func setup(
 
 	is_turret = bool(cfg.get("is_turret", false))
 	is_heavy_cannon = bool(cfg.get("is_heavy_cannon", false))
-	var default_hp: int = 170 if is_heavy_cannon else (140 if is_turret else (240 if (id == "heavy_armory" or id == "granary_stockpile") else 180))
+	var default_hp: int = 260 if is_wall else (170 if is_heavy_cannon else (140 if is_turret else (240 if (id == "heavy_armory" or id == "granary_stockpile") else 180)))
 	max_hp = maxi(40, int(cfg.get("max_hp", default_hp)))
 	current_hp = max_hp
 	is_disabled = false
 	_repair_timer = 0.0
 	_hit_flash = 0.0
+	_smoke_phase = randf_range(0.0, TAU)
 	turret_range = maxf(240.0, float(cfg.get("range_px", turret_range)))
 	turret_damage = maxi(1, int(cfg.get("damage_per_shot", turret_damage)))
 	burst_shots = maxi(1, int(cfg.get("burst_shots", burst_shots)))
@@ -189,7 +195,7 @@ func setup(
 	queue_redraw()
 
 
-func take_building_damage(amount: int, vfx_layer: CombatVfxLayer = null, repair_sec: float = 12.0) -> bool:
+func take_building_damage(amount: int, vfx_layer: CombatVfxLayer = null, repair_sec: float = 18.0) -> bool:
 	if is_disabled or amount <= 0:
 		return false
 	current_hp = maxi(0, current_hp - amount)
@@ -200,13 +206,22 @@ func take_building_damage(amount: int, vfx_layer: CombatVfxLayer = null, repair_
 		is_disabled = true
 		is_producing = false
 		_burst_shots_left = 0
-		repair_duration_sec = maxf(4.0, repair_sec)
+		repair_duration_sec = maxf(6.0, repair_sec)
 		_repair_timer = repair_duration_sec
 		set_process(false)
+		AudioManager.play_sfx("breacher_blast")
 		queue_redraw()
 		return true
 	queue_redraw()
 	return false
+
+
+func repair_now() -> void:
+	is_disabled = false
+	current_hp = max_hp
+	_repair_timer = 0.0
+	_hit_flash = 0.0
+	queue_redraw()
 
 
 func tick_repair(delta: float) -> bool:
@@ -217,6 +232,7 @@ func tick_repair(delta: float) -> bool:
 
 	var recovered: bool = false
 	if is_disabled:
+		_smoke_phase = fmod(_smoke_phase + delta * 2.8, TAU)
 		_repair_timer = maxf(0.0, _repair_timer - delta)
 		needs_redraw = true
 		if _repair_timer <= 0.0:
@@ -224,8 +240,8 @@ func tick_repair(delta: float) -> bool:
 			current_hp = max_hp
 			recovered = true
 	elif current_hp < max_hp:
-		# Slow passive deck-crew patching outside disabled state
-		if randf() < delta * 0.4:
+		# Slow passive deck-crew patching outside wrecked state
+		if randf() < delta * 0.35:
 			current_hp = mini(max_hp, current_hp + 2)
 			needs_redraw = true
 
@@ -407,7 +423,24 @@ func serialize_state() -> Dictionary:
 		"cycle_elapsed": _cycle_elapsed,
 		"burst_counter": _burst_counter,
 		"fire_cooldown_remaining": _fire_cooldown_remaining,
+		"current_hp": current_hp,
+		"is_disabled": is_disabled,
+		"repair_timer": _repair_timer,
 	}
+
+
+func restore_structural_state(saved_hp: int, saved_disabled: bool, saved_repair_timer: float) -> void:
+	is_disabled = saved_disabled
+	if is_disabled:
+		current_hp = 0
+		is_producing = false
+		_burst_shots_left = 0
+		_repair_timer = clampf(saved_repair_timer, 1.0, maxf(repair_duration_sec, saved_repair_timer))
+		set_process(false)
+	else:
+		current_hp = clampi(saved_hp, 1, max_hp)
+		_repair_timer = 0.0
+	queue_redraw()
 
 
 func restore_production_state(
@@ -482,7 +515,7 @@ func _draw() -> void:
 		_draw_sponson_weapon(cell_locals)
 		return
 
-	var wall_h: float = 42.0 if building_id == "poultry_coop" else (58.0 if building_id == "smeltery" else (54.0 if building_id == "heavy_armory" else 48.0))
+	var wall_h: float = 12.0 if is_disabled else (36.0 if is_wall else (42.0 if building_id == "poultry_coop" else (58.0 if building_id == "smeltery" else (54.0 if building_id == "heavy_armory" else 48.0))))
 	var hw: float = _tile_width * 0.48
 	var hh: float = _tile_height * 0.48
 	var lift := Vector2(0.0, -wall_h)
@@ -498,8 +531,11 @@ func _draw() -> void:
 		])
 		draw_colored_polygon(pad, Color("#0B0C0E", 0.45))
 
-	# 2. Draw extruded 2.5D isometric blocks per polyomino cell back-to-front
+	# 2. Draw extruded 2.5D isometric blocks per polyomino cell back-to-front (or charred rubble when wrecked)
 	var top_y_min: float = 99999.0
+	var wl_col: Color = Color("#181619") if is_disabled else _wall_left
+	var wr_col: Color = Color("#111013") if is_disabled else _wall_right
+	var rf_col: Color = Color("#211D20") if is_disabled else (_outline_color if _hit_flash > 0.0 else _roof_color)
 	for c in cell_locals:
 		var b_top: Vector2 = c + Vector2(0.0, -hh)
 		var b_right: Vector2 = c + Vector2(hw, 0.0)
@@ -512,40 +548,56 @@ func _draw() -> void:
 		var r_left: Vector2 = b_left + lift
 		top_y_min = minf(top_y_min, r_top.y)
 
-		draw_colored_polygon(PackedVector2Array([b_left, b_bottom, r_bottom, r_left]), _wall_left)
-		draw_colored_polygon(PackedVector2Array([b_bottom, b_right, r_right, r_bottom]), _wall_right)
-		draw_colored_polygon(PackedVector2Array([r_top, r_right, r_bottom, r_left]), _roof_color)
+		draw_colored_polygon(PackedVector2Array([b_left, b_bottom, r_bottom, r_left]), wl_col)
+		draw_colored_polygon(PackedVector2Array([b_bottom, b_right, r_right, r_bottom]), wr_col)
+		draw_colored_polygon(PackedVector2Array([r_top, r_right, r_bottom, r_left]), rf_col)
 
-		draw_line(b_left + mid_lift, b_bottom + mid_lift, Color(_accent_color, 0.45), 1.8, true)
-		draw_line(b_bottom + mid_lift, b_right + mid_lift, Color(_accent_color, 0.45), 1.8, true)
-		draw_polyline(PackedVector2Array([r_top, r_right, r_bottom, r_left, r_top]), Color(_outline_color, 0.78), 1.8, true)
-		draw_polyline(PackedVector2Array([b_left, b_bottom, b_right]), Color(_outline_color, 0.72), 1.5, true)
-		draw_line(b_left, r_left, Color(_outline_color, 0.65), 1.5, true)
-		draw_line(b_bottom, r_bottom, Color(_outline_color, 0.65), 1.5, true)
-		draw_line(b_right, r_right, Color(_outline_color, 0.65), 1.5, true)
+		if not is_disabled:
+			draw_line(b_left + mid_lift, b_bottom + mid_lift, Color(_accent_color, 0.45), 1.8, true)
+			draw_line(b_bottom + mid_lift, b_right + mid_lift, Color(_accent_color, 0.45), 1.8, true)
+			draw_polyline(PackedVector2Array([r_top, r_right, r_bottom, r_left, r_top]), Color(_outline_color, 0.78), 1.8, true)
+			draw_polyline(PackedVector2Array([b_left, b_bottom, b_right]), Color(_outline_color, 0.72), 1.5, true)
+			draw_line(b_left, r_left, Color(_outline_color, 0.65), 1.5, true)
+			draw_line(b_bottom, r_bottom, Color(_outline_color, 0.65), 1.5, true)
+			draw_line(b_right, r_right, Color(_outline_color, 0.65), 1.5, true)
+		else:
+			# Charred rubble fracture lines + glowing embers + rising smoke puffs
+			draw_polyline(PackedVector2Array([r_top, r_right, r_bottom, r_left, r_top]), Color("#C95A5A", 0.55), 1.4, true)
+			draw_line(c + Vector2(-18.0, -8.0), c + Vector2(14.0, -14.0), Color("#E06844", 0.75), 2.0, true)
+			draw_line(c + Vector2(-6.0, -16.0), c + Vector2(10.0, -6.0), Color("#3A353A", 0.9), 2.5, true)
+			for puff_i in range(3):
+				var p_t: float = fmod(_smoke_phase / TAU + float(puff_i) * 0.33, 1.0)
+				var puff_pos: Vector2 = c + Vector2(sin(_smoke_phase + float(puff_i) * 2.1) * 10.0, -16.0 - p_t * 36.0)
+				var puff_r: float = lerpf(5.0, 13.0, p_t)
+				draw_circle(puff_pos, puff_r, Color("#242226", (1.0 - p_t) * 0.65))
+				if p_t < 0.35:
+					draw_circle(c + Vector2(float(puff_i - 1) * 8.0, -12.0), 3.0, Color("#E06844", 0.75))
 
-	# 3. Bespoke architectural roof details keyed to the building type
+	# 3. Bespoke architectural roof details keyed to the building type (hidden while wrecked into smoking rubble)
 	var anchor_c: Vector2 = cell_locals[0]
 	var front_c: Vector2 = cell_locals[cell_locals.size() - 1]
-	if building_id == "sawmill":
-		_draw_sawmill_details(anchor_c, front_c, wall_h)
-	elif building_id == "poultry_coop":
-		_draw_coop_details(front_c, wall_h)
-	elif building_id == "mess_kitchen":
-		_draw_kitchen_details(anchor_c, front_c, wall_h)
-	elif building_id == "smeltery":
-		_draw_smeltery_details(anchor_c, front_c, wall_h)
-	elif building_id == "heavy_armory":
-		_draw_armory_details(anchor_c, front_c, wall_h)
-	elif building_id == "crew_quarters":
-		_draw_quarters_details(anchor_c, front_c, wall_h)
-	elif building_id == "granary_stockpile":
-		_draw_granary_details(cell_locals, wall_h)
-	elif building_id == "deck_marketplace":
-		_draw_marketplace_details(anchor_c, front_c, wall_h)
+	if not is_disabled:
+		if building_id == "obsidian_wall":
+			_draw_obsidian_wall_details(anchor_c, wall_h)
+		elif building_id == "sawmill":
+			_draw_sawmill_details(anchor_c, front_c, wall_h)
+		elif building_id == "poultry_coop":
+			_draw_coop_details(front_c, wall_h)
+		elif building_id == "mess_kitchen":
+			_draw_kitchen_details(anchor_c, front_c, wall_h)
+		elif building_id == "smeltery":
+			_draw_smeltery_details(anchor_c, front_c, wall_h)
+		elif building_id == "heavy_armory":
+			_draw_armory_details(anchor_c, front_c, wall_h)
+		elif building_id == "crew_quarters":
+			_draw_quarters_details(anchor_c, front_c, wall_h)
+		elif building_id == "granary_stockpile":
+			_draw_granary_details(cell_locals, wall_h)
+		elif building_id == "deck_marketplace":
+			_draw_marketplace_details(anchor_c, front_c, wall_h)
 
 	# 4. Production cycle progress bar cleanly centered above roof apex (production buildings only)
-	if not is_utility:
+	if not is_utility and not is_disabled:
 		var bar_w: float = 78.0
 		var bar_h: float = 9.0
 		var bar_pos := Vector2(-bar_w * 0.5, top_y_min - 18.0)
@@ -564,9 +616,20 @@ func _draw() -> void:
 			1.0
 		)
 
-	# 5. Structural HP / Repair bar when damaged or temporarily disabled by enemy raiders
+	# 5. Structural HP / Rubble Repair bar when damaged or wrecked
 	if is_disabled or current_hp < max_hp or _hit_flash > 0.0:
 		_draw_structural_status_bar(top_y_min - 31.0)
+
+
+func _draw_obsidian_wall_details(c: Vector2, wall_h: float) -> void:
+	# Faceted dark obsidian battlements with rose-gold iron rivets & cover parapet
+	var top_c: Vector2 = c + Vector2(0.0, -wall_h)
+	for ox in [-18.0, 0.0, 18.0]:
+		var merlon := Rect2(top_c.x + ox - 6.0, top_c.y - 10.0, 12.0, 11.0)
+		draw_rect(merlon, Color("#262933"))
+		draw_rect(merlon, _accent_color, false, 1.5)
+	draw_line(top_c + Vector2(-24.0, 2.0), top_c + Vector2(24.0, 2.0), _outline_color, 1.8, true)
+	draw_circle(top_c + Vector2(0.0, 10.0), 4.0, _accent_color)
 
 
 func _draw_structural_status_bar(y_pos: float) -> void:

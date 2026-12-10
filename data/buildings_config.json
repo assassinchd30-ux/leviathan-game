@@ -21,6 +21,29 @@
         "progress_bg": "#141518",
         "progress_fill": "#C88A6B"
       }
+    },
+    "obsidian_wall": {
+      "display_name": "Obsidian Wall",
+      "shape_label": "1x1",
+      "footprint_x": 1,
+      "footprint_y": 1,
+      "shape_offsets": [[0, 0]],
+      "lumber_cost": 5,
+      "planks_cost": 1,
+      "weight_tons": 1.5,
+      "max_hp": 260,
+      "is_utility": true,
+      "is_wall": true,
+      "cover_defense_bonus": 0.35,
+      "colors": {
+        "roof": "#1E2028",
+        "wall_left": "#14161B",
+        "wall_right": "#0F1014",
+        "outline": "#F4EFE6",
+        "accent": "#C88A6B",
+        "progress_bg": "#141518",
+        "progress_fill": "#C88A6B"
+      }
     }
   },
   "balance": {

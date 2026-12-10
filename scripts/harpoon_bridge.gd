@@ -12,6 +12,7 @@ enum GrappleState {
 signal bridge_locked
 
 var state: GrappleState = GrappleState.IDLE
+var enemy_initiated: bool = false
 
 var _player_titan: TitanChassis = null
 var _enemy_titan: EnemyTitan = null
@@ -62,9 +63,10 @@ func configure(cfg: Dictionary) -> void:
 	_bridge_outline = Color(str(colors.get("bridge_outline", "#F4EFE6")))
 
 
-func fire_harpoons(player_titan: TitanChassis, enemy_titan: EnemyTitan) -> void:
+func fire_harpoons(player_titan: TitanChassis, enemy_titan: EnemyTitan, is_enemy_initiated: bool = false) -> void:
 	_player_titan = player_titan
 	_enemy_titan = enemy_titan
+	enemy_initiated = is_enemy_initiated
 
 	var delta_vec: Vector2 = _enemy_titan.global_position - _player_titan.global_position
 	var dist: float = delta_vec.length()
@@ -93,6 +95,7 @@ func fire_harpoons(player_titan: TitanChassis, enemy_titan: EnemyTitan) -> void:
 
 func reset_grapple() -> void:
 	state = GrappleState.IDLE
+	enemy_initiated = false
 	_player_titan = null
 	_enemy_titan = null
 	_harpoon_progress = 0.0
@@ -117,6 +120,7 @@ func get_enemy_bridge_entry_world() -> Vector2:
 func serialize_state() -> Dictionary:
 	return {
 		"state": int(state),
+		"enemy_initiated": enemy_initiated,
 		"harpoon_progress": _harpoon_progress,
 		"bridge_progress": _bridge_progress,
 		"phase_elapsed": _phase_elapsed,
@@ -134,6 +138,7 @@ func restore_state(data: Dictionary, player_titan: TitanChassis, enemy_titan: En
 	_player_titan = player_titan
 	_enemy_titan = enemy_titan
 	state = saved_state as GrappleState
+	enemy_initiated = bool(data.get("enemy_initiated", false))
 	_harpoon_progress = clampf(float(data.get("harpoon_progress", 0.0)), 0.0, 1.0)
 	_bridge_progress = clampf(float(data.get("bridge_progress", 0.0)), 0.0, 1.0)
 	_phase_elapsed = maxf(0.0, float(data.get("phase_elapsed", 0.0)))
@@ -239,13 +244,17 @@ func _draw() -> void:
 	var dir: Vector2 = span_vec / span_len
 	var perp := Vector2(-dir.y, dir.x)
 
-	# 2 Steel Harpoon Cables flanking the Boarding Bridge
+	# 2 Steel (or Crimson Raider) Harpoon Cables flanking the Boarding Bridge
 	var cable_offset: float = _bridge_width * 0.5 + 34.0
 	var eased_harpoon: float = 1.0 - pow(1.0 - _harpoon_progress, 2.0)
+	var active_cable_col: Color = Color("#E05A3F") if enemy_initiated else _cable_color
+	var active_barb_col: Color = Color("#D64545") if enemy_initiated else _barb_color
+	var active_rail_col: Color = Color("#C95A5A") if enemy_initiated else _bridge_rail
+	var launch_dir: Vector2 = -dir if enemy_initiated else dir
 
 	for side in [-1.0, 1.0]:
-		var start_pt: Vector2 = p_local + perp * (side * cable_offset)
-		var end_target: Vector2 = e_local + perp * (side * cable_offset)
+		var start_pt: Vector2 = (e_local if enemy_initiated else p_local) + perp * (side * cable_offset)
+		var end_target: Vector2 = (p_local if enemy_initiated else e_local) + perp * (side * cable_offset)
 		var tip_pt: Vector2 = start_pt.lerp(end_target, eased_harpoon)
 
 		# Subtle ground shadow under taut steel cable
@@ -256,26 +265,26 @@ func _draw() -> void:
 			4.0,
 			true
 		)
-		# Dark cable backing + crisp steel core line
+		# Dark cable backing + crisp core line
 		draw_line(start_pt, tip_pt, Color("#141518", 0.9), 6.5, true)
-		draw_line(start_pt, tip_pt, _cable_color, 2.8, true)
+		draw_line(start_pt, tip_pt, active_cable_col, 3.0, true)
 
-		# Winch bolt on player hull
-		draw_circle(start_pt, 8.0, _barb_color)
-		draw_arc(start_pt, 8.0, 0.0, TAU, 14, _cable_color, 1.5, true)
+		# Winch bolt on launching hull
+		draw_circle(start_pt, 8.0, active_barb_col)
+		draw_arc(start_pt, 8.0, 0.0, TAU, 14, active_cable_col, 1.5, true)
 
 		# Barbed harpoon spearhead
-		var barb_back: Vector2 = tip_pt - dir * 24.0
+		var barb_back: Vector2 = tip_pt - launch_dir * 24.0
 		var barb := PackedVector2Array([
-			tip_pt + dir * 6.0,
+			tip_pt + launch_dir * 6.0,
 			barb_back + perp * 12.0,
-			barb_back + dir * 5.0,
+			barb_back + launch_dir * 5.0,
 			barb_back - perp * 12.0,
 		])
-		draw_colored_polygon(barb, _barb_color)
+		draw_colored_polygon(barb, active_barb_col)
 		draw_polyline(
 			PackedVector2Array([barb[0], barb[1], barb[2], barb[3], barb[0]]),
-			_cable_color,
+			active_cable_col,
 			1.5,
 			true
 		)
@@ -283,13 +292,15 @@ func _draw() -> void:
 	# Heavy Steel Boarding Bridge extending between the locked decks
 	if _bridge_progress > 0.01:
 		var eased_bridge: float = 1.0 - pow(1.0 - _bridge_progress, 3.0)
-		var bridge_end: Vector2 = p_local.lerp(e_local, eased_bridge)
+		var origin_edge: Vector2 = e_local if enemy_initiated else p_local
+		var target_edge: Vector2 = p_local if enemy_initiated else e_local
+		var bridge_end: Vector2 = origin_edge.lerp(target_edge, eased_bridge)
 		var half_w: float = _bridge_width * 0.5
 
-		var b_p0: Vector2 = p_local - perp * half_w
+		var b_p0: Vector2 = origin_edge - perp * half_w
 		var b_p1: Vector2 = bridge_end - perp * half_w
 		var b_p2: Vector2 = bridge_end + perp * half_w
-		var b_p3: Vector2 = p_local + perp * half_w
+		var b_p3: Vector2 = origin_edge + perp * half_w
 
 		# Ground shadow beneath bridge
 		var shadow_drop := Vector2(0.0, 62.0)
@@ -303,11 +314,11 @@ func _draw() -> void:
 		draw_colored_polygon(deck_poly, _bridge_deck)
 
 		# Transverse armored deck treads
-		var cur_len: float = p_local.distance_to(bridge_end)
+		var cur_len: float = origin_edge.distance_to(bridge_end)
 		var tread_spacing: float = 24.0
 		var d: float = tread_spacing
 		while d < cur_len - 10.0:
-			var center_pt: Vector2 = p_local + dir * d
+			var center_pt: Vector2 = origin_edge + launch_dir * d
 			draw_line(
 				center_pt - perp * (half_w - 8.0),
 				center_pt + perp * (half_w - 8.0),
@@ -317,17 +328,17 @@ func _draw() -> void:
 			)
 			d += tread_spacing
 
-		# Warm ivory deck outline & muted rose-gold heavy guide rails
+		# Warm ivory deck outline & guide rails (crimson when enemy-initiated)
 		draw_polyline(
 			PackedVector2Array([b_p0, b_p1, b_p2, b_p3, b_p0]),
 			_bridge_outline,
 			2.0,
 			true
 		)
-		draw_line(b_p0, b_p1, _bridge_rail, 5.0, true)
-		draw_line(b_p3, b_p2, _bridge_rail, 5.0, true)
+		draw_line(b_p0, b_p1, active_rail_col, 5.0, true)
+		draw_line(b_p3, b_p2, active_rail_col, 5.0, true)
 
 		# Locking deck clamps at bridge ends
-		draw_line(b_p0, b_p3, _bridge_rail, 4.0, true)
+		draw_line(b_p0, b_p3, active_rail_col, 4.0, true)
 		if eased_bridge > 0.92:
-			draw_line(b_p1, b_p2, _bridge_rail, 4.0, true)
+			draw_line(b_p1, b_p2, active_rail_col, 4.0, true)

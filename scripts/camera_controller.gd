@@ -3,6 +3,7 @@ extends Camera2D
 
 signal short_tap(screen_pos: Vector2)
 signal pointer_hover(screen_pos: Vector2)
+signal drag_paint(screen_pos: Vector2)
 
 const CONFIG_PATH: String = "res://data/camera_config.json"
 
@@ -20,6 +21,8 @@ var bounds_top: float = -1450.0
 var bounds_right: float = 2300.0
 var bounds_bottom: float = 1450.0
 
+var drag_paint_enabled: bool = false
+
 var _target_position: Vector2 = Vector2.ZERO
 var _target_zoom: float = 0.8
 
@@ -28,6 +31,7 @@ var _tap_candidate: bool = false
 var _tap_start_pos: Vector2 = Vector2.ZERO
 var _tap_start_time_ms: int = 0
 var _is_dragging: bool = false
+var _is_painting_drag: bool = false
 var _alt_mouse_panning: bool = false
 var _ui_blockers: Array[Control] = []
 
@@ -132,15 +136,19 @@ func _handle_screen_touch(touch: InputEventScreenTouch) -> void:
 		if _touches.size() == 1:
 			_tap_candidate = true
 			_is_dragging = false
+			_is_painting_drag = drag_paint_enabled
 			_tap_start_pos = touch.position
 			_tap_start_time_ms = Time.get_ticks_msec()
+			if _is_painting_drag:
+				drag_paint.emit(touch.position)
 		else:
 			_tap_candidate = false
+			_is_painting_drag = false
 			_is_dragging = true
 	else:
 		if not _touches.has(touch.index):
 			return
-		var was_tap_candidate: bool = _tap_candidate and _touches.size() == 1
+		var was_tap_candidate: bool = _tap_candidate and _touches.size() == 1 and not _is_painting_drag
 		var release_pos: Vector2 = touch.position
 		_touches.erase(touch.index)
 
@@ -153,6 +161,7 @@ func _handle_screen_touch(touch: InputEventScreenTouch) -> void:
 		_tap_candidate = false
 		if _touches.is_empty():
 			_is_dragging = false
+			_is_painting_drag = false
 
 
 func _handle_screen_drag(drag: InputEventScreenDrag) -> void:
@@ -162,6 +171,11 @@ func _handle_screen_drag(drag: InputEventScreenDrag) -> void:
 	if _touches.size() == 1:
 		var prev_pos: Vector2 = _touches[drag.index]
 		_touches[drag.index] = drag.position
+
+		if _is_painting_drag:
+			_tap_candidate = false
+			drag_paint.emit(drag.position)
+			return
 
 		if _tap_candidate:
 			if drag.position.distance_to(_tap_start_pos) >= tap_max_distance_px:

@@ -20,6 +20,9 @@ var tower_range_px: float = 940.0
 var tower_cooldown_sec: float = 3.6
 var tower_damage: int = 20
 var siege_range_px: float = 760.0
+var sally_range_px: float = 980.0
+var sally_count: int = 2
+var sally_dispatched: bool = false
 var tower_keep_mitigation: float = 0.25
 
 var garrison_roster: Array[String] = ["vanguard", "rifleman", "vanguard"]
@@ -86,6 +89,9 @@ func setup(
 	tower_cooldown_sec = maxf(1.4, float(cfg.get("tower_cooldown_sec", 3.6)))
 	tower_damage = maxi(6, int(round(float(cfg.get("tower_damage", 20)) * maxf(0.5, dmg_mult))))
 	siege_range_px = maxf(420.0, float(cfg.get("siege_range_px", siege_cfg.get("siege_range_px", 760.0))))
+	sally_range_px = maxf(siege_range_px + 80.0, float(cfg.get("sally_range_px", tower_range_px + 40.0)))
+	sally_count = clampi(int(cfg.get("sally_count", 2)), 1, 5)
+	sally_dispatched = false
 	tower_keep_mitigation = clampf(float(siege_cfg.get("tower_standing_keep_mitigation", 0.25)), 0.0, 0.5)
 	reinforce_interval_sec = maxf(4.0, float(cfg.get("reinforce_interval_sec", 11.0)))
 
@@ -137,6 +143,12 @@ func is_within_siege_range(world_pos: Vector2) -> bool:
 	if is_destroyed:
 		return false
 	return global_position.distance_to(world_pos) <= siege_range_px
+
+
+func is_within_sally_range(world_pos: Vector2) -> bool:
+	if is_destroyed:
+		return false
+	return global_position.distance_to(world_pos) <= sally_range_px
 
 
 func set_siege_active(active: bool, titan_edge_world: Vector2 = Vector2.ZERO) -> void:
@@ -346,6 +358,7 @@ func serialize_state() -> Dictionary:
 		"max_keep_hp": max_keep_hp,
 		"tower_hps": t_hps,
 		"siege_active": siege_active,
+		"sally_dispatched": sally_dispatched,
 	}
 
 
@@ -354,6 +367,7 @@ func restore_state(data: Dictionary) -> void:
 		return
 	is_destroyed = bool(data.get("is_destroyed", is_destroyed))
 	loot_claimed = bool(data.get("loot_claimed", loot_claimed))
+	sally_dispatched = bool(data.get("sally_dispatched", false)) and not is_destroyed
 	max_keep_hp = maxi(100, int(data.get("max_keep_hp", max_keep_hp)))
 	current_keep_hp = clampi(int(data.get("current_keep_hp", current_keep_hp)), 0, max_keep_hp)
 	if is_destroyed:

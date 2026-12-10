@@ -12,6 +12,7 @@ var _gateway_pos: Vector2 = Vector2(1360.0, 0.0)
 var _has_next_sector: bool = true
 var _enemy_active: bool = false
 var _enemy_pos: Vector2 = Vector2.ZERO
+var _enemy_heading: Vector2 = Vector2.LEFT
 var _outpost_active: bool = false
 var _outpost_pos: Vector2 = Vector2.ZERO
 var _outpost_color: Color = Color("#C88A6B")
@@ -22,6 +23,10 @@ var _fortress_destroyed: bool = false
 var _fortress_siege_active: bool = false
 var _scout_warning_active: bool = false
 var _scout_spawn_dir: Vector2 = Vector2.RIGHT
+var _rally_active: bool = false
+var _rally_pos: Vector2 = Vector2.ZERO
+var _player_unit_positions: Array[Vector2] = []
+var _enemy_unit_positions: Array[Vector2] = []
 var _nodes: Array[Dictionary] = []
 
 var _data_provider: Callable = Callable()
@@ -59,6 +64,8 @@ func refresh_now() -> void:
 			_has_next_sector = bool(d.get("has_next_sector", true))
 			_enemy_active = bool(d.get("enemy_active", false))
 			_enemy_pos = d.get("enemy_pos", Vector2.ZERO) as Vector2
+			var e_hdg: Variant = d.get("enemy_heading", Vector2.LEFT)
+			_enemy_heading = (e_hdg as Vector2).normalized() if (e_hdg is Vector2 and (e_hdg as Vector2).length_squared() > 0.01) else Vector2.ZERO
 			_outpost_active = bool(d.get("outpost_active", false))
 			_outpost_pos = d.get("outpost_pos", Vector2.ZERO) as Vector2
 			var o_col: Variant = d.get("outpost_color", Color("#C88A6B"))
@@ -71,6 +78,23 @@ func refresh_now() -> void:
 			_scout_warning_active = bool(d.get("scout_warning_active", false))
 			var s_dir: Variant = d.get("scout_spawn_dir", Vector2.RIGHT)
 			_scout_spawn_dir = (s_dir as Vector2).normalized() if (s_dir is Vector2 and (s_dir as Vector2).length_squared() > 0.01) else Vector2.RIGHT
+			_rally_active = bool(d.get("rally_active", false))
+			_rally_pos = d.get("rally_pos", Vector2.ZERO) as Vector2
+
+			_player_unit_positions.clear()
+			var pu_raw: Variant = d.get("player_units", [])
+			if pu_raw is Array:
+				for p_item in pu_raw as Array:
+					if p_item is Vector2:
+						_player_unit_positions.append(p_item as Vector2)
+
+			_enemy_unit_positions.clear()
+			var eu_raw: Variant = d.get("enemy_units", [])
+			if eu_raw is Array:
+				for e_item in eu_raw as Array:
+					if e_item is Vector2:
+						_enemy_unit_positions.append(e_item as Vector2)
+
 			var raw_nodes: Variant = d.get("nodes", [])
 			_nodes.clear()
 			if raw_nodes is Array:
@@ -180,29 +204,49 @@ func _draw() -> void:
 			draw_arc(fort_pt, 10.5, 0.0, TAU, 18, Color("#C88A6B" if _fortress_siege_active else "#C95A5A", (0.72 if _fortress_siege_active else 0.38) * gate_pulse), 1.6, true)
 		var tower_fill: Color = Color("#3A3E48", 0.75) if _fortress_destroyed else Color("#B84545")
 		var tower_trim: Color = Color("#C88A6B", 0.75) if _fortress_destroyed else Color("#F4EFE6", 0.96)
-		# Main tower keep silhouette + 3 top battlements
 		var base_r := Rect2(fort_pt + Vector2(-5.5, -3.5), Vector2(11.0, 9.0))
 		draw_rect(base_r, tower_fill)
 		draw_rect(Rect2(fort_pt + Vector2(-5.5, -6.5), Vector2(2.8, 3.0)), tower_fill)
 		draw_rect(Rect2(fort_pt + Vector2(-1.4, -6.5), Vector2(2.8, 3.0)), tower_fill)
 		draw_rect(Rect2(fort_pt + Vector2(2.7, -6.5), Vector2(2.8, 3.0)), tower_fill)
 		draw_rect(base_r, tower_trim, false, 1.1)
-		# Dark iron gate arch
 		draw_rect(Rect2(fort_pt + Vector2(-1.8, 1.2), Vector2(3.6, 4.2)), Color("#141518"))
 
-	# Urgent Early-Warning Scout Alert incoming raid radar pulse & bearing arrow
+	# Urgent Early-Warning Scout Alert incoming map-edge raid pulse & bearing arrow
 	if _scout_warning_active:
-		var incoming_world: Vector2 = _titan_pos + _scout_spawn_dir * 1650.0
-		var edge_pt: Vector2 = _world_to_map(incoming_world, map_rect)
+		var edge_world: Vector2 = _compute_border_world_point(_scout_spawn_dir)
+		var edge_pt: Vector2 = _world_to_map(edge_world, map_rect)
 		var sweep_r: float = lerpf(8.0, 26.0, fmod(_pulse_phase / TAU, 1.0))
 		draw_arc(edge_pt, sweep_r, 0.0, TAU, 24, Color("#E05A3F", (1.0 - fmod(_pulse_phase / TAU, 1.0)) * 0.85), 2.0, true)
 		draw_line(edge_pt, titan_pt, Color("#E05A3F", 0.55 * alert_pulse), 1.6, true)
 		draw_circle(edge_pt, 5.2, Color("#D64545", alert_pulse))
 		draw_arc(edge_pt, 5.2, 0.0, TAU, 12, Color("#F4EFE6", 0.95), 1.3, true)
 
-	# Approaching Enemy Titan crimson blip
+	# Active Rally Banner location marker
+	if _rally_active:
+		var r_pt: Vector2 = _world_to_map(_rally_pos, map_rect)
+		draw_arc(r_pt, 4.5, 0.0, TAU, 12, Color("#C88A6B", 0.95), 1.4, true)
+
+	# Live sallying ground warbands & active enemy combat units (crimson dots)
+	for e_u_pos in _enemy_unit_positions:
+		var ep: Vector2 = _world_to_map(e_u_pos, map_rect)
+		draw_circle(ep, 2.4, Color("#E05A3F", 0.95))
+
+	# Live deployed player squad positions (crisp warm-ivory/rose-gold dots)
+	for p_u_pos in _player_unit_positions:
+		var pp: Vector2 = _world_to_map(p_u_pos, map_rect)
+		draw_circle(pp, 2.3, Color("#F4EFE6", 0.95))
+		draw_arc(pp, 2.5, 0.0, TAU, 8, Color("#C88A6B", 0.85), 0.9, true)
+
+	# Approaching Enemy Titan crimson blip + live march heading vector
 	if _enemy_active:
 		var enemy_pt: Vector2 = _world_to_map(_enemy_pos, map_rect)
+		if _enemy_heading.length_squared() > 0.01:
+			var h_end: Vector2 = enemy_pt + _enemy_heading * 14.0
+			draw_line(enemy_pt, h_end, Color("#E05A3F", 0.92), 1.8, true)
+			var perp := Vector2(-_enemy_heading.y, _enemy_heading.x)
+			draw_line(h_end, h_end - _enemy_heading * 4.5 + perp * 3.0, Color("#F4EFE6", 0.9), 1.2, true)
+			draw_line(h_end, h_end - _enemy_heading * 4.5 - perp * 3.0, Color("#F4EFE6", 0.9), 1.2, true)
 		draw_circle(enemy_pt, 7.0, Color("#C95A5A", 0.35 * gate_pulse))
 		draw_circle(enemy_pt, 4.0, Color("#D64545"))
 		draw_arc(enemy_pt, 4.0, 0.0, TAU, 12, Color("#F4EFE6", 0.9), 1.2, true)
@@ -218,3 +262,13 @@ func _draw() -> void:
 	])
 	draw_colored_polygon(t_diamond, Color("#F4EFE6"))
 	draw_polyline(PackedVector2Array([t_diamond[0], t_diamond[1], t_diamond[2], t_diamond[3], t_diamond[0]]), Color("#C88A6B"), 1.5, true)
+
+
+func _compute_border_world_point(dir: Vector2) -> Vector2:
+	var c: Vector2 = _world_bounds.get_center()
+	var hw: float = _world_bounds.size.x * 0.48
+	var hh: float = _world_bounds.size.y * 0.48
+	var tx: float = (hw / absf(dir.x)) if absf(dir.x) > 0.001 else INF
+	var ty: float = (hh / absf(dir.y)) if absf(dir.y) > 0.001 else INF
+	var t: float = minf(tx, ty)
+	return c + dir * t

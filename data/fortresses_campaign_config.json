@@ -28,6 +28,8 @@
       "tower_cooldown_sec": 3.6,
       "tower_damage": 20,
       "siege_range_px": 760.0,
+      "sally_range_px": 980.0,
+      "sally_count": 2,
       "garrison_roster": ["vanguard", "rifleman", "vanguard"],
       "reinforce_interval_sec": 11.5,
       "loot": {
@@ -62,6 +64,8 @@
       "tower_cooldown_sec": 3.2,
       "tower_damage": 26,
       "siege_range_px": 780.0,
+      "sally_range_px": 1040.0,
+      "sally_count": 3,
       "garrison_roster": ["vanguard", "rifleman", "breacher", "rifleman"],
       "reinforce_interval_sec": 10.0,
       "loot": {
@@ -96,6 +100,8 @@
       "tower_cooldown_sec": 2.8,
       "tower_damage": 32,
       "siege_range_px": 800.0,
+      "sally_range_px": 1120.0,
+      "sally_count": 4,
       "garrison_roster": ["breacher", "vanguard", "rifleman", "breacher", "rifleman"],
       "reinforce_interval_sec": 9.0,
       "loot": {

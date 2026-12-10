@@ -6,9 +6,29 @@ var _tracers: Array[Dictionary] = []
 var _shells: Array[Dictionary] = []
 var _damage_ticks: Array[Dictionary] = []
 
+var _rally_active: bool = false
+var _rally_world_pos: Vector2 = Vector2.ZERO
+var _focus_target: CombatUnit = null
+var _tactical_phase: float = 0.0
+
 
 func _ready() -> void:
 	set_process(false)
+
+
+func set_rally_banner(active: bool, world_pos: Vector2 = Vector2.ZERO) -> void:
+	_rally_active = active
+	_rally_world_pos = world_pos
+	if _rally_active or (_focus_target != null and is_instance_valid(_focus_target)):
+		set_process(true)
+	queue_redraw()
+
+
+func set_focus_target(unit: CombatUnit) -> void:
+	_focus_target = unit
+	if _focus_target != null and is_instance_valid(_focus_target):
+		set_process(true)
+	queue_redraw()
 
 
 func spawn_melee_slash(world_pos: Vector2, dir: Vector2, color: Color, radius: float = 28.0) -> void:
@@ -69,11 +89,18 @@ func clear_all() -> void:
 	_tracers.clear()
 	_shells.clear()
 	_damage_ticks.clear()
+	_rally_active = false
+	_focus_target = null
 	set_process(false)
 	queue_redraw()
 
 
 func _process(delta: float) -> void:
+	_tactical_phase = fmod(_tactical_phase + delta * 4.2, TAU)
+
+	if _focus_target != null and (not is_instance_valid(_focus_target) or _focus_target.is_dead):
+		_focus_target = null
+
 	var i: int = _slashes.size() - 1
 	while i >= 0:
 		_slashes[i]["elapsed"] = float(_slashes[i]["elapsed"]) + delta
@@ -102,12 +129,40 @@ func _process(delta: float) -> void:
 			_damage_ticks.remove_at(i)
 		i -= 1
 
-	if _slashes.is_empty() and _tracers.is_empty() and _shells.is_empty() and _damage_ticks.is_empty():
+	var has_tactical: bool = _rally_active or (_focus_target != null and is_instance_valid(_focus_target))
+	if _slashes.is_empty() and _tracers.is_empty() and _shells.is_empty() and _damage_ticks.is_empty() and not has_tactical:
 		set_process(false)
 	queue_redraw()
 
 
 func _draw() -> void:
+	var pulse: float = 0.65 + 0.35 * sin(_tactical_phase)
+
+	# 0. Interactive Squad Rally Banner (warm-ivory & rose-gold pennant + ground ring)
+	if _rally_active:
+		var rp: Vector2 = to_local(_rally_world_pos)
+		draw_arc(rp, 28.0 + 4.0 * sin(_tactical_phase), 0.0, TAU, 24, Color("#C88A6B", 0.72 * pulse), 2.2, true)
+		draw_arc(rp, 14.0, 0.0, TAU, 16, Color("#F4EFE6", 0.5), 1.4, true)
+		draw_line(rp, rp + Vector2(0.0, -44.0), Color("#F4EFE6"), 2.4, true)
+		var wave: float = sin(_tactical_phase * 1.4) * 3.5
+		var pennant := PackedVector2Array([
+			rp + Vector2(0.0, -44.0),
+			rp + Vector2(24.0, -39.0 + wave),
+			rp + Vector2(18.0, -30.0 + wave * 0.6),
+			rp + Vector2(0.0, -26.0),
+		])
+		draw_colored_polygon(pennant, Color("#C88A6B"))
+		draw_polyline(PackedVector2Array([pennant[0], pennant[1], pennant[2], pennant[3], pennant[0]]), Color("#F4EFE6"), 1.3, true)
+
+	# 0b. Focus-Target Crimson Reticle on selected enemy threat
+	if _focus_target != null and is_instance_valid(_focus_target) and not _focus_target.is_dead:
+		var fp: Vector2 = to_local(_focus_target.global_position)
+		var r: float = 22.0 + 3.5 * sin(_tactical_phase * 1.6)
+		draw_arc(fp + Vector2(0.0, -8.0), r, 0.0, TAU, 20, Color("#D64545", 0.9 * pulse), 2.4, true)
+		for ang in [0.0, PI * 0.5, PI, PI * 1.5]:
+			var v := Vector2(cos(ang), sin(ang))
+			draw_line(fp + Vector2(0.0, -8.0) + v * (r - 5.0), fp + Vector2(0.0, -8.0) + v * (r + 5.0), Color("#F4EFE6", 0.92), 2.0, true)
+
 	for s in _slashes:
 		var t: float = clampf(float(s["elapsed"]) / float(s["duration"]), 0.0, 1.0)
 		var col: Color = s["color"]
