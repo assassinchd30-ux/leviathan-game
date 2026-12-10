@@ -1,4 +1,4 @@
-[gd_scene load_steps=25 format=3]
+[gd_scene load_steps=26 format=3]
 
 [ext_resource type="Script" path="res://scripts/main.gd" id="1_main"]
 [ext_resource type="Script" path="res://scripts/iso_deck_grid.gd" id="2_grid"]
@@ -14,6 +14,7 @@
 [ext_resource type="Script" path="res://ui/pause_toggle_button.gd" id="12_pause"]
 [ext_resource type="Script" path="res://scripts/speech_bubble_layer.gd" id="13_speech"]
 [ext_resource type="Script" path="res://ui/radar_minimap.gd" id="14_radar"]
+[ext_resource type="Script" path="res://ui/officer_portrait.gd" id="15_portrait"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_badge"]
 content_margin_left = 14.0
@@ -615,10 +616,10 @@ theme_override_constants/separation = 8
 layout_mode = 2
 size_flags_horizontal = 8
 mouse_filter = 2
-theme_override_constants/separation = 8
+theme_override_constants/separation = 6
 
-[node name="RadarToggleButton" type="Button" parent="HudLayer/SafeAreaMargin/TopRightHud/TopRightRow"]
-custom_minimum_size = Vector2(126, 54)
+[node name="CommsToggleButton" type="Button" parent="HudLayer/SafeAreaMargin/TopRightHud/TopRightRow"]
+custom_minimum_size = Vector2(118, 54)
 layout_mode = 2
 focus_mode = 0
 toggle_mode = true
@@ -626,20 +627,35 @@ theme_override_colors/font_color = Color(0.956863, 0.937255, 0.901961, 1)
 theme_override_colors/font_hover_color = Color(0.956863, 0.937255, 0.901961, 1)
 theme_override_colors/font_pressed_color = Color(0.0784314, 0.0823529, 0.0941176, 1)
 theme_override_colors/font_hover_pressed_color = Color(0.0784314, 0.0823529, 0.0941176, 1)
-theme_override_font_sizes/font_size = 18
+theme_override_font_sizes/font_size = 17
+theme_override_styles/normal = SubResource("StyleBoxFlat_btn_normal")
+theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_pressed")
+text = "Comms"
+
+[node name="RadarToggleButton" type="Button" parent="HudLayer/SafeAreaMargin/TopRightHud/TopRightRow"]
+custom_minimum_size = Vector2(108, 54)
+layout_mode = 2
+focus_mode = 0
+toggle_mode = true
+theme_override_colors/font_color = Color(0.956863, 0.937255, 0.901961, 1)
+theme_override_colors/font_hover_color = Color(0.956863, 0.937255, 0.901961, 1)
+theme_override_colors/font_pressed_color = Color(0.0784314, 0.0823529, 0.0941176, 1)
+theme_override_colors/font_hover_pressed_color = Color(0.0784314, 0.0823529, 0.0941176, 1)
+theme_override_font_sizes/font_size = 17
 theme_override_styles/normal = SubResource("StyleBoxFlat_btn_normal")
 theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
 theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_pressed")
 text = "Radar  ▼"
 
 [node name="SummonRivalButton" type="Button" parent="HudLayer/SafeAreaMargin/TopRightHud/TopRightRow"]
-custom_minimum_size = Vector2(166, 54)
+custom_minimum_size = Vector2(142, 54)
 layout_mode = 2
 focus_mode = 0
 theme_override_colors/font_color = Color(0.956863, 0.937255, 0.901961, 1)
 theme_override_colors/font_hover_color = Color(0.956863, 0.937255, 0.901961, 1)
 theme_override_colors/font_pressed_color = Color(0.0784314, 0.0823529, 0.0941176, 1)
-theme_override_font_sizes/font_size = 18
+theme_override_font_sizes/font_size = 17
 theme_override_styles/normal = SubResource("StyleBoxFlat_btn_normal")
 theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
 theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_pressed")
@@ -1329,4 +1345,119 @@ layout_mode = 2
 theme_override_colors/font_color = Color(0.784314, 0.541176, 0.419608, 1)
 theme_override_font_sizes/font_size = 16
 horizontal_alignment = 1
+
+[node name="CommsModalOverlay" type="CenterContainer" parent="HudLayer"]
+visible = false
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="CommsCard" type="PanelContainer" parent="HudLayer/CommsModalOverlay"]
+custom_minimum_size = Vector2(740, 0)
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_modal")
+
+[node name="CommsVBox" type="VBoxContainer" parent="HudLayer/CommsModalOverlay/CommsCard"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="CommsHeader" type="HBoxContainer" parent="HudLayer/CommsModalOverlay/CommsCard/CommsVBox"]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="OfficerPortrait" type="Control" parent="HudLayer/CommsModalOverlay/CommsCard/CommsVBox/CommsHeader"]
+custom_minimum_size = Vector2(68, 68)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+script = ExtResource("15_portrait")
+
+[node name="CommsHeaderText" type="VBoxContainer" parent="HudLayer/CommsModalOverlay/CommsCard/CommsVBox/CommsHeader"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+theme_override_constants/separation = 2
+
+[node name="CommsOfficerNameLabel" type="Label" parent="HudLayer/CommsModalOverlay/CommsCard/CommsVBox/CommsHeader/CommsHeaderText"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.784314, 0.541176, 0.419608, 1)
+theme_override_font_sizes/font_size = 24
+text = "CHIEF ENGINEER BRAM"
+
+[node name="CommsOfficerRoleLabel" type="Label" parent="HudLayer/CommsModalOverlay/CommsCard/CommsVBox/CommsHeader/CommsHeaderText"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.956863, 0.937255, 0.901961, 0.78)
+theme_override_font_sizes/font_size = 14
+text = "Heart Furnace & Propulsion"
+
+[node name="CommsCloseButton" type="Button" parent="HudLayer/CommsModalOverlay/CommsCard/CommsVBox/CommsHeader"]
+custom_minimum_size = Vector2(110, 46)
+layout_mode = 2
+size_flags_vertical = 4
+focus_mode = 0
+theme_override_colors/font_color = Color(0.956863, 0.937255, 0.901961, 1)
+theme_override_colors/font_hover_color = Color(0.956863, 0.937255, 0.901961, 1)
+theme_override_colors/font_pressed_color = Color(0.0784314, 0.0823529, 0.0941176, 1)
+theme_override_font_sizes/font_size = 18
+theme_override_styles/normal = SubResource("StyleBoxFlat_squad_btn")
+theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_pressed")
+text = "Close"
+
+[node name="CommsTabs" type="HBoxContainer" parent="HudLayer/CommsModalOverlay/CommsCard/CommsVBox"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="CommsDispatchTabButton" type="Button" parent="HudLayer/CommsModalOverlay/CommsCard/CommsVBox/CommsTabs"]
+custom_minimum_size = Vector2(0, 42)
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+toggle_mode = true
+button_pressed = true
+theme_override_colors/font_color = Color(0.956863, 0.937255, 0.901961, 1)
+theme_override_colors/font_hover_color = Color(0.956863, 0.937255, 0.901961, 1)
+theme_override_colors/font_pressed_color = Color(0.0784314, 0.0823529, 0.0941176, 1)
+theme_override_colors/font_hover_pressed_color = Color(0.0784314, 0.0823529, 0.0941176, 1)
+theme_override_font_sizes/font_size = 17
+theme_override_styles/normal = SubResource("StyleBoxFlat_squad_btn")
+theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_pressed")
+text = "Incoming Dispatch"
+
+[node name="CommsLogTabButton" type="Button" parent="HudLayer/CommsModalOverlay/CommsCard/CommsVBox/CommsTabs"]
+custom_minimum_size = Vector2(0, 42)
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+toggle_mode = true
+theme_override_colors/font_color = Color(0.956863, 0.937255, 0.901961, 1)
+theme_override_colors/font_hover_color = Color(0.956863, 0.937255, 0.901961, 1)
+theme_override_colors/font_pressed_color = Color(0.0784314, 0.0823529, 0.0941176, 1)
+theme_override_colors/font_hover_pressed_color = Color(0.0784314, 0.0823529, 0.0941176, 1)
+theme_override_font_sizes/font_size = 17
+theme_override_styles/normal = SubResource("StyleBoxFlat_squad_btn")
+theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_pressed")
+text = "Radio Log (0)"
+
+[node name="CommsScroll" type="ScrollContainer" parent="HudLayer/CommsModalOverlay/CommsCard/CommsVBox"]
+custom_minimum_size = Vector2(0, 340)
+layout_mode = 2
+horizontal_scroll_mode = 0
+
+[node name="CommsContentVBox" type="VBoxContainer" parent="HudLayer/CommsModalOverlay/CommsCard/CommsVBox/CommsScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 8
+
+[node name="CommsFeedbackLabel" type="Label" parent="HudLayer/CommsModalOverlay/CommsCard/CommsVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.784314, 0.541176, 0.419608, 1)
+theme_override_font_sizes/font_size = 15
+horizontal_alignment = 1
+
 

@@ -4,6 +4,7 @@ const ENEMY_CONFIG_PATH: String = "res://data/enemy_titan_config.json"
 const COMBAT_CONFIG_PATH: String = "res://data/combat_config.json"
 const CREW_ECONOMY_CONFIG_PATH: String = "res://data/crew_economy_config.json"
 const DIPLOMACY_CONFIG_PATH: String = "res://data/diplomacy_upgrades_config.json"
+const STORY_CONFIG_PATH: String = "res://data/campaign_story_config.json"
 
 @onready var _background: ColorRect = $BackgroundLayer/Background
 @onready var _forest_ground: TimberForestGround = $World/TimberForestGround
@@ -37,6 +38,7 @@ const DIPLOMACY_CONFIG_PATH: String = "res://data/diplomacy_upgrades_config.json
 @onready var _starboard_weight_label: Label = $HudLayer/SafeAreaMargin/TopCenterHud/BalancePanel/BalanceVBox/BalanceHeader/StarboardWeightLabel
 @onready var _balance_meter_bar: BalanceMeterBar = $HudLayer/SafeAreaMargin/TopCenterHud/BalancePanel/BalanceVBox/BalanceMeterBar
 @onready var _sector_banner_label: Label = $HudLayer/SafeAreaMargin/TopCenterHud/SectorBannerPanel/SectorBannerLabel
+@onready var _comms_toggle_button: Button = $HudLayer/SafeAreaMargin/TopRightHud/TopRightRow/CommsToggleButton
 @onready var _radar_toggle_button: Button = $HudLayer/SafeAreaMargin/TopRightHud/TopRightRow/RadarToggleButton
 @onready var _summon_rival_button: Button = $HudLayer/SafeAreaMargin/TopRightHud/TopRightRow/SummonRivalButton
 @onready var _mute_button: SoundToggleButton = $HudLayer/SafeAreaMargin/TopRightHud/TopRightRow/MuteButton
@@ -85,12 +87,23 @@ const DIPLOMACY_CONFIG_PATH: String = "res://data/diplomacy_upgrades_config.json
 @onready var _furnace_tab_button: Button = $HudLayer/OutpostModalOverlay/OutpostCenter/OutpostCard/OutpostVBox/OutpostTabs/FurnaceTabButton
 @onready var _outpost_content_vbox: VBoxContainer = $HudLayer/OutpostModalOverlay/OutpostCenter/OutpostCard/OutpostVBox/OutpostContentVBox
 @onready var _outpost_feedback_label: Label = $HudLayer/OutpostModalOverlay/OutpostCenter/OutpostCard/OutpostVBox/OutpostFeedbackLabel
+@onready var _comms_overlay: CenterContainer = $HudLayer/CommsModalOverlay
+@onready var _comms_card: PanelContainer = $HudLayer/CommsModalOverlay/CommsCard
+@onready var _comms_officer_portrait: OfficerPortrait = $HudLayer/CommsModalOverlay/CommsCard/CommsVBox/CommsHeader/OfficerPortrait
+@onready var _comms_officer_name_label: Label = $HudLayer/CommsModalOverlay/CommsCard/CommsVBox/CommsHeader/CommsHeaderText/CommsOfficerNameLabel
+@onready var _comms_officer_role_label: Label = $HudLayer/CommsModalOverlay/CommsCard/CommsVBox/CommsHeader/CommsHeaderText/CommsOfficerRoleLabel
+@onready var _comms_close_button: Button = $HudLayer/CommsModalOverlay/CommsCard/CommsVBox/CommsHeader/CommsCloseButton
+@onready var _comms_dispatch_tab_button: Button = $HudLayer/CommsModalOverlay/CommsCard/CommsVBox/CommsTabs/CommsDispatchTabButton
+@onready var _comms_log_tab_button: Button = $HudLayer/CommsModalOverlay/CommsCard/CommsVBox/CommsTabs/CommsLogTabButton
+@onready var _comms_content_vbox: VBoxContainer = $HudLayer/CommsModalOverlay/CommsCard/CommsVBox/CommsScroll/CommsContentVBox
+@onready var _comms_feedback_label: Label = $HudLayer/CommsModalOverlay/CommsCard/CommsVBox/CommsFeedbackLabel
 
 var _alert_tween: Tween = null
 var _selected_build_id: String = ""
 var _demolish_mode: bool = false
 var _pause_tab_mode: String = "save"
 var _outpost_tab_mode: String = "outpost"
+var _comms_tab_mode: String = "dispatch"
 var _gateway_prompt_dismissed: bool = false
 var _sector_reinforce_mult: float = 1.0
 
@@ -101,6 +114,22 @@ var _rep_max: int = 100
 var _outpost_reputations: Dictionary = {}
 var _raided_outposts: Dictionary = {}
 var _escort_claimed_outposts: Dictionary = {}
+
+var _story_config: Dictionary = {}
+var _officers: Dictionary = {}
+var _story_events_by_id: Dictionary = {}
+var _sector_dispatch_ids: Dictionary = {}
+var _endgame_twist_id: String = "heart_furnace_reckoning"
+var _tribute_interval_sec: float = 25.0
+var _tribute_timer: float = 25.0
+var _tribute_rewards: Dictionary = {}
+var _triggered_story_events: Dictionary = {}
+var _resolved_story_events: Dictionary = {}
+var _pending_story_event_ids: Array[String] = []
+var _chosen_story_flags: Dictionary = {}
+var _unlocked_ending: String = ""
+var _expedition_loop: int = 1
+var _radio_log: Array[Dictionary] = []
 
 var _speech_lines: Dictionary = {}
 var _speech_duration_sec: float = 3.0
@@ -145,6 +174,7 @@ func _ready() -> void:
 	_load_combat_config()
 	_load_crew_economy_config()
 	_load_diplomacy_config()
+	_load_story_config()
 
 	_background.color = _deck_grid.background_color
 	_tile_coord_label.add_theme_color_override("font_color", _deck_grid.label_text_color)
@@ -171,6 +201,8 @@ func _ready() -> void:
 	_camera.register_ui_blocker(_anchor_button)
 	_camera.register_ui_blocker(_hail_outpost_button)
 	_camera.register_ui_blocker(_fire_harpoons_button)
+	_camera.register_ui_blocker(_comms_toggle_button)
+	_camera.register_ui_blocker(_comms_card)
 	_camera.register_ui_blocker(_radar_toggle_button)
 	_camera.register_ui_blocker(_radar_drawer_panel)
 	_camera.register_ui_blocker(_summon_rival_button)
@@ -211,6 +243,10 @@ func _ready() -> void:
 	_anchor_button.pressed.connect(_on_anchor_button_pressed)
 	_hail_outpost_button.pressed.connect(_on_hail_outpost_pressed)
 	_fire_harpoons_button.pressed.connect(_on_fire_harpoons_pressed)
+	_comms_toggle_button.toggled.connect(_on_comms_toggled)
+	_comms_close_button.pressed.connect(_close_comms_modal)
+	_comms_dispatch_tab_button.pressed.connect(func() -> void: _set_comms_tab("dispatch"))
+	_comms_log_tab_button.pressed.connect(func() -> void: _set_comms_tab("log"))
 	_radar_toggle_button.toggled.connect(_on_radar_toggled)
 	_summon_rival_button.pressed.connect(_on_summon_rival_pressed)
 	_mute_button.pressed.connect(_on_mute_button_pressed)
@@ -247,8 +283,10 @@ func _ready() -> void:
 	_sector_gateway_overlay.visible = false
 	_pause_overlay.visible = false
 	_outpost_overlay.visible = false
+	_comms_overlay.visible = false
 	_pause_feedback_label.text = ""
 	_outpost_feedback_label.text = ""
+	_comms_feedback_label.text = ""
 	_update_build_button_labels()
 	_update_squad_dock_labels()
 	_on_active_tile_changed(_deck_grid.active_tile)
@@ -270,6 +308,8 @@ func _ready() -> void:
 	_on_balance_changed(0.0, 0.0, 0.0, 0.0)
 	_on_anchor_state_changed(_titan_chassis.anchor_state)
 	_update_outpost_proximity()
+	_trigger_sector_dispatch(_forest_ground.current_sector_index)
+	_update_comms_button_badge()
 
 
 func _notification(what: int) -> void:
@@ -463,6 +503,8 @@ func _on_hail_outpost_pressed() -> void:
 
 
 func _open_outpost_modal(tab_mode: String = "outpost") -> void:
+	_comms_overlay.visible = false
+	_comms_toggle_button.set_pressed_no_signal(false)
 	get_tree().paused = true
 	_outpost_feedback_label.text = ""
 	_outpost_overlay.visible = true
@@ -971,6 +1013,455 @@ func _make_modal_action_button(label_text: String, min_w: int, min_h: int) -> Bu
 	return btn
 
 
+func _load_story_config() -> void:
+	_story_config = _read_json_dict(STORY_CONFIG_PATH)
+	_tribute_interval_sec = maxf(5.0, float(_story_config.get("tribute_interval_sec", 25.0)))
+	_tribute_timer = _tribute_interval_sec
+	var trib_raw: Variant = _story_config.get("tribute_rewards", {})
+	_tribute_rewards = trib_raw as Dictionary if trib_raw is Dictionary else { "coal": 10, "lumber": 6, "steel": 2 }
+
+	_officers.clear()
+	var off_raw: Variant = _story_config.get("officers", {})
+	if off_raw is Dictionary:
+		for k in (off_raw as Dictionary).keys():
+			var entry: Variant = (off_raw as Dictionary)[k]
+			if entry is Dictionary:
+				_officers[str(k)] = (entry as Dictionary).duplicate(true)
+
+	_story_events_by_id.clear()
+	_sector_dispatch_ids.clear()
+	var disp_raw: Variant = _story_config.get("sector_dispatches", [])
+	if disp_raw is Array:
+		for item in disp_raw as Array:
+			if item is Dictionary:
+				var ev: Dictionary = (item as Dictionary).duplicate(true)
+				var ev_id: String = str(ev.get("id", ""))
+				if not ev_id.is_empty():
+					_story_events_by_id[ev_id] = ev
+					_sector_dispatch_ids[int(ev.get("sector_index", 0))] = ev_id
+
+	var end_raw: Variant = _story_config.get("endgame_twist", {})
+	if end_raw is Dictionary and not (end_raw as Dictionary).is_empty():
+		var end_ev: Dictionary = (end_raw as Dictionary).duplicate(true)
+		_endgame_twist_id = str(end_ev.get("id", "heart_furnace_reckoning"))
+		_story_events_by_id[_endgame_twist_id] = end_ev
+
+
+func _trigger_sector_dispatch(sector_idx: int) -> void:
+	if not _sector_dispatch_ids.has(sector_idx):
+		return
+	var ev_id: String = str(_sector_dispatch_ids[sector_idx])
+	_queue_story_event(ev_id)
+
+
+func _check_endgame_twist_trigger(rival_defeated_in_sector3: bool = false) -> void:
+	if _endgame_twist_id.is_empty() or _triggered_story_events.has(_endgame_twist_id):
+		return
+	var in_sector_3: bool = _forest_ground.current_sector_index >= 2
+	if not in_sector_3:
+		return
+	if rival_defeated_in_sector3 or _titan_chassis.furnace_tier >= 2:
+		_queue_story_event(_endgame_twist_id)
+
+
+func _queue_story_event(event_id: String) -> void:
+	if event_id.is_empty() or not _story_events_by_id.has(event_id):
+		return
+	if _triggered_story_events.has(event_id):
+		return
+	_triggered_story_events[event_id] = true
+	if not _pending_story_event_ids.has(event_id):
+		_pending_story_event_ids.append(event_id)
+	_update_comms_button_badge()
+	AudioManager.play_sfx("deposit_chime")
+	var ev: Dictionary = _story_events_by_id[event_id] as Dictionary
+	var off: Dictionary = _get_officer_info(str(ev.get("officer_id", "bram")))
+	_show_status_alert("Comms (!): %s — %s" % [str(off.get("name", "Officer")), str(ev.get("title", "Transmission"))])
+	if _comms_overlay.visible:
+		_refresh_comms_modal()
+
+
+func _get_officer_info(officer_id: String) -> Dictionary:
+	if _officers.has(officer_id):
+		return _officers[officer_id] as Dictionary
+	return {
+		"id": "bram",
+		"name": "Chief Engineer Bram",
+		"role": "Heart Furnace & Propulsion",
+		"monogram": "BR",
+		"accent_color": "#C88A6B",
+	}
+
+
+func _update_comms_button_badge() -> void:
+	var unread: int = _pending_story_event_ids.size()
+	if unread > 0:
+		_comms_toggle_button.text = "Comms (!)"
+		_comms_toggle_button.add_theme_color_override("font_color", Color("#C88A6B"))
+	else:
+		_comms_toggle_button.text = "Comms"
+		_comms_toggle_button.add_theme_color_override("font_color", Color("#F4EFE6"))
+
+
+func _on_comms_toggled(toggled_on: bool) -> void:
+	AudioManager.play_sfx("ui_click")
+	if toggled_on:
+		if _pause_overlay.visible or _outpost_overlay.visible or _sector_gateway_overlay.visible or _battle_result_overlay.visible:
+			_comms_toggle_button.set_pressed_no_signal(false)
+			return
+		_comms_feedback_label.text = ""
+		_comms_overlay.visible = true
+		var default_tab: String = "dispatch" if not _pending_story_event_ids.is_empty() else "log"
+		_set_comms_tab(default_tab)
+	else:
+		_comms_overlay.visible = false
+
+
+func _close_comms_modal() -> void:
+	AudioManager.play_sfx("ui_click")
+	_comms_overlay.visible = false
+	_comms_toggle_button.set_pressed_no_signal(false)
+
+
+func _set_comms_tab(mode: String) -> void:
+	_comms_tab_mode = mode
+	_comms_dispatch_tab_button.set_pressed_no_signal(mode == "dispatch")
+	_comms_log_tab_button.set_pressed_no_signal(mode == "log")
+	_refresh_comms_modal()
+
+
+func _refresh_comms_modal() -> void:
+	var pending_count: int = _pending_story_event_ids.size()
+	_comms_dispatch_tab_button.text = "Incoming Dispatch (%d)" % pending_count if pending_count > 0 else "Incoming Dispatch"
+	_comms_log_tab_button.text = "Radio Log (%d)" % _radio_log.size()
+
+	# Set officer header portrait based on active pending dispatch (or latest log entry / Bram)
+	var header_officer_id: String = "bram"
+	if _comms_tab_mode == "dispatch" and pending_count > 0:
+		var ev_id: String = _pending_story_event_ids[0]
+		if _story_events_by_id.has(ev_id):
+			header_officer_id = str((_story_events_by_id[ev_id] as Dictionary).get("officer_id", "bram"))
+	elif not _radio_log.is_empty():
+		header_officer_id = str((_radio_log[_radio_log.size() - 1] as Dictionary).get("officer_id", "bram"))
+
+	var off: Dictionary = _get_officer_info(header_officer_id)
+	_comms_officer_portrait.set_officer(
+		str(off.get("monogram", "BR")),
+		Color(str(off.get("accent_color", "#C88A6B"))),
+		str(off.get("role", ""))
+	)
+	_comms_officer_name_label.text = str(off.get("name", "Chief Engineer Bram")).to_upper()
+	_comms_officer_role_label.text = str(off.get("role", "Officer"))
+
+	for child in _comms_content_vbox.get_children():
+		child.queue_free()
+
+	if _comms_tab_mode == "log":
+		_populate_comms_log_tab()
+	else:
+		_populate_comms_dispatch_tab()
+
+
+func _populate_comms_dispatch_tab() -> void:
+	if _pending_story_event_ids.is_empty():
+		var empty_panel: PanelContainer = _make_modal_row_panel()
+		var evbox := VBoxContainer.new()
+		evbox.add_theme_constant_override("separation", 8)
+		empty_panel.add_child(evbox)
+		var lbl := Label.new()
+		lbl.text = "All officer transmissions resolved. Advance to new sectors, upgrade your Heart Furnace to Tier 2+ in Sector 3, or defeat the Iron Wastes Rival for new dispatches."
+		lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		lbl.add_theme_font_size_override("font_size", 16)
+		lbl.add_theme_color_override("font_color", Color("#F4EFE6", 0.85))
+		evbox.add_child(lbl)
+
+		var log_btn: Button = _make_modal_action_button("Review Radio Log (%d)" % _radio_log.size(), 220, 42)
+		log_btn.pressed.connect(func() -> void:
+			AudioManager.play_sfx("ui_click")
+			_set_comms_tab("log")
+		)
+		evbox.add_child(log_btn)
+		_comms_content_vbox.add_child(empty_panel)
+		return
+
+	var ev_id: String = _pending_story_event_ids[0]
+	var ev: Dictionary = _story_events_by_id.get(ev_id, {}) as Dictionary
+	if ev.is_empty():
+		_pending_story_event_ids.remove_at(0)
+		_update_comms_button_badge()
+		_refresh_comms_modal()
+		return
+
+	var body_panel: PanelContainer = _make_modal_row_panel()
+	var b_vbox := VBoxContainer.new()
+	b_vbox.add_theme_constant_override("separation", 6)
+	body_panel.add_child(b_vbox)
+
+	var t_lbl := Label.new()
+	t_lbl.text = str(ev.get("title", "Officer Dispatch")).to_upper()
+	t_lbl.add_theme_font_size_override("font_size", 18)
+	t_lbl.add_theme_color_override("font_color", Color("#C88A6B"))
+	b_vbox.add_child(t_lbl)
+
+	var body_lbl := Label.new()
+	body_lbl.text = str(ev.get("body", ""))
+	body_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	body_lbl.add_theme_font_size_override("font_size", 16)
+	body_lbl.add_theme_color_override("font_color", Color("#F4EFE6"))
+	b_vbox.add_child(body_lbl)
+	_comms_content_vbox.add_child(body_panel)
+
+	var choices_raw: Variant = ev.get("choices", [])
+	if choices_raw is Array:
+		for c_item in choices_raw as Array:
+			if not (c_item is Dictionary):
+				continue
+			var choice: Dictionary = c_item as Dictionary
+			var c_panel: PanelContainer = _make_modal_row_panel()
+			var c_hbox := HBoxContainer.new()
+			c_hbox.add_theme_constant_override("separation", 12)
+			c_panel.add_child(c_hbox)
+
+			var c_info := VBoxContainer.new()
+			c_info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			c_info.add_theme_constant_override("separation", 2)
+			c_hbox.add_child(c_info)
+
+			var c_title := Label.new()
+			c_title.text = str(choice.get("label", "Option"))
+			c_title.add_theme_font_size_override("font_size", 17)
+			c_title.add_theme_color_override("font_color", Color("#F4EFE6"))
+			c_info.add_child(c_title)
+
+			var c_sum := Label.new()
+			c_sum.text = str(choice.get("summary", ""))
+			c_sum.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			c_sum.add_theme_font_size_override("font_size", 14)
+			c_sum.add_theme_color_override("font_color", Color("#C88A6B"))
+			c_info.add_child(c_sum)
+
+			var c_btn: Button = _make_modal_action_button("Order", 110, 44)
+			c_btn.pressed.connect(func() -> void:
+				_resolve_story_choice(ev_id, ev, choice)
+			)
+			c_hbox.add_child(c_btn)
+			_comms_content_vbox.add_child(c_panel)
+
+
+func _populate_comms_log_tab() -> void:
+	# Active Campaign Ending / Permanent Bonus Banner
+	if not _unlocked_ending.is_empty():
+		var end_panel: PanelContainer = _make_modal_row_panel()
+		var e_vbox := VBoxContainer.new()
+		e_vbox.add_theme_constant_override("separation", 6)
+		end_panel.add_child(e_vbox)
+
+		var end_info: Dictionary = _get_ending_choice_info(_unlocked_ending)
+		var e_title := Label.new()
+		e_title.text = "CAMPAIGN OUTCOME: %s  (EXPEDITION #%d)" % [str(end_info.get("ending_title", _unlocked_ending.to_upper())), _expedition_loop]
+		e_title.add_theme_font_size_override("font_size", 16)
+		e_title.add_theme_color_override("font_color", Color("#C88A6B"))
+		e_vbox.add_child(e_title)
+
+		var e_desc := Label.new()
+		e_desc.text = str(end_info.get("ending_desc", "Campaign twist bonus active."))
+		e_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		e_desc.add_theme_font_size_override("font_size", 14)
+		e_desc.add_theme_color_override("font_color", Color("#F4EFE6"))
+		e_vbox.add_child(e_desc)
+
+		if _unlocked_ending == "ending_seal":
+			var ng_btn: Button = _make_modal_action_button("Launch Free Expedition+ Loop (Sector 1)", 340, 42)
+			ng_btn.pressed.connect(func() -> void:
+				_close_comms_modal()
+				_launch_free_expedition_loop()
+			)
+			e_vbox.add_child(ng_btn)
+		_comms_content_vbox.add_child(end_panel)
+
+	if _radio_log.is_empty():
+		var empty_lbl := Label.new()
+		empty_lbl.text = "No resolved transmissions logged yet."
+		empty_lbl.add_theme_font_size_override("font_size", 16)
+		empty_lbl.add_theme_color_override("font_color", Color("#F4EFE6", 0.7))
+		_comms_content_vbox.add_child(empty_lbl)
+		return
+
+	# Show newest log entries first
+	for i in range(_radio_log.size() - 1, -1, -1):
+		var entry: Dictionary = _radio_log[i]
+		var off: Dictionary = _get_officer_info(str(entry.get("officer_id", "bram")))
+		var row: PanelContainer = _make_modal_row_panel()
+		var rvbox := VBoxContainer.new()
+		rvbox.add_theme_constant_override("separation", 3)
+		row.add_child(rvbox)
+
+		var head := Label.new()
+		head.text = "[%s] %s — %s" % [str(off.get("monogram", "BR")), str(off.get("name", "Officer")), str(entry.get("title", "Dispatch"))]
+		head.add_theme_font_size_override("font_size", 15)
+		head.add_theme_color_override("font_color", Color("#C88A6B"))
+		rvbox.add_child(head)
+
+		var ch := Label.new()
+		ch.text = "Order: %s  (%s)" % [str(entry.get("choice_label", "")), str(entry.get("summary", ""))]
+		ch.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		ch.add_theme_font_size_override("font_size", 14)
+		ch.add_theme_color_override("font_color", Color("#F4EFE6"))
+		rvbox.add_child(ch)
+		_comms_content_vbox.add_child(row)
+
+
+func _resolve_story_choice(event_id: String, ev: Dictionary, choice: Dictionary) -> void:
+	if _resolved_story_events.has(event_id):
+		return
+	AudioManager.play_sfx("victory_fanfare" if choice.has("ending_id") else "deposit_chime")
+
+	_resolved_story_events[event_id] = true
+	_pending_story_event_ids.erase(event_id)
+
+	var flag: String = str(choice.get("flag", ""))
+	if not flag.is_empty():
+		_chosen_story_flags[flag] = true
+
+	var effects_raw: Variant = choice.get("effects", {})
+	var effects: Dictionary = effects_raw if effects_raw is Dictionary else {}
+	for res_key in ["coal", "lumber", "planks", "ore", "steel", "relics", "food"]:
+		var val: float = float(effects.get(res_key, 0.0))
+		if val > 0.0:
+			_titan_chassis.add_resource_amount(res_key, val)
+		elif val < 0.0:
+			_titan_chassis.spend_resource_amount(res_key, absf(val))
+
+	var morale_delta: float = float(effects.get("morale", 0.0))
+	if not is_zero_approx(morale_delta):
+		_titan_chassis.adjust_morale(morale_delta)
+
+	var rep_outpost_id: String = str(effects.get("outpost_rep_id", ""))
+	var rep_delta: int = int(effects.get("outpost_rep", 0))
+	if not rep_outpost_id.is_empty() and rep_delta != 0:
+		var cur_rep: int = _get_outpost_reputation(rep_outpost_id, 0)
+		_set_outpost_reputation(rep_outpost_id, cur_rep + rep_delta)
+
+	var all_rep_delta: int = int(effects.get("all_outposts_rep", 0))
+	if all_rep_delta != 0:
+		for o_key in _outpost_reputations.keys():
+			var o_id_str: String = str(o_key)
+			_set_outpost_reputation(o_id_str, _get_outpost_reputation(o_id_str, 0) + all_rep_delta)
+
+	var bonus_unit: String = str(effects.get("bonus_unit", ""))
+	if not bonus_unit.is_empty():
+		_spawn_player_unit_free(bonus_unit)
+
+	var ending_id: String = str(choice.get("ending_id", ""))
+	if not ending_id.is_empty():
+		_unlocked_ending = ending_id
+		_apply_unlocked_ending_bonuses()
+
+	_radio_log.append({
+		"event_id": event_id,
+		"officer_id": str(ev.get("officer_id", "bram")),
+		"title": str(ev.get("title", "Dispatch")),
+		"choice_label": str(choice.get("label", "")),
+		"summary": str(choice.get("summary", "")),
+		"flag": flag,
+	})
+
+	_update_comms_button_badge()
+	_comms_feedback_label.text = "Order executed: %s" % str(choice.get("summary", choice.get("label", "")))
+	_show_status_alert("Comms Order: %s" % str(choice.get("label", "Resolved")))
+	_check_endgame_twist_trigger()
+
+	if _pending_story_event_ids.is_empty():
+		_set_comms_tab("log")
+	else:
+		_refresh_comms_modal()
+
+
+func _get_ending_choice_info(ending_id: String) -> Dictionary:
+	var end_ev: Dictionary = _story_events_by_id.get(_endgame_twist_id, {}) as Dictionary
+	var choices_raw: Variant = end_ev.get("choices", [])
+	if choices_raw is Array:
+		for item in choices_raw as Array:
+			if item is Dictionary and str((item as Dictionary).get("ending_id", "")) == ending_id:
+				return item as Dictionary
+	return {}
+
+
+func _apply_unlocked_ending_bonuses() -> void:
+	match _unlocked_ending:
+		"ending_overclock":
+			_titan_chassis.set_story_bonuses(1.30, 1, 0.0)
+		"ending_blueprint":
+			_titan_chassis.set_story_bonuses(1.0, 0, 85.0)
+			_tribute_timer = _tribute_interval_sec
+		"ending_seal":
+			_titan_chassis.set_story_bonuses(1.10, 0, 0.0)
+		_:
+			_titan_chassis.set_story_bonuses(1.0, 0, 0.0)
+
+
+func _tick_allied_tribute(delta: float) -> void:
+	if _unlocked_ending != "ending_blueprint":
+		return
+	_tribute_timer -= delta
+	if _tribute_timer <= 0.0:
+		_tribute_timer = _tribute_interval_sec
+		var parts: Array[String] = []
+		for k in ["coal", "lumber", "steel"]:
+			var amt: int = int(_tribute_rewards.get(k, 0))
+			if amt > 0:
+				_titan_chassis.add_resource_amount(k, float(amt))
+				parts.append("+%d %s" % [amt, _format_resource_name(k)])
+		if not parts.is_empty():
+			AudioManager.play_sfx("deposit_chime")
+			_show_status_alert("Allied Tribute: %s" % ", ".join(parts))
+
+
+func _launch_free_expedition_loop() -> void:
+	SaveManager.save_slot(SaveManager.autosave_id, _serialize_game_state())
+	_expedition_loop += 1
+	_transition_to_sector_index(0, true)
+
+
+func _transition_to_sector_index(target_index: int, is_loop: bool = false) -> void:
+	# Clear sector-local combat/enemy entities while keeping player Titan deck, buildings, crew, Relics & Furnace intact
+	_clear_all_combat_units()
+	_combat_vfx.clear_all()
+	_speech_bubbles.clear_all()
+	_harpoon_bridge.reset_grapple()
+	if _enemy_titan != null and is_instance_valid(_enemy_titan):
+		_enemy_titan.queue_free()
+		_enemy_titan = null
+
+	_rival_spawned = false
+	_battle_active = false
+	_gateway_prompt_dismissed = false
+	_fire_harpoons_button.visible = false
+	_summon_rival_button.text = "Summon Rival"
+	_destination_marker.hide_marker()
+
+	var next_cfg: Dictionary = _forest_ground.load_sector(target_index, _ysort_layer)
+	_titan_chassis.prepare_sector_transition(_forest_ground.sector_spawn_pos)
+	_titan_chassis.award_sector_survival_xp()
+	_apply_sector_config(next_cfg, true)
+	_last_titan_pos = _titan_chassis.global_position
+	_camera.focus_world_position(_deck_grid.get_grid_center_global(), true)
+	_update_outpost_proximity()
+	_radar_minimap.refresh_now()
+
+	if not is_loop:
+		_trigger_sector_dispatch(target_index)
+	_check_endgame_twist_trigger()
+
+	# Save arrival sector checkpoint
+	_save_checkpoint()
+	SaveManager.save_slot(SaveManager.autosave_id, _serialize_game_state())
+	if is_loop:
+		_show_status_alert("Free Expedition+ #%d — Returned to %s!" % [_expedition_loop, str(next_cfg.get("short_name", "Timber Forest"))])
+	else:
+		_show_status_alert("Entered %s (Checkpoint Saved)" % str(next_cfg.get("name", "Next Sector")))
+
+
 func _check_sector_gateway() -> void:
 	if _titan_chassis.is_grappled or _battle_active:
 		return
@@ -998,9 +1489,15 @@ func _open_sector_gateway_prompt() -> void:
 		_advance_sector_button.visible = true
 		_advance_sector_button.text = "Advance to Next Sector"
 		_stay_sector_button.text = "Stay in Sector"
+	elif _unlocked_ending == "ending_seal":
+		_gateway_title_label.text = "FREE EXPEDITION+ FRONTIER"
+		_gateway_body_label.text = "The Heart Furnace is sealed for endless expeditions (Loop #%d).\nReturn to Sector 1 — Timber Forest with your upgraded Titan, deck buildings, Relics, and Veteran crew intact?" % _expedition_loop
+		_advance_sector_button.visible = true
+		_advance_sector_button.text = "Loop to Sector 1 (NG+)"
+		_stay_sector_button.text = "Stay in Sector 3"
 	else:
 		_gateway_title_label.text = "IRON WASTES FRONTIER"
-		_gateway_body_label.text = "You have reached the far frontier of Sector 3 — Iron Wastes.\nMine high-yield Iron Ore Veins and repel hostile rival Titan patrols."
+		_gateway_body_label.text = "You have reached the far frontier of Sector 3 — Iron Wastes.\nUpgrade your Heart Furnace to Tier 2+ or defeat the Iron Wastes Rival to trigger the Heart Furnace Reckoning."
 		_advance_sector_button.visible = false
 		_stay_sector_button.text = "Continue Exploring"
 
@@ -1016,43 +1513,13 @@ func _on_stay_sector_pressed() -> void:
 func _on_advance_sector_pressed() -> void:
 	AudioManager.play_sfx("ui_click")
 	_sector_gateway_overlay.visible = false
-	if not _forest_ground.has_next_sector():
+	if _forest_ground.has_next_sector():
+		SaveManager.save_slot(SaveManager.autosave_id, _serialize_game_state())
+		_transition_to_sector_index(_forest_ground.current_sector_index + 1, false)
+	elif _unlocked_ending == "ending_seal":
+		_launch_free_expedition_loop()
+	else:
 		_gateway_prompt_dismissed = true
-		return
-
-	# Save pre-transition checkpoint automatically
-	SaveManager.save_slot(SaveManager.autosave_id, _serialize_game_state())
-
-	# Clear sector-local combat/enemy entities while keeping player Titan deck, buildings, crew & cargo intact
-	_clear_all_combat_units()
-	_combat_vfx.clear_all()
-	_speech_bubbles.clear_all()
-	_harpoon_bridge.reset_grapple()
-	if _enemy_titan != null and is_instance_valid(_enemy_titan):
-		_enemy_titan.queue_free()
-		_enemy_titan = null
-
-	_rival_spawned = false
-	_battle_active = false
-	_gateway_prompt_dismissed = false
-	_fire_harpoons_button.visible = false
-	_summon_rival_button.text = "Summon Rival"
-	_destination_marker.hide_marker()
-
-	var next_index: int = _forest_ground.current_sector_index + 1
-	var next_cfg: Dictionary = _forest_ground.load_sector(next_index, _ysort_layer)
-	_titan_chassis.prepare_sector_transition(_forest_ground.sector_spawn_pos)
-	_titan_chassis.award_sector_survival_xp()
-	_apply_sector_config(next_cfg, true)
-	_last_titan_pos = _titan_chassis.global_position
-	_camera.focus_world_position(_deck_grid.get_grid_center_global(), true)
-	_update_outpost_proximity()
-	_radar_minimap.refresh_now()
-
-	# Save arrival sector checkpoint
-	_save_checkpoint()
-	SaveManager.save_slot(SaveManager.autosave_id, _serialize_game_state())
-	_show_status_alert("Entered %s (Checkpoint Saved)" % str(next_cfg.get("name", "Next Sector")))
 
 
 func _process(delta: float) -> void:
@@ -1072,6 +1539,7 @@ func _process(delta: float) -> void:
 
 	_check_sector_gateway()
 	_update_outpost_proximity()
+	_tick_allied_tribute(delta)
 
 	if not _rival_spawned:
 		_auto_spawn_timer -= delta
@@ -1094,6 +1562,8 @@ func _on_pause_button_pressed() -> void:
 
 
 func _open_pause_menu() -> void:
+	_comms_overlay.visible = false
+	_comms_toggle_button.set_pressed_no_signal(false)
 	get_tree().paused = true
 	_pause_feedback_label.text = ""
 	_pause_overlay.visible = true
@@ -1274,6 +1744,19 @@ func _serialize_game_state() -> Dictionary:
 	for ek in _escort_claimed_outposts.keys():
 		escort_arr.append(str(ek))
 
+	var triggered_arr: Array = []
+	for tk in _triggered_story_events.keys():
+		triggered_arr.append(str(tk))
+	var resolved_arr: Array = []
+	for res_k in _resolved_story_events.keys():
+		resolved_arr.append(str(res_k))
+	var flags_arr: Array = []
+	for fk in _chosen_story_flags.keys():
+		flags_arr.append(str(fk))
+	var pending_arr: Array = []
+	for pe in _pending_story_event_ids:
+		pending_arr.append(pe)
+
 	var sec_cfg: Dictionary = _forest_ground.get_current_sector_config()
 	return {
 		"biome": str(sec_cfg.get("name", SaveManager.default_biome)),
@@ -1287,6 +1770,15 @@ func _serialize_game_state() -> Dictionary:
 			"reputations": _outpost_reputations.duplicate(true),
 			"raided_outposts": raided_arr,
 			"escort_claimed_outposts": escort_arr,
+		},
+		"story": {
+			"triggered_events": triggered_arr,
+			"resolved_events": resolved_arr,
+			"pending_event_ids": pending_arr,
+			"chosen_flags": flags_arr,
+			"unlocked_ending": _unlocked_ending,
+			"expedition_loop": _expedition_loop,
+			"radio_log": _radio_log.duplicate(true),
 		},
 		"forest": _forest_ground.serialize_state(),
 		"combat": {
@@ -1318,6 +1810,8 @@ func _restore_game_state(data: Dictionary) -> void:
 	_battle_result_overlay.visible = false
 	_sector_gateway_overlay.visible = false
 	_outpost_overlay.visible = false
+	_comms_overlay.visible = false
+	_comms_toggle_button.set_pressed_no_signal(false)
 
 	# Clear active combat units, VFX, speech bubbles, bridge, and enemy Titan before restoring
 	_clear_all_combat_units()
@@ -1347,6 +1841,45 @@ func _restore_game_state(data: Dictionary) -> void:
 		if escort_raw is Array:
 			for e_id in escort_raw as Array:
 				_escort_claimed_outposts[str(e_id)] = true
+
+	# 0b. Restore Campaign Narrative, Officer Comms Log, Story Flags, and Unlocked Endings
+	_triggered_story_events.clear()
+	_resolved_story_events.clear()
+	_pending_story_event_ids.clear()
+	_chosen_story_flags.clear()
+	_radio_log.clear()
+	_unlocked_ending = ""
+	_expedition_loop = 1
+	var story_raw: Variant = data.get("story", {})
+	if story_raw is Dictionary:
+		var s_dict: Dictionary = story_raw as Dictionary
+		var trig_raw: Variant = s_dict.get("triggered_events", [])
+		if trig_raw is Array:
+			for tid in trig_raw as Array:
+				_triggered_story_events[str(tid)] = true
+		var res_raw: Variant = s_dict.get("resolved_events", [])
+		if res_raw is Array:
+			for rid in res_raw as Array:
+				_resolved_story_events[str(rid)] = true
+		var pend_raw: Variant = s_dict.get("pending_event_ids", [])
+		if pend_raw is Array:
+			for pid in pend_raw as Array:
+				var pid_s: String = str(pid)
+				if not pid_s.is_empty() and not _resolved_story_events.has(pid_s):
+					_pending_story_event_ids.append(pid_s)
+		var flg_raw: Variant = s_dict.get("chosen_flags", [])
+		if flg_raw is Array:
+			for flg in flg_raw as Array:
+				_chosen_story_flags[str(flg)] = true
+		_unlocked_ending = str(s_dict.get("unlocked_ending", ""))
+		_expedition_loop = maxi(1, int(s_dict.get("expedition_loop", 1)))
+		var log_raw: Variant = s_dict.get("radio_log", [])
+		if log_raw is Array:
+			for l_item in log_raw as Array:
+				if l_item is Dictionary:
+					_radio_log.append((l_item as Dictionary).duplicate(true))
+	_apply_unlocked_ending_bonuses()
+	_update_comms_button_badge()
 
 	# 1. Restore Sector index, terrain, tree lumber pools, Coal/Ore vein yields, and Cultural Outpost
 	var forest_raw: Variant = data.get("forest", {})
@@ -1753,6 +2286,8 @@ func _on_enemy_furnace_destroyed() -> void:
 
 	_titan_chassis.award_salvage(_salvage_coal, _salvage_lumber, _salvage_planks)
 	_save_checkpoint()
+	if _forest_ground.current_sector_index >= 2:
+		_check_endgame_twist_trigger(true)
 
 	_result_title_label.text = "VICTORY"
 	_result_title_label.add_theme_color_override("font_color", Color("#C88A6B"))
@@ -2072,6 +2607,7 @@ func _on_relics_changed(total_relics: int) -> void:
 func _on_furnace_upgraded(new_tier: int, tier_name: String) -> void:
 	_update_furnace_tier_badge()
 	_show_status_alert("Heart Furnace Tier %d: %s!" % [new_tier, tier_name])
+	_check_endgame_twist_trigger()
 
 
 func _update_furnace_tier_badge() -> void:

@@ -55,6 +55,9 @@ var relics: int = 0
 var furnace_tier: int = 1
 var furnace_coal_burn_multiplier: float = 1.0
 var _furnace_tiers: Array[Dictionary] = []
+var story_move_speed_multiplier: float = 1.0
+var story_production_bonus: int = 0
+var story_morale_floor: float = 0.0
 var move_speed: float = 180.0
 var coal_burn_per_sec: float = 5.0
 var sector_coal_burn_multiplier: float = 1.0
@@ -883,30 +886,45 @@ func _kick_idle_buildings() -> void:
 				bldg.start_cycle()
 
 
+func adjust_morale(delta_morale: float) -> void:
+	morale = clampf(morale + delta_morale, story_morale_floor, max_morale)
+	_emit_crew_economy()
+
+
+func set_story_bonuses(speed_mult: float, prod_bonus: int, morale_floor_val: float) -> void:
+	story_move_speed_multiplier = clampf(speed_mult, 1.0, 2.0)
+	story_production_bonus = maxi(0, prod_bonus)
+	story_morale_floor = clampf(morale_floor_val, 0.0, max_morale)
+	if morale < story_morale_floor:
+		morale = story_morale_floor
+		_emit_crew_economy()
+
+
 func _on_building_production_completed(building: DeckBuilding) -> void:
 	if not is_instance_valid(building):
 		return
 
 	if building.output_planks > 0:
-		planks += building.output_planks
+		planks += building.output_planks + story_production_bonus
 		planks_changed.emit(planks)
 		AudioManager.play_sfx("deposit_chime")
 
 	if building.output_eggs > 0:
-		eggs += building.output_eggs
+		eggs += building.output_eggs + story_production_bonus
 		_emit_crew_economy()
 		AudioManager.play_sfx("deposit_chime")
 
 	if building.output_rations > 0:
-		food = minf(max_food, food + ration_food_value * float(building.output_rations))
-		morale = minf(max_morale, morale + ration_morale_bonus * float(building.output_rations))
+		var ration_count: int = building.output_rations + story_production_bonus
+		food = minf(max_food, food + ration_food_value * float(ration_count))
+		morale = minf(max_morale, morale + ration_morale_bonus * float(ration_count))
 		_hungry_notified = false
 		_emit_crew_economy()
 		AudioManager.play_sfx("deposit_chime")
 		crew_speech_event.emit("rations_served")
 
 	if building.output_steel > 0:
-		steel += building.output_steel
+		steel += building.output_steel + story_production_bonus
 		steel_changed.emit(steel)
 		AudioManager.play_sfx("deposit_chime")
 
@@ -1317,7 +1335,7 @@ func is_movement_allowed() -> bool:
 
 
 func get_effective_move_speed() -> float:
-	return move_speed * (1.0 - speed_penalty_ratio)
+	return move_speed * story_move_speed_multiplier * (1.0 - speed_penalty_ratio)
 
 
 func clamp_walk_target(world_pos: Vector2) -> Vector2:
@@ -1405,13 +1423,15 @@ func _process(delta: float) -> void:
 	if hunger_drain_per_sec > 0.0:
 		food = maxf(0.0, food - hunger_drain_per_sec * delta)
 	if food <= 0.0:
-		morale = maxf(0.0, morale - hungry_morale_drain_per_sec * delta)
+		morale = maxf(story_morale_floor, morale - hungry_morale_drain_per_sec * delta)
 		if not _hungry_notified:
 			_hungry_notified = true
 			crew_speech_event.emit("hungry")
 	else:
 		_hungry_notified = false
 		morale = minf(max_morale, morale + fed_morale_regen_per_sec * delta)
+	if morale < story_morale_floor:
+		morale = story_morale_floor
 
 	var w_mult: float = get_worker_speed_multiplier()
 	for worker in _active_workers:

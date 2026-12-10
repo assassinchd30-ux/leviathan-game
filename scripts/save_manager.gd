@@ -109,6 +109,15 @@ func get_default_state() -> Dictionary:
 			"raided_outposts": [],
 			"escort_claimed_outposts": [],
 		},
+		"story": {
+			"triggered_events": [],
+			"resolved_events": [],
+			"pending_event_ids": [],
+			"chosen_flags": [],
+			"unlocked_ending": "",
+			"expedition_loop": 1,
+			"radio_log": [],
+		},
 		"forest": {
 			"sector_index": 0,
 			"clusters": [],
@@ -238,6 +247,7 @@ func get_slot_summary(slot_id: String) -> Dictionary:
 		}
 
 	var titan: Dictionary = data.get("titan", {}) as Dictionary
+	var story: Dictionary = data.get("story", {}) as Dictionary
 	return {
 		"exists": true,
 		"slot_id": slot_id,
@@ -255,6 +265,8 @@ func get_slot_summary(slot_id: String) -> Dictionary:
 		"furnace_tier": clampi(int(titan.get("furnace_tier", 1)), 1, 3),
 		"food": ceili(float(titan.get("food", 40.0))),
 		"morale": int(round(float(titan.get("morale", 75.0)))),
+		"unlocked_ending": str(story.get("unlocked_ending", "")),
+		"expedition_loop": maxi(1, int(story.get("expedition_loop", 1))),
 	}
 
 
