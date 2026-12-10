@@ -1,0 +1,16 @@
+{
+  "min_zoom": 0.45,
+  "max_zoom": 1.85,
+  "default_zoom": 0.8,
+  "zoom_step": 0.14,
+  "pan_smoothing": 14.0,
+  "zoom_smoothing": 14.0,
+  "tap_max_distance_px": 18.0,
+  "tap_max_duration_sec": 0.35,
+  "bounds": {
+    "left": -1600.0,
+    "top": -1050.0,
+    "right": 1600.0,
+    "bottom": 1050.0
+  }
+}

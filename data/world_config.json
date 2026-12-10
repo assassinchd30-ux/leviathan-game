@@ -1,0 +1,52 @@
+{
+  "forest": {
+    "width": 8000.0,
+    "height": 5400.0,
+    "iso_grid_step": 256.0,
+    "seed": 4207,
+    "clearing_radius_x": 1160.0,
+    "clearing_radius_y": 640.0,
+    "tree_cluster_count": 84,
+    "trees_per_cluster_min": 2,
+    "trees_per_cluster_max": 5,
+    "landmark_count": 36,
+    "colors": {
+      "ground_base": "#171C19",
+      "ground_clearing": "#1C211D",
+      "ground_grid": "#F4EFE6",
+      "ground_grid_alpha": 0.06,
+      "landmark_fill": "#222823",
+      "landmark_outline": "#C88A6B",
+      "landmark_outline_alpha": 0.18,
+      "tree_shadow": "#0E1012",
+      "tree_trunk": "#2B241E",
+      "tree_canopy_dark": "#1D2A22",
+      "tree_canopy_mid": "#25362B",
+      "tree_canopy_edge": "#334739",
+      "tree_rim": "#F4EFE6",
+      "tree_rim_alpha": 0.12
+    }
+  },
+  "titan": {
+    "position": [0.0, 0.0],
+    "deck_elevation_y": -52.0,
+    "hull_padding": 48.0,
+    "hull_thickness": 68.0,
+    "leg_spread_x": 140.0,
+    "leg_drop_y": 155.0,
+    "leg_width": 40.0,
+    "colors": {
+      "shadow": "#0B0C0E",
+      "shadow_alpha": 0.5,
+      "hull_top": "#1F2228",
+      "hull_side_left": "#181A1F",
+      "hull_side_right": "#131519",
+      "hull_outline": "#F4EFE6",
+      "hull_outline_alpha": 0.85,
+      "hull_accent": "#C88A6B",
+      "leg_fill": "#23272F",
+      "leg_dark": "#171A20",
+      "leg_joint": "#C88A6B"
+    }
+  }
+}

@@ -1,8 +1,11 @@
-[gd_scene load_steps=5 format=3]
+[gd_scene load_steps=8 format=3]
 
 [ext_resource type="Script" path="res://scripts/main.gd" id="1_main"]
 [ext_resource type="Script" path="res://scripts/iso_deck_grid.gd" id="2_grid"]
 [ext_resource type="Script" path="res://ui/safe_area_margin.gd" id="3_safe"]
+[ext_resource type="Script" path="res://scripts/timber_forest_ground.gd" id="4_forest"]
+[ext_resource type="Script" path="res://scripts/titan_chassis.gd" id="5_titan"]
+[ext_resource type="Script" path="res://scripts/camera_controller.gd" id="6_camera"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_badge"]
 content_margin_left = 18.0
@@ -36,12 +39,22 @@ mouse_filter = 2
 color = Color(0.0784314, 0.0823529, 0.0941176, 1)
 
 [node name="World" type="Node2D" parent="."]
+
+[node name="TimberForestGround" type="Node2D" parent="World"]
+z_index = -10
+script = ExtResource("4_forest")
+
+[node name="YSortLayer" type="Node2D" parent="World"]
 y_sort_enabled = true
 
-[node name="IsoDeckGrid" type="Node2D" parent="World"]
+[node name="TitanChassis" type="Node2D" parent="World/YSortLayer"]
+script = ExtResource("5_titan")
+
+[node name="IsoDeckGrid" type="Node2D" parent="World/YSortLayer/TitanChassis"]
 script = ExtResource("2_grid")
 
 [node name="Camera2D" type="Camera2D" parent="."]
+script = ExtResource("6_camera")
 
 [node name="HudLayer" type="CanvasLayer" parent="."]
 

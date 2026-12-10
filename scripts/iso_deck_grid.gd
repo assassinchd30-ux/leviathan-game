@@ -83,38 +83,30 @@ func is_in_bounds(tile: Vector2i) -> bool:
 	return tile.x >= 0 and tile.x < grid_width and tile.y >= 0 and tile.y < grid_height
 
 
-func get_grid_center_global() -> Vector2:
-	var center_local := Vector2(
+func get_grid_center_local() -> Vector2:
+	return Vector2(
 		float(grid_width - grid_height) * 0.5 * _half_w,
 		float(grid_width + grid_height - 2) * 0.5 * _half_h
 	)
-	return to_global(center_local)
 
 
-func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventScreenTouch:
-		var touch := event as InputEventScreenTouch
-		if touch.pressed:
-			_update_active_tile_from_screen(touch.position)
-	elif event is InputEventScreenDrag:
-		var drag := event as InputEventScreenDrag
-		_update_active_tile_from_screen(drag.position)
-	elif event is InputEventMouseButton:
-		var button := event as InputEventMouseButton
-		if button.pressed and button.button_index == MOUSE_BUTTON_LEFT:
-			_update_active_tile_from_screen(button.position)
-	elif event is InputEventMouseMotion:
-		var motion := event as InputEventMouseMotion
-		_update_active_tile_from_screen(motion.position)
+func get_grid_center_global() -> Vector2:
+	return to_global(get_grid_center_local())
 
 
-func _update_active_tile_from_screen(screen_pos: Vector2) -> void:
+func get_deck_half_extents() -> Vector2:
+	var span: float = float(grid_width + grid_height) * 0.5
+	return Vector2(span * _half_w, span * _half_h)
+
+
+func select_tile_at_screen_pos(screen_pos: Vector2) -> Vector2i:
 	var candidate: Vector2i = screen_to_grid(screen_pos)
 	var next_tile: Vector2i = candidate if is_in_bounds(candidate) else INVALID_TILE
 	if next_tile != active_tile:
 		active_tile = next_tile
 		active_tile_changed.emit(active_tile)
 		queue_redraw()
+	return active_tile
 
 
 func _draw() -> void:
