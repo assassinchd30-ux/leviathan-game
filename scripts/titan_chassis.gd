@@ -16,6 +16,7 @@ signal ore_changed(total_ore: int)
 signal steel_changed(total_steel: int)
 signal relics_changed(total_relics: int)
 signal furnace_upgraded(new_tier: int, tier_name: String)
+signal deck_floors_changed(unlocked_count: int, active_idx: int)
 signal worker_promoted(slot_index: int, new_title: String)
 signal crew_economy_changed(current_food: float, max_food_val: float, total_eggs: int, total_forage: int, current_morale: float, max_morale_val: float)
 signal crew_speech_event(event_key: String)
@@ -37,6 +38,7 @@ const BUILDINGS_CONFIG_PATH: String = "res://data/buildings_config.json"
 const CREW_ECONOMY_CONFIG_PATH: String = "res://data/crew_economy_config.json"
 const INDUSTRY_CREW_CONFIG_PATH: String = "res://data/industry_crew_config.json"
 const DIPLOMACY_CONFIG_PATH: String = "res://data/diplomacy_upgrades_config.json"
+const DECK_EXPANSION_CONFIG_PATH: String = "res://data/deck_expansion_config.json"
 
 var deck_elevation_y: float = -52.0
 var hull_padding: float = 48.0
@@ -55,6 +57,9 @@ var relics: int = 0
 var furnace_tier: int = 1
 var furnace_coal_burn_multiplier: float = 1.0
 var _furnace_tiers: Array[Dictionary] = []
+var unlocked_floors: int = 1
+var active_floor: int = 0
+var _expansion_floors: Array[Dictionary] = []
 var story_move_speed_multiplier: float = 1.0
 var story_production_bonus: int = 0
 var story_morale_floor: float = 0.0
@@ -380,6 +385,41 @@ func load_config() -> void:
 			{ "tier": 2, "name": "Pressurized Relic Core", "description": "+300 HP, -20% Coal burn, 2x tilt tolerance.", "max_hp": 900, "coal_burn_multiplier": 0.8, "tilt_threshold_tons": 12.0, "max_imbalance_tons": 48.0, "cost_steel": 4, "cost_coal": 30, "cost_relics": 1 },
 			{ "tier": 3, "name": "Leviathan Super-Furnace", "description": "+700 HP, -40% Coal burn, massive deck stability.", "max_hp": 1300, "coal_burn_multiplier": 0.6, "tilt_threshold_tons": 20.0, "max_imbalance_tons": 64.0, "cost_steel": 10, "cost_coal": 50, "cost_relics": 2 },
 		]
+	# Multi-Floor Deck Expansion, Polyomino Shapes & Side Weapon Sponsons config
+	var exp_cfg: Dictionary = _read_json_dict(DECK_EXPANSION_CONFIG_PATH)
+	unlocked_floors = clampi(int(exp_cfg.get("starting_unlocked_floors", 1)), 1, 3)
+	active_floor = 0
+	_expansion_floors.clear()
+	var exp_floors_raw: Variant = exp_cfg.get("floors", [])
+	if exp_floors_raw is Array:
+		for fl_item in exp_floors_raw as Array:
+			if fl_item is Dictionary:
+				_expansion_floors.append((fl_item as Dictionary).duplicate(true))
+	if _expansion_floors.is_empty():
+		_expansion_floors = [
+			{ "index": 0, "short_label": "F1", "name": "Main Deck", "weight_capacity_bonus_tons": 0.0, "tilt_threshold_bonus_tons": 0.0 },
+			{ "index": 1, "short_label": "F2", "name": "Upper Bridge Deck", "weight_capacity_bonus_tons": 18.0, "tilt_threshold_bonus_tons": 4.0, "expand_cost": { "planks": 8, "steel": 3, "relics": 0 } },
+			{ "index": 2, "short_label": "F3", "name": "Citadel Superstructure", "weight_capacity_bonus_tons": 32.0, "tilt_threshold_bonus_tons": 8.0, "expand_cost": { "planks": 12, "steel": 6, "relics": 1 } },
+		]
+
+	var overrides_raw: Variant = exp_cfg.get("shape_overrides", {})
+	if overrides_raw is Dictionary:
+		for ov_key in (overrides_raw as Dictionary).keys():
+			var b_key: String = str(ov_key)
+			var ov_val: Variant = (overrides_raw as Dictionary)[ov_key]
+			if _building_configs.has(b_key) and ov_val is Dictionary:
+				var merged_b: Dictionary = (_building_configs[b_key] as Dictionary).duplicate(true)
+				for field_k in (ov_val as Dictionary).keys():
+					merged_b[field_k] = (ov_val as Dictionary)[field_k]
+				_building_configs[b_key] = merged_b
+
+	var exp_bldgs_raw: Variant = exp_cfg.get("buildings", {})
+	if exp_bldgs_raw is Dictionary:
+		for eb_key in (exp_bldgs_raw as Dictionary).keys():
+			var eb_entry: Variant = (exp_bldgs_raw as Dictionary)[eb_key]
+			if eb_entry is Dictionary:
+				_building_configs[str(eb_key)] = (eb_entry as Dictionary).duplicate(true)
+
 	apply_furnace_tier(1, false)
 
 
@@ -393,7 +433,117 @@ func mount_deck(deck_grid: IsoDeckGrid, building_container: Node2D) -> void:
 	var deck_center_local: Vector2 = deck_grid.get_grid_center_local()
 	_deck_base_local_pos = Vector2(0.0, deck_elevation_y) - deck_center_local
 	deck_grid.position = _deck_base_local_pos
+	deck_grid.set_unlocked_floors(unlocked_floors)
+	deck_grid.set_active_floor(active_floor)
+	_refresh_building_floor_visuals()
 	queue_redraw()
+
+
+func get_floor_info(floor_idx: int) -> Dictionary:
+	if floor_idx >= 0 and floor_idx < _expansion_floors.size():
+		return _expansion_floors[floor_idx]
+	return {}
+
+
+func get_floor_capacity_bonus_tons() -> float:
+	var bonus: float = 0.0
+	for i in range(mini(unlocked_floors, _expansion_floors.size())):
+		bonus += float((_expansion_floors[i] as Dictionary).get("weight_capacity_bonus_tons", 0.0))
+	return bonus
+
+
+func get_floor_tilt_threshold_bonus_tons() -> float:
+	var bonus: float = 0.0
+	for i in range(mini(unlocked_floors, _expansion_floors.size())):
+		bonus += float((_expansion_floors[i] as Dictionary).get("tilt_threshold_bonus_tons", 0.0))
+	return bonus
+
+
+func set_active_floor(floor_idx: int) -> void:
+	var clamped: int = clampi(floor_idx, 0, maxi(0, unlocked_floors - 1))
+	active_floor = clamped
+	if _mounted_deck != null:
+		_mounted_deck.set_active_floor(active_floor)
+	_refresh_building_floor_visuals()
+	deck_floors_changed.emit(unlocked_floors, active_floor)
+
+
+func unlock_floors_up_to(count: int) -> void:
+	var max_f: int = maxi(1, _expansion_floors.size())
+	var next_count: int = clampi(maxi(unlocked_floors, count), 1, max_f)
+	if next_count != unlocked_floors:
+		unlocked_floors = next_count
+		if _mounted_deck != null:
+			_mounted_deck.set_unlocked_floors(unlocked_floors)
+		_recalculate_balance()
+		_refresh_building_floor_visuals()
+		deck_floors_changed.emit(unlocked_floors, active_floor)
+
+
+func try_unlock_floor(floor_idx: int) -> Dictionary:
+	if floor_idx < unlocked_floors:
+		set_active_floor(floor_idx)
+		return { "ok": true, "already_unlocked": true }
+	if floor_idx > unlocked_floors:
+		return { "ok": false, "reason": "Unlock F%d first!" % unlocked_floors }
+
+	var info: Dictionary = get_floor_info(floor_idx)
+	var cost_raw: Variant = info.get("expand_cost", {})
+	var cost: Dictionary = cost_raw if cost_raw is Dictionary else {}
+	var p_cost: int = maxi(0, int(cost.get("planks", 8)))
+	var s_cost: int = maxi(0, int(cost.get("steel", 3)))
+	var r_cost: int = maxi(0, int(cost.get("relics", 0)))
+
+	if planks < p_cost or steel < s_cost or relics < r_cost:
+		var parts: Array[String] = []
+		if p_cost > 0:
+			parts.append("%dP" % p_cost)
+		if s_cost > 0:
+			parts.append("%dS" % s_cost)
+		if r_cost > 0:
+			parts.append("%d Relic%s" % [r_cost, "" if r_cost == 1 else "s"])
+		return { "ok": false, "reason": "Expand F%d: Need %s (or Core T%d)" % [floor_idx + 1, " ".join(parts), floor_idx + 1] }
+
+	if p_cost > 0:
+		planks -= p_cost
+		planks_changed.emit(planks)
+	if s_cost > 0:
+		steel -= s_cost
+		steel_changed.emit(steel)
+	if r_cost > 0:
+		relics -= r_cost
+		relics_changed.emit(relics)
+
+	unlocked_floors = floor_idx + 1
+	active_floor = floor_idx
+	if _mounted_deck != null:
+		_mounted_deck.set_unlocked_floors(unlocked_floors)
+		_mounted_deck.set_active_floor(active_floor)
+	_recalculate_balance()
+	_refresh_building_floor_visuals()
+	AudioManager.play_sfx("victory_fanfare")
+	deck_floors_changed.emit(unlocked_floors, active_floor)
+	return { "ok": true, "floor_name": str(info.get("name", "Floor %d" % (floor_idx + 1))) }
+
+
+func _refresh_building_floor_visuals() -> void:
+	for bldg in _placed_buildings:
+		if not is_instance_valid(bldg):
+			continue
+		if not bldg.sponson_id.is_empty():
+			bldg.visible = true
+			bldg.z_index = 2
+			bldg.modulate = Color(1.0, 1.0, 1.0, 1.0) if active_floor == 0 else Color(0.72, 0.72, 0.78, 0.48)
+		elif bldg.floor_index < active_floor:
+			bldg.visible = true
+			bldg.z_index = bldg.floor_index * 10
+			bldg.modulate = Color(0.62, 0.64, 0.7, 0.34)
+		elif bldg.floor_index == active_floor:
+			bldg.visible = true
+			bldg.z_index = bldg.floor_index * 10 + 5
+			bldg.modulate = Color(1.0, 1.0, 1.0, 1.0)
+		else:
+			bldg.visible = false
 
 
 func set_worker_container(ysort_parent: Node2D) -> void:
@@ -409,16 +559,37 @@ func get_building_config(building_id: String) -> Dictionary:
 	return cfg as Dictionary if cfg is Dictionary else {}
 
 
-func get_building_footprint(building_id: String) -> Vector2i:
+func get_building_base_cells(building_id: String) -> Array[Vector2i]:
 	var cfg: Dictionary = get_building_config(building_id)
-	return Vector2i(
-		maxi(1, int(cfg.get("footprint_x", 2))),
-		maxi(1, int(cfg.get("footprint_y", 2)))
+	return IsoDeckGrid.parse_shape_cells(
+		cfg.get("cells", []),
+		int(cfg.get("footprint_x", 2)),
+		int(cfg.get("footprint_y", 2))
 	)
+
+
+func get_building_rotated_cells(building_id: String, rot_steps: int) -> Array[Vector2i]:
+	return IsoDeckGrid.rotate_shape_cells(get_building_base_cells(building_id), rot_steps)
+
+
+func get_building_footprint(building_id: String, rot_steps: int = 0) -> Vector2i:
+	return IsoDeckGrid.get_shape_extents(get_building_rotated_cells(building_id, rot_steps))
+
+
+func is_building_rotatable(building_id: String) -> bool:
+	return bool(get_building_config(building_id).get("rotatable", false))
+
+
+func is_building_sponson_only(building_id: String) -> bool:
+	return bool(get_building_config(building_id).get("sponson_only", false))
 
 
 func is_building_perimeter_only(building_id: String) -> bool:
 	return bool(get_building_config(building_id).get("perimeter_only", false))
+
+
+func get_building_shape_label(building_id: String) -> String:
+	return str(get_building_config(building_id).get("shape_label", ""))
 
 
 func get_building_lumber_cost(building_id: String) -> int:
@@ -450,29 +621,33 @@ func can_afford_building(building_id: String) -> bool:
 	)
 
 
-func can_place_building_at(building_id: String, origin: Vector2i) -> Dictionary:
+func can_place_building_at(building_id: String, origin: Vector2i, rot_steps: int = 0, floor_idx: int = -1) -> Dictionary:
 	if _mounted_deck == null:
 		return { "ok": false, "reason": "Deck not ready" }
-	var footprint: Vector2i = get_building_footprint(building_id)
-	if not _mounted_deck.can_place_footprint(origin, footprint):
-		return { "ok": false, "reason": "Space occupied" }
-	if is_building_perimeter_only(building_id) and not _mounted_deck.is_perimeter_footprint(origin, footprint):
-		return { "ok": false, "reason": "Place on deck perimeter" }
+	if is_building_sponson_only(building_id):
+		return { "ok": false, "reason": "Mount on Port/Starboard Side Sponsons" }
+	var f_idx: int = active_floor if floor_idx < 0 else floor_idx
+	if f_idx >= unlocked_floors:
+		return { "ok": false, "reason": "Floor F%d locked" % (f_idx + 1) }
+	var shape_cells: Array[Vector2i] = get_building_rotated_cells(building_id, rot_steps)
+	if not _mounted_deck.can_place_shape(origin, shape_cells, f_idx):
+		return { "ok": false, "reason": "Space occupied or out of bounds" }
 	return { "ok": true }
 
 
-func try_place_building(building_id: String, origin: Vector2i) -> Dictionary:
-	if _mounted_deck == null or _building_container == null:
+func can_place_sponson_weapon(building_id: String, sponson_id: String) -> Dictionary:
+	if _mounted_deck == null:
 		return { "ok": false, "reason": "Deck not ready" }
+	if not is_building_sponson_only(building_id):
+		return { "ok": false, "reason": "Place interior buildings on deck tiles" }
+	if sponson_id.is_empty():
+		return { "ok": false, "reason": "Tap a highlighted Port or Starboard Sponson" }
+	if not _mounted_deck.can_place_sponson(sponson_id):
+		return { "ok": false, "reason": "Sponson mount already occupied" }
+	return { "ok": true }
 
-	var cfg: Dictionary = get_building_config(building_id)
-	if cfg.is_empty():
-		return { "ok": false, "reason": "Unknown building" }
 
-	var check: Dictionary = can_place_building_at(building_id, origin)
-	if not bool(check.get("ok", false)):
-		return check
-
+func _spend_building_costs(building_id: String) -> Dictionary:
 	var l_cost: int = get_building_lumber_cost(building_id)
 	var p_cost: int = get_building_planks_cost(building_id)
 	var o_cost: int = get_building_ore_cost(building_id)
@@ -501,29 +676,95 @@ func try_place_building(building_id: String, origin: Vector2i) -> Dictionary:
 	if s_cost > 0:
 		steel -= s_cost
 		steel_changed.emit(steel)
+	return { "ok": true }
 
-	var footprint: Vector2i = get_building_footprint(building_id)
+
+func try_place_building(building_id: String, origin: Vector2i, rot_steps: int = 0, floor_idx: int = -1) -> Dictionary:
+	if _mounted_deck == null or _building_container == null:
+		return { "ok": false, "reason": "Deck not ready" }
+
+	var cfg: Dictionary = get_building_config(building_id)
+	if cfg.is_empty():
+		return { "ok": false, "reason": "Unknown building" }
+
+	var f_idx: int = active_floor if floor_idx < 0 else floor_idx
+	var check: Dictionary = can_place_building_at(building_id, origin, rot_steps, f_idx)
+	if not bool(check.get("ok", false)):
+		return check
+
+	var pay: Dictionary = _spend_building_costs(building_id)
+	if not bool(pay.get("ok", false)):
+		return pay
+
+	var shape_cells: Array[Vector2i] = get_building_rotated_cells(building_id, rot_steps)
 	var bldg := DeckBuilding.new()
-	bldg.position = _mounted_deck.get_footprint_center_local(origin, footprint)
+	bldg.position = _mounted_deck.get_shape_center_local(origin, shape_cells, f_idx)
 	_building_container.add_child(bldg)
-	bldg.setup(building_id, origin, cfg, _mounted_deck.tile_width, _mounted_deck.tile_height)
+	bldg.setup(building_id, origin, cfg, _mounted_deck.tile_width, _mounted_deck.tile_height, f_idx, rot_steps, shape_cells, "", "")
 	bldg.production_completed.connect(_on_building_production_completed)
 
 	_mounted_deck.register_building(bldg)
 	_placed_buildings.append(bldg)
-
+	_refresh_building_floor_visuals()
 	_recalculate_balance()
 	_kick_idle_buildings()
 
 	return { "ok": true, "building": bldg }
 
 
-func try_demolish_at(tile: Vector2i) -> Dictionary:
+func try_place_sponson_weapon(building_id: String, sponson_id: String) -> Dictionary:
+	if _mounted_deck == null or _building_container == null:
+		return { "ok": false, "reason": "Deck not ready" }
+
+	var cfg: Dictionary = get_building_config(building_id)
+	if cfg.is_empty():
+		return { "ok": false, "reason": "Unknown weapon" }
+
+	var check: Dictionary = can_place_sponson_weapon(building_id, sponson_id)
+	if not bool(check.get("ok", false)):
+		return check
+
+	var pay: Dictionary = _spend_building_costs(building_id)
+	if not bool(pay.get("ok", false)):
+		return pay
+
+	var sp_cfg: Dictionary = _mounted_deck.get_sponson_config(sponson_id)
+	var sp_side: String = str(sp_cfg.get("side", "port"))
+	var geom: Dictionary = _mounted_deck.get_sponson_origin_and_offsets(sponson_id)
+	var sp_origin: Vector2i = geom["origin"] as Vector2i
+	var sp_offsets: Array[Vector2i] = geom["offsets"] as Array[Vector2i]
+
+	var bldg := DeckBuilding.new()
+	bldg.position = _mounted_deck.get_sponson_center_local(sponson_id)
+	_building_container.add_child(bldg)
+	bldg.setup(building_id, sp_origin, cfg, _mounted_deck.tile_width, _mounted_deck.tile_height, 0, 0, sp_offsets, sponson_id, sp_side)
+	bldg.production_completed.connect(_on_building_production_completed)
+
+	_mounted_deck.register_building(bldg)
+	_placed_buildings.append(bldg)
+	_refresh_building_floor_visuals()
+	_recalculate_balance()
+
+	return { "ok": true, "building": bldg, "sponson_label": str(sp_cfg.get("label", sponson_id)) }
+
+
+func try_demolish_at(tile: Vector2i, floor_idx: int = -1) -> Dictionary:
 	if _mounted_deck == null:
 		return { "ok": false }
+	var f_idx: int = active_floor if floor_idx < 0 else floor_idx
+	var bldg: DeckBuilding = _mounted_deck.get_building_at(tile, f_idx)
+	return _demolish_building_instance(bldg)
 
-	var bldg: DeckBuilding = _mounted_deck.get_building_at(tile)
-	if bldg == null:
+
+func try_demolish_sponson(sponson_id: String) -> Dictionary:
+	if _mounted_deck == null or sponson_id.is_empty():
+		return { "ok": false }
+	var bldg: DeckBuilding = _mounted_deck.get_sponson_building(sponson_id)
+	return _demolish_building_instance(bldg)
+
+
+func _demolish_building_instance(bldg: DeckBuilding) -> Dictionary:
+	if bldg == null or not is_instance_valid(bldg):
 		return { "ok": false }
 
 	var bldg_name: String = bldg.display_name
@@ -698,6 +939,8 @@ func apply_furnace_tier(tier_num: int, keep_current_hp: bool = true) -> void:
 		furnace_coal_burn_multiplier = clampf(float(info.get("coal_burn_multiplier", 1.0)), 0.25, 1.5)
 		tilt_threshold_tons = maxf(2.0, float(info.get("tilt_threshold_tons", tilt_threshold_tons)))
 		max_imbalance_tons = maxf(tilt_threshold_tons + 6.0, float(info.get("max_imbalance_tons", max_imbalance_tons)))
+	if clamped > unlocked_floors:
+		unlock_floors_up_to(clamped)
 	_recalculate_balance()
 	queue_redraw()
 
@@ -884,6 +1127,13 @@ func _kick_idle_buildings() -> void:
 				ore_changed.emit(ore)
 				coal_changed.emit(coal, max_coal)
 				bldg.start_cycle()
+		elif bldg.building_id == "heavy_armory":
+			if lumber >= bldg.input_lumber and ore >= bldg.input_ore:
+				lumber -= bldg.input_lumber
+				ore -= bldg.input_ore
+				lumber_changed.emit(lumber)
+				ore_changed.emit(ore)
+				bldg.start_cycle()
 
 
 func adjust_morale(delta_morale: float) -> void:
@@ -938,6 +1188,13 @@ func _recalculate_balance() -> void:
 	for bldg in _placed_buildings:
 		if not is_instance_valid(bldg):
 			continue
+		if not bldg.sponson_id.is_empty():
+			if bldg.sponson_side == "port":
+				port_t += bldg.weight_tons
+			else:
+				stbd_t += bldg.weight_tons
+			continue
+
 		var tiles: Array[Vector2i] = bldg.get_occupied_tiles()
 		if tiles.is_empty():
 			continue
@@ -956,16 +1213,18 @@ func _recalculate_balance() -> void:
 	port_weight_tons = port_t
 	starboard_weight_tons = stbd_t
 
+	var eff_max_imbalance: float = max_imbalance_tons + get_floor_capacity_bonus_tons()
+	var eff_tilt_threshold: float = tilt_threshold_tons + get_floor_tilt_threshold_bonus_tons()
 	var imbalance: float = starboard_weight_tons - port_weight_tons
 	var abs_imb: float = absf(imbalance)
-	var normalized: float = clampf(imbalance / max_imbalance_tons, -1.0, 1.0)
+	var normalized: float = clampf(imbalance / maxf(1.0, eff_max_imbalance), -1.0, 1.0)
 
-	if abs_imb < tilt_threshold_tons:
+	if abs_imb < eff_tilt_threshold:
 		_target_tilt_rad = 0.0
 		speed_penalty_ratio = 0.0
 		_heavy_tilt_notified = false
 	else:
-		var severity: float = clampf(abs_imb / max_imbalance_tons, 0.0, 1.0)
+		var severity: float = clampf(abs_imb / maxf(1.0, eff_max_imbalance), 0.0, 1.0)
 		_target_tilt_rad = deg_to_rad(signf(imbalance) * severity * max_tilt_degrees)
 		speed_penalty_ratio = severity * max_speed_penalty_ratio
 		if not _heavy_tilt_notified:
@@ -1115,6 +1374,8 @@ func serialize_state() -> Dictionary:
 		"steel": steel,
 		"relics": relics,
 		"furnace_tier": furnace_tier,
+		"unlocked_floors": unlocked_floors,
+		"active_floor": active_floor,
 		"sector_coal_burn_multiplier": sector_coal_burn_multiplier,
 		"food": food,
 		"max_food": max_food,
@@ -1191,8 +1452,15 @@ func restore_state(data: Dictionary) -> void:
 				})
 	_ensure_worker_roster()
 
+	var max_f: int = maxi(1, _expansion_floors.size())
+	unlocked_floors = clampi(int(data.get("unlocked_floors", 1)), 1, max_f)
 	var saved_tier: int = clampi(int(data.get("furnace_tier", 1)), 1, get_max_furnace_tier())
 	apply_furnace_tier(saved_tier, false)
+	unlocked_floors = clampi(maxi(unlocked_floors, saved_tier), 1, max_f)
+	active_floor = clampi(int(data.get("active_floor", 0)), 0, unlocked_floors - 1)
+	if _mounted_deck != null:
+		_mounted_deck.set_unlocked_floors(unlocked_floors)
+		_mounted_deck.set_active_floor(active_floor)
 	furnace_max_hp = maxi(1, int(data.get("furnace_max_hp", furnace_max_hp)))
 	furnace_hp = clampi(int(data.get("furnace_hp", furnace_max_hp)), 0, furnace_max_hp)
 	_furnace_hit_flash = 0.0
@@ -1214,7 +1482,7 @@ func restore_state(data: Dictionary) -> void:
 	_walk_blend = 0.0
 	_show_harpoon_ring = false
 
-	# Restore placed deck buildings (Sawmills, Coops, Kitchens, Smelteries, Autocannons)
+	# Restore placed deck buildings across all floors & Port/Starboard Side Weapon Sponsons
 	var bldgs_raw: Variant = data.get("buildings", [])
 	if bldgs_raw is Array and _mounted_deck != null and _building_container != null:
 		for item in bldgs_raw as Array:
@@ -1226,24 +1494,55 @@ func restore_state(data: Dictionary) -> void:
 			if cfg.is_empty():
 				b_id = "sawmill"
 				cfg = get_building_config("sawmill")
-			var footprint: Vector2i = get_building_footprint(b_id)
+			var sp_id: String = str(b_dict.get("sponson_id", ""))
+			if not sp_id.is_empty():
+				if not _mounted_deck.can_place_sponson(sp_id):
+					continue
+				var sp_cfg: Dictionary = _mounted_deck.get_sponson_config(sp_id)
+				var sp_side: String = str(sp_cfg.get("side", "port"))
+				var geom: Dictionary = _mounted_deck.get_sponson_origin_and_offsets(sp_id)
+				var sp_origin: Vector2i = geom["origin"] as Vector2i
+				var sp_offsets: Array[Vector2i] = geom["offsets"] as Array[Vector2i]
+				var sp_bldg := DeckBuilding.new()
+				sp_bldg.position = _mounted_deck.get_sponson_center_local(sp_id)
+				_building_container.add_child(sp_bldg)
+				sp_bldg.setup(b_id, sp_origin, cfg, _mounted_deck.tile_width, _mounted_deck.tile_height, 0, 0, sp_offsets, sp_id, sp_side)
+				sp_bldg.production_completed.connect(_on_building_production_completed)
+				sp_bldg.restore_production_state(
+					bool(b_dict.get("is_producing", false)),
+					float(b_dict.get("cycle_elapsed", 0.0)),
+					int(b_dict.get("burst_counter", 0)),
+					float(b_dict.get("fire_cooldown_remaining", 0.0))
+				)
+				_mounted_deck.register_building(sp_bldg)
+				_placed_buildings.append(sp_bldg)
+				continue
+
+			var f_idx: int = clampi(int(b_dict.get("floor_index", 0)), 0, unlocked_floors - 1)
+			var rot_steps: int = posmod(int(b_dict.get("rotation_steps", 0)), 4)
+			var shape_cells: Array[Vector2i] = get_building_rotated_cells(b_id, rot_steps)
 			var org_raw: Variant = b_dict.get("origin", [0, 0])
 			if not (org_raw is Array) or (org_raw as Array).size() < 2:
 				continue
 			var o_arr: Array = org_raw as Array
 			var origin := Vector2i(int(o_arr[0]), int(o_arr[1]))
-			if not _mounted_deck.can_place_footprint(origin, footprint):
+			if not _mounted_deck.can_place_shape(origin, shape_cells, f_idx):
 				continue
 
 			var bldg := DeckBuilding.new()
-			bldg.position = _mounted_deck.get_footprint_center_local(origin, footprint)
+			bldg.position = _mounted_deck.get_shape_center_local(origin, shape_cells, f_idx)
 			_building_container.add_child(bldg)
 			bldg.setup(
 				b_id,
 				origin,
 				cfg,
 				_mounted_deck.tile_width,
-				_mounted_deck.tile_height
+				_mounted_deck.tile_height,
+				f_idx,
+				rot_steps,
+				shape_cells,
+				"",
+				""
 			)
 			bldg.production_completed.connect(_on_building_production_completed)
 			bldg.restore_production_state(
@@ -1255,6 +1554,8 @@ func restore_state(data: Dictionary) -> void:
 			_mounted_deck.register_building(bldg)
 			_placed_buildings.append(bldg)
 
+	_refresh_building_floor_visuals()
+	deck_floors_changed.emit(unlocked_floors, active_floor)
 	_heavy_tilt_notified = true
 	_recalculate_balance()
 	rotation = float(data.get("rotation", _target_tilt_rad))

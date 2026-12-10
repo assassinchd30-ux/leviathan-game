@@ -722,12 +722,14 @@ layout_mode = 2
 size_flags_horizontal = 0
 theme_override_styles/panel = SubResource("StyleBoxFlat_badge")
 
-[node name="BuildDrawerVBox" type="VBoxContainer" parent="HudLayer/SafeAreaMargin/BottomLeftHud/BuildDrawerPanel"]
+[node name="BuildDrawerGrid" type="GridContainer" parent="HudLayer/SafeAreaMargin/BottomLeftHud/BuildDrawerPanel"]
 layout_mode = 2
-theme_override_constants/separation = 6
+theme_override_constants/h_separation = 6
+theme_override_constants/v_separation = 6
+columns = 2
 
-[node name="BuildSawmillButton" type="Button" parent="HudLayer/SafeAreaMargin/BottomLeftHud/BuildDrawerPanel/BuildDrawerVBox"]
-custom_minimum_size = Vector2(248, 44)
+[node name="BuildSawmillButton" type="Button" parent="HudLayer/SafeAreaMargin/BottomLeftHud/BuildDrawerPanel/BuildDrawerGrid"]
+custom_minimum_size = Vector2(224, 44)
 layout_mode = 2
 focus_mode = 0
 toggle_mode = true
@@ -735,15 +737,15 @@ theme_override_colors/font_color = Color(0.956863, 0.937255, 0.901961, 1)
 theme_override_colors/font_hover_color = Color(0.956863, 0.937255, 0.901961, 1)
 theme_override_colors/font_pressed_color = Color(0.0784314, 0.0823529, 0.0941176, 1)
 theme_override_colors/font_hover_pressed_color = Color(0.0784314, 0.0823529, 0.0941176, 1)
-theme_override_font_sizes/font_size = 17
+theme_override_font_sizes/font_size = 15
 theme_override_styles/normal = SubResource("StyleBoxFlat_squad_btn")
 theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
 theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_pressed")
 theme_override_styles/disabled = SubResource("StyleBoxFlat_btn_disabled")
-text = "Sawmill (20L)"
+text = "Sawmill 3x2 (20L)"
 
-[node name="BuildCoopButton" type="Button" parent="HudLayer/SafeAreaMargin/BottomLeftHud/BuildDrawerPanel/BuildDrawerVBox"]
-custom_minimum_size = Vector2(248, 44)
+[node name="BuildCoopButton" type="Button" parent="HudLayer/SafeAreaMargin/BottomLeftHud/BuildDrawerPanel/BuildDrawerGrid"]
+custom_minimum_size = Vector2(224, 44)
 layout_mode = 2
 focus_mode = 0
 toggle_mode = true
@@ -751,15 +753,15 @@ theme_override_colors/font_color = Color(0.956863, 0.937255, 0.901961, 1)
 theme_override_colors/font_hover_color = Color(0.956863, 0.937255, 0.901961, 1)
 theme_override_colors/font_pressed_color = Color(0.0784314, 0.0823529, 0.0941176, 1)
 theme_override_colors/font_hover_pressed_color = Color(0.0784314, 0.0823529, 0.0941176, 1)
-theme_override_font_sizes/font_size = 17
+theme_override_font_sizes/font_size = 15
 theme_override_styles/normal = SubResource("StyleBoxFlat_squad_btn")
 theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
 theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_pressed")
 theme_override_styles/disabled = SubResource("StyleBoxFlat_btn_disabled")
-text = "Poultry Coop (15L)"
+text = "Coop 2x2 (15L)"
 
-[node name="BuildKitchenButton" type="Button" parent="HudLayer/SafeAreaMargin/BottomLeftHud/BuildDrawerPanel/BuildDrawerVBox"]
-custom_minimum_size = Vector2(248, 44)
+[node name="BuildKitchenButton" type="Button" parent="HudLayer/SafeAreaMargin/BottomLeftHud/BuildDrawerPanel/BuildDrawerGrid"]
+custom_minimum_size = Vector2(224, 44)
 layout_mode = 2
 focus_mode = 0
 toggle_mode = true
@@ -767,15 +769,15 @@ theme_override_colors/font_color = Color(0.956863, 0.937255, 0.901961, 1)
 theme_override_colors/font_hover_color = Color(0.956863, 0.937255, 0.901961, 1)
 theme_override_colors/font_pressed_color = Color(0.0784314, 0.0823529, 0.0941176, 1)
 theme_override_colors/font_hover_pressed_color = Color(0.0784314, 0.0823529, 0.0941176, 1)
-theme_override_font_sizes/font_size = 17
+theme_override_font_sizes/font_size = 15
 theme_override_styles/normal = SubResource("StyleBoxFlat_squad_btn")
 theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
 theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_pressed")
 theme_override_styles/disabled = SubResource("StyleBoxFlat_btn_disabled")
-text = "Mess Kitchen (15L 2P)"
+text = "Kitchen L3 (15L 2P)"
 
-[node name="BuildSmelteryButton" type="Button" parent="HudLayer/SafeAreaMargin/BottomLeftHud/BuildDrawerPanel/BuildDrawerVBox"]
-custom_minimum_size = Vector2(248, 44)
+[node name="BuildSmelteryButton" type="Button" parent="HudLayer/SafeAreaMargin/BottomLeftHud/BuildDrawerPanel/BuildDrawerGrid"]
+custom_minimum_size = Vector2(224, 44)
 layout_mode = 2
 focus_mode = 0
 toggle_mode = true
@@ -783,15 +785,15 @@ theme_override_colors/font_color = Color(0.956863, 0.937255, 0.901961, 1)
 theme_override_colors/font_hover_color = Color(0.956863, 0.937255, 0.901961, 1)
 theme_override_colors/font_pressed_color = Color(0.0784314, 0.0823529, 0.0941176, 1)
 theme_override_colors/font_hover_pressed_color = Color(0.0784314, 0.0823529, 0.0941176, 1)
-theme_override_font_sizes/font_size = 17
+theme_override_font_sizes/font_size = 15
 theme_override_styles/normal = SubResource("StyleBoxFlat_squad_btn")
 theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
 theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_pressed")
 theme_override_styles/disabled = SubResource("StyleBoxFlat_btn_disabled")
-text = "Smeltery (4P 10O)"
+text = "Smeltery 3x2 (4P 10O)"
 
-[node name="BuildAutocannonButton" type="Button" parent="HudLayer/SafeAreaMargin/BottomLeftHud/BuildDrawerPanel/BuildDrawerVBox"]
-custom_minimum_size = Vector2(248, 44)
+[node name="BuildArmoryButton" type="Button" parent="HudLayer/SafeAreaMargin/BottomLeftHud/BuildDrawerPanel/BuildDrawerGrid"]
+custom_minimum_size = Vector2(224, 44)
 layout_mode = 2
 focus_mode = 0
 toggle_mode = true
@@ -799,15 +801,15 @@ theme_override_colors/font_color = Color(0.956863, 0.937255, 0.901961, 1)
 theme_override_colors/font_hover_color = Color(0.956863, 0.937255, 0.901961, 1)
 theme_override_colors/font_pressed_color = Color(0.0784314, 0.0823529, 0.0941176, 1)
 theme_override_colors/font_hover_pressed_color = Color(0.0784314, 0.0823529, 0.0941176, 1)
-theme_override_font_sizes/font_size = 17
+theme_override_font_sizes/font_size = 15
 theme_override_styles/normal = SubResource("StyleBoxFlat_squad_btn")
 theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
 theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_pressed")
 theme_override_styles/disabled = SubResource("StyleBoxFlat_btn_disabled")
-text = "Autocannon (3P 2S)"
+text = "Armory L4 (18L 4P 2S)"
 
-[node name="DemolishButton" type="Button" parent="HudLayer/SafeAreaMargin/BottomLeftHud/BuildDrawerPanel/BuildDrawerVBox"]
-custom_minimum_size = Vector2(248, 44)
+[node name="BuildAutocannonButton" type="Button" parent="HudLayer/SafeAreaMargin/BottomLeftHud/BuildDrawerPanel/BuildDrawerGrid"]
+custom_minimum_size = Vector2(224, 44)
 layout_mode = 2
 focus_mode = 0
 toggle_mode = true
@@ -815,12 +817,115 @@ theme_override_colors/font_color = Color(0.956863, 0.937255, 0.901961, 1)
 theme_override_colors/font_hover_color = Color(0.956863, 0.937255, 0.901961, 1)
 theme_override_colors/font_pressed_color = Color(0.0784314, 0.0823529, 0.0941176, 1)
 theme_override_colors/font_hover_pressed_color = Color(0.0784314, 0.0823529, 0.0941176, 1)
-theme_override_font_sizes/font_size = 17
+theme_override_font_sizes/font_size = 15
+theme_override_styles/normal = SubResource("StyleBoxFlat_squad_btn")
+theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_pressed")
+theme_override_styles/disabled = SubResource("StyleBoxFlat_btn_disabled")
+text = "Autocannon Sp (3P 2S)"
+
+[node name="BuildBroadsideButton" type="Button" parent="HudLayer/SafeAreaMargin/BottomLeftHud/BuildDrawerPanel/BuildDrawerGrid"]
+custom_minimum_size = Vector2(224, 44)
+layout_mode = 2
+focus_mode = 0
+toggle_mode = true
+theme_override_colors/font_color = Color(0.956863, 0.937255, 0.901961, 1)
+theme_override_colors/font_hover_color = Color(0.956863, 0.937255, 0.901961, 1)
+theme_override_colors/font_pressed_color = Color(0.0784314, 0.0823529, 0.0941176, 1)
+theme_override_colors/font_hover_pressed_color = Color(0.0784314, 0.0823529, 0.0941176, 1)
+theme_override_font_sizes/font_size = 15
+theme_override_styles/normal = SubResource("StyleBoxFlat_squad_btn")
+theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_pressed")
+theme_override_styles/disabled = SubResource("StyleBoxFlat_btn_disabled")
+text = "Broadside Sp (4P 4S)"
+
+[node name="DemolishButton" type="Button" parent="HudLayer/SafeAreaMargin/BottomLeftHud/BuildDrawerPanel/BuildDrawerGrid"]
+custom_minimum_size = Vector2(224, 44)
+layout_mode = 2
+focus_mode = 0
+toggle_mode = true
+theme_override_colors/font_color = Color(0.956863, 0.937255, 0.901961, 1)
+theme_override_colors/font_hover_color = Color(0.956863, 0.937255, 0.901961, 1)
+theme_override_colors/font_pressed_color = Color(0.0784314, 0.0823529, 0.0941176, 1)
+theme_override_colors/font_hover_pressed_color = Color(0.0784314, 0.0823529, 0.0941176, 1)
+theme_override_font_sizes/font_size = 15
 theme_override_styles/normal = SubResource("StyleBoxFlat_squad_btn")
 theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
 theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_pressed")
 theme_override_styles/disabled = SubResource("StyleBoxFlat_btn_disabled")
 text = "Remove Building"
+
+[node name="FloorSelectorRow" type="HBoxContainer" parent="HudLayer/SafeAreaMargin/BottomLeftHud"]
+layout_mode = 2
+size_flags_horizontal = 0
+mouse_filter = 2
+theme_override_constants/separation = 6
+
+[node name="Floor1Button" type="Button" parent="HudLayer/SafeAreaMargin/BottomLeftHud/FloorSelectorRow"]
+custom_minimum_size = Vector2(64, 44)
+layout_mode = 2
+focus_mode = 0
+toggle_mode = true
+button_pressed = true
+theme_override_colors/font_color = Color(0.956863, 0.937255, 0.901961, 1)
+theme_override_colors/font_hover_color = Color(0.956863, 0.937255, 0.901961, 1)
+theme_override_colors/font_pressed_color = Color(0.0784314, 0.0823529, 0.0941176, 1)
+theme_override_colors/font_hover_pressed_color = Color(0.0784314, 0.0823529, 0.0941176, 1)
+theme_override_font_sizes/font_size = 17
+theme_override_styles/normal = SubResource("StyleBoxFlat_squad_btn")
+theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_pressed")
+theme_override_styles/disabled = SubResource("StyleBoxFlat_btn_disabled")
+text = "F1"
+
+[node name="Floor2Button" type="Button" parent="HudLayer/SafeAreaMargin/BottomLeftHud/FloorSelectorRow"]
+custom_minimum_size = Vector2(78, 44)
+layout_mode = 2
+focus_mode = 0
+toggle_mode = true
+theme_override_colors/font_color = Color(0.956863, 0.937255, 0.901961, 1)
+theme_override_colors/font_hover_color = Color(0.956863, 0.937255, 0.901961, 1)
+theme_override_colors/font_pressed_color = Color(0.0784314, 0.0823529, 0.0941176, 1)
+theme_override_colors/font_hover_pressed_color = Color(0.0784314, 0.0823529, 0.0941176, 1)
+theme_override_font_sizes/font_size = 17
+theme_override_styles/normal = SubResource("StyleBoxFlat_squad_btn")
+theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_pressed")
+theme_override_styles/disabled = SubResource("StyleBoxFlat_btn_disabled")
+text = "F2 +"
+
+[node name="Floor3Button" type="Button" parent="HudLayer/SafeAreaMargin/BottomLeftHud/FloorSelectorRow"]
+custom_minimum_size = Vector2(78, 44)
+layout_mode = 2
+focus_mode = 0
+toggle_mode = true
+theme_override_colors/font_color = Color(0.956863, 0.937255, 0.901961, 1)
+theme_override_colors/font_hover_color = Color(0.956863, 0.937255, 0.901961, 1)
+theme_override_colors/font_pressed_color = Color(0.0784314, 0.0823529, 0.0941176, 1)
+theme_override_colors/font_hover_pressed_color = Color(0.0784314, 0.0823529, 0.0941176, 1)
+theme_override_font_sizes/font_size = 17
+theme_override_styles/normal = SubResource("StyleBoxFlat_squad_btn")
+theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_pressed")
+theme_override_styles/disabled = SubResource("StyleBoxFlat_btn_disabled")
+text = "F3 +"
+
+[node name="RotateShapeButton" type="Button" parent="HudLayer/SafeAreaMargin/BottomLeftHud/FloorSelectorRow"]
+visible = false
+custom_minimum_size = Vector2(118, 44)
+layout_mode = 2
+focus_mode = 0
+theme_override_colors/font_color = Color(0.956863, 0.937255, 0.901961, 1)
+theme_override_colors/font_hover_color = Color(0.956863, 0.937255, 0.901961, 1)
+theme_override_colors/font_pressed_color = Color(0.0784314, 0.0823529, 0.0941176, 1)
+theme_override_colors/font_hover_pressed_color = Color(0.0784314, 0.0823529, 0.0941176, 1)
+theme_override_font_sizes/font_size = 16
+theme_override_styles/normal = SubResource("StyleBoxFlat_btn_normal")
+theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_pressed")
+theme_override_styles/disabled = SubResource("StyleBoxFlat_btn_disabled")
+text = "Rotate 0°"
 
 [node name="BuildDrawerToggleButton" type="Button" parent="HudLayer/SafeAreaMargin/BottomLeftHud"]
 custom_minimum_size = Vector2(204, 62)

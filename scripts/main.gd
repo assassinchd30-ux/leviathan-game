@@ -46,12 +46,18 @@ const STORY_CONFIG_PATH: String = "res://data/campaign_story_config.json"
 @onready var _radar_drawer_panel: PanelContainer = $HudLayer/SafeAreaMargin/TopRightHud/RadarDrawerPanel
 @onready var _radar_minimap: RadarMinimap = $HudLayer/SafeAreaMargin/TopRightHud/RadarDrawerPanel/RadarVBox/RadarMinimap
 @onready var _build_drawer_panel: PanelContainer = $HudLayer/SafeAreaMargin/BottomLeftHud/BuildDrawerPanel
-@onready var _build_sawmill_button: Button = $HudLayer/SafeAreaMargin/BottomLeftHud/BuildDrawerPanel/BuildDrawerVBox/BuildSawmillButton
-@onready var _build_coop_button: Button = $HudLayer/SafeAreaMargin/BottomLeftHud/BuildDrawerPanel/BuildDrawerVBox/BuildCoopButton
-@onready var _build_kitchen_button: Button = $HudLayer/SafeAreaMargin/BottomLeftHud/BuildDrawerPanel/BuildDrawerVBox/BuildKitchenButton
-@onready var _build_smeltery_button: Button = $HudLayer/SafeAreaMargin/BottomLeftHud/BuildDrawerPanel/BuildDrawerVBox/BuildSmelteryButton
-@onready var _build_autocannon_button: Button = $HudLayer/SafeAreaMargin/BottomLeftHud/BuildDrawerPanel/BuildDrawerVBox/BuildAutocannonButton
-@onready var _demolish_button: Button = $HudLayer/SafeAreaMargin/BottomLeftHud/BuildDrawerPanel/BuildDrawerVBox/DemolishButton
+@onready var _build_sawmill_button: Button = $HudLayer/SafeAreaMargin/BottomLeftHud/BuildDrawerPanel/BuildDrawerGrid/BuildSawmillButton
+@onready var _build_coop_button: Button = $HudLayer/SafeAreaMargin/BottomLeftHud/BuildDrawerPanel/BuildDrawerGrid/BuildCoopButton
+@onready var _build_kitchen_button: Button = $HudLayer/SafeAreaMargin/BottomLeftHud/BuildDrawerPanel/BuildDrawerGrid/BuildKitchenButton
+@onready var _build_smeltery_button: Button = $HudLayer/SafeAreaMargin/BottomLeftHud/BuildDrawerPanel/BuildDrawerGrid/BuildSmelteryButton
+@onready var _build_armory_button: Button = $HudLayer/SafeAreaMargin/BottomLeftHud/BuildDrawerPanel/BuildDrawerGrid/BuildArmoryButton
+@onready var _build_autocannon_button: Button = $HudLayer/SafeAreaMargin/BottomLeftHud/BuildDrawerPanel/BuildDrawerGrid/BuildAutocannonButton
+@onready var _build_broadside_button: Button = $HudLayer/SafeAreaMargin/BottomLeftHud/BuildDrawerPanel/BuildDrawerGrid/BuildBroadsideButton
+@onready var _demolish_button: Button = $HudLayer/SafeAreaMargin/BottomLeftHud/BuildDrawerPanel/BuildDrawerGrid/DemolishButton
+@onready var _floor1_button: Button = $HudLayer/SafeAreaMargin/BottomLeftHud/FloorSelectorRow/Floor1Button
+@onready var _floor2_button: Button = $HudLayer/SafeAreaMargin/BottomLeftHud/FloorSelectorRow/Floor2Button
+@onready var _floor3_button: Button = $HudLayer/SafeAreaMargin/BottomLeftHud/FloorSelectorRow/Floor3Button
+@onready var _rotate_shape_button: Button = $HudLayer/SafeAreaMargin/BottomLeftHud/FloorSelectorRow/RotateShapeButton
 @onready var _build_drawer_toggle_button: Button = $HudLayer/SafeAreaMargin/BottomLeftHud/BuildDrawerToggleButton
 @onready var _squad_dock_panel: PanelContainer = $HudLayer/SafeAreaMargin/SquadDockPanel
 @onready var _target_mode_button: Button = $HudLayer/SafeAreaMargin/SquadDockPanel/SquadVBox/SquadHeader/TargetModeButton
@@ -100,6 +106,7 @@ const STORY_CONFIG_PATH: String = "res://data/campaign_story_config.json"
 
 var _alert_tween: Tween = null
 var _selected_build_id: String = ""
+var _build_rotation: int = 0
 var _demolish_mode: bool = false
 var _pause_tab_mode: String = "save"
 var _outpost_tab_mode: String = "outpost"
@@ -210,6 +217,10 @@ func _ready() -> void:
 	_camera.register_ui_blocker(_pause_button)
 	_camera.register_ui_blocker(_build_drawer_toggle_button)
 	_camera.register_ui_blocker(_build_drawer_panel)
+	_camera.register_ui_blocker(_floor1_button)
+	_camera.register_ui_blocker(_floor2_button)
+	_camera.register_ui_blocker(_floor3_button)
+	_camera.register_ui_blocker(_rotate_shape_button)
 	_camera.register_ui_blocker(_squad_dock_panel)
 	_camera.register_ui_blocker(_battle_result_overlay)
 	_camera.register_ui_blocker(_sector_gateway_overlay)
@@ -226,6 +237,7 @@ func _ready() -> void:
 	_titan_chassis.steel_changed.connect(_on_steel_changed)
 	_titan_chassis.relics_changed.connect(_on_relics_changed)
 	_titan_chassis.furnace_upgraded.connect(_on_furnace_upgraded)
+	_titan_chassis.deck_floors_changed.connect(_on_deck_floors_changed)
 	_titan_chassis.worker_promoted.connect(_on_worker_promoted)
 	_titan_chassis.crew_economy_changed.connect(_on_crew_economy_changed)
 	_titan_chassis.crew_speech_event.connect(_on_crew_speech_event)
@@ -263,8 +275,14 @@ func _ready() -> void:
 	_build_coop_button.toggled.connect(func(on: bool) -> void: _on_build_option_toggled("poultry_coop", on))
 	_build_kitchen_button.toggled.connect(func(on: bool) -> void: _on_build_option_toggled("mess_kitchen", on))
 	_build_smeltery_button.toggled.connect(func(on: bool) -> void: _on_build_option_toggled("smeltery", on))
+	_build_armory_button.toggled.connect(func(on: bool) -> void: _on_build_option_toggled("heavy_armory", on))
 	_build_autocannon_button.toggled.connect(func(on: bool) -> void: _on_build_option_toggled("autocannon", on))
+	_build_broadside_button.toggled.connect(func(on: bool) -> void: _on_build_option_toggled("broadside_cannon", on))
 	_demolish_button.toggled.connect(_on_demolish_toggled)
+	_floor1_button.pressed.connect(func() -> void: _on_floor_button_pressed(0))
+	_floor2_button.pressed.connect(func() -> void: _on_floor_button_pressed(1))
+	_floor3_button.pressed.connect(func() -> void: _on_floor_button_pressed(2))
+	_rotate_shape_button.pressed.connect(_on_rotate_shape_pressed)
 	_target_mode_button.toggled.connect(_on_target_mode_toggled)
 	_vanguard_button.pressed.connect(func() -> void: _on_recruit_pressed("vanguard"))
 	_rifleman_button.pressed.connect(func() -> void: _on_recruit_pressed("rifleman"))
@@ -278,6 +296,7 @@ func _ready() -> void:
 	_hail_outpost_button.visible = false
 	_fire_harpoons_button.visible = false
 	_build_drawer_panel.visible = false
+	_rotate_shape_button.visible = false
 	_radar_drawer_panel.visible = false
 	_battle_result_overlay.visible = false
 	_sector_gateway_overlay.visible = false
@@ -288,6 +307,7 @@ func _ready() -> void:
 	_outpost_feedback_label.text = ""
 	_comms_feedback_label.text = ""
 	_update_build_button_labels()
+	_refresh_floor_selector()
 	_update_squad_dock_labels()
 	_on_active_tile_changed(_deck_grid.active_tile)
 	_on_coal_changed(_titan_chassis.coal, _titan_chassis.max_coal)
@@ -730,11 +750,12 @@ func _populate_furnace_tab() -> void:
 
 	var eff_pct: int = int(round((1.0 - _titan_chassis.furnace_coal_burn_multiplier) * 100.0))
 	var cur_stats := Label.new()
-	cur_stats.text = "Max Furnace HP: %d   |   Coal Burn: -%d%%   |   Balance Tolerance: ±%dt (Max ±%dt)" % [
+	cur_stats.text = "Max HP: %d  |  Coal Burn: -%d%%  |  Balance: ±%dt (Max ±%dt)  |  Decks: F1–F%d" % [
 		_titan_chassis.furnace_max_hp,
 		eff_pct,
-		int(round(_titan_chassis.tilt_threshold_tons)),
-		int(round(_titan_chassis.max_imbalance_tons)),
+		int(round(_titan_chassis.tilt_threshold_tons + _titan_chassis.get_floor_tilt_threshold_bonus_tons())),
+		int(round(_titan_chassis.max_imbalance_tons + _titan_chassis.get_floor_capacity_bonus_tons())),
+		_titan_chassis.unlocked_floors,
 	]
 	cur_stats.add_theme_font_size_override("font_size", 15)
 	cur_stats.add_theme_color_override("font_color", Color("#F4EFE6"))
@@ -780,12 +801,14 @@ func _populate_furnace_tab() -> void:
 		up_vbox.add_child(next_desc)
 
 		var next_eff: int = int(round((1.0 - float(next_info.get("coal_burn_multiplier", 1.0))) * 100.0))
+		var floor_perk: String = "  |  Unlocks Deck F%d" % next_tier if next_tier <= 3 else ""
 		var next_stats := Label.new()
-		next_stats.text = "New Specs:  %d HP   |   -%d%% Coal Burn   |   ±%dt Free Tilt Tolerance (Max ±%dt)" % [
+		next_stats.text = "New Specs:  %d HP  |  -%d%% Coal Burn  |  ±%dt Tilt Tolerance (Max ±%dt)%s" % [
 			int(next_info.get("max_hp", 900)),
 			next_eff,
 			int(round(float(next_info.get("tilt_threshold_tons", 12.0)))),
 			int(round(float(next_info.get("max_imbalance_tons", 48.0)))),
+			floor_perk,
 		]
 		next_stats.add_theme_font_size_override("font_size", 15)
 		next_stats.add_theme_color_override("font_color", Color("#C88A6B"))
@@ -1647,7 +1670,7 @@ func _build_slot_row(summary: Dictionary, is_save_mode: bool) -> PanelContainer:
 	detail_lbl.add_theme_font_size_override("font_size", 15)
 	detail_lbl.add_theme_color_override("font_color", Color("#F4EFE6", 0.85 if exists else 0.45))
 	if exists:
-		detail_lbl.text = "Coal %d | L %d | P %d | O %d | S %d | Rel %d | Core T%d | M %d%%" % [
+		detail_lbl.text = "Coal %d | L %d | P %d | O %d | S %d | Rel %d | Core T%d | F%d | M %d%%" % [
 			int(summary.get("coal", 0)),
 			int(summary.get("lumber", 0)),
 			int(summary.get("planks", 0)),
@@ -1655,6 +1678,7 @@ func _build_slot_row(summary: Dictionary, is_save_mode: bool) -> PanelContainer:
 			int(summary.get("steel", 0)),
 			int(summary.get("relics", 0)),
 			int(summary.get("furnace_tier", 1)),
+			int(summary.get("unlocked_floors", 1)),
 			int(summary.get("morale", 75)),
 		]
 	else:
@@ -1894,6 +1918,8 @@ func _restore_game_state(data: Dictionary) -> void:
 	if titan_raw is Dictionary:
 		_titan_chassis.restore_state(titan_raw as Dictionary)
 	_update_furnace_tier_badge()
+	_refresh_floor_selector()
+	_on_active_tile_changed(_deck_grid.active_tile)
 	_last_titan_pos = _titan_chassis.global_position
 	_gateway_prompt_dismissed = _forest_ground.is_at_gateway(_titan_chassis.position)
 	_update_outpost_proximity()
@@ -2373,14 +2399,19 @@ static func _diamond_edge_distance(dir: Vector2, hw: float, hh: float) -> float:
 
 func _clear_build_selection() -> void:
 	_selected_build_id = ""
+	_build_rotation = 0
 	_demolish_mode = false
 	_build_sawmill_button.set_pressed_no_signal(false)
 	_build_coop_button.set_pressed_no_signal(false)
 	_build_kitchen_button.set_pressed_no_signal(false)
 	_build_smeltery_button.set_pressed_no_signal(false)
+	_build_armory_button.set_pressed_no_signal(false)
 	_build_autocannon_button.set_pressed_no_signal(false)
+	_build_broadside_button.set_pressed_no_signal(false)
 	_demolish_button.set_pressed_no_signal(false)
+	_rotate_shape_button.visible = false
 	_deck_grid.set_show_balance_spine(false)
+	_deck_grid.set_highlight_sponsons(false)
 	_deck_grid.clear_placement_preview()
 
 
@@ -2396,17 +2427,31 @@ func _on_build_option_toggled(building_id: String, toggled_on: bool) -> void:
 	AudioManager.play_sfx("ui_click")
 	if toggled_on:
 		_selected_build_id = building_id
+		_build_rotation = 0
 		_demolish_mode = false
 		_build_sawmill_button.set_pressed_no_signal(building_id == "sawmill")
 		_build_coop_button.set_pressed_no_signal(building_id == "poultry_coop")
 		_build_kitchen_button.set_pressed_no_signal(building_id == "mess_kitchen")
 		_build_smeltery_button.set_pressed_no_signal(building_id == "smeltery")
+		_build_armory_button.set_pressed_no_signal(building_id == "heavy_armory")
 		_build_autocannon_button.set_pressed_no_signal(building_id == "autocannon")
+		_build_broadside_button.set_pressed_no_signal(building_id == "broadside_cannon")
 		_demolish_button.set_pressed_no_signal(false)
+		var is_sponson: bool = _titan_chassis.is_building_sponson_only(building_id)
+		var is_rotatable: bool = _titan_chassis.is_building_rotatable(building_id)
+		_rotate_shape_button.visible = is_rotatable
+		_rotate_shape_button.text = "Rotate 0°"
 		_deck_grid.set_show_balance_spine(true)
+		_deck_grid.set_highlight_sponsons(is_sponson)
+		_deck_grid.clear_placement_preview()
+		if is_sponson and _titan_chassis.active_floor != 0:
+			_titan_chassis.set_active_floor(0)
 	elif _selected_build_id == building_id:
 		_selected_build_id = ""
+		_build_rotation = 0
+		_rotate_shape_button.visible = false
 		_deck_grid.set_show_balance_spine(_demolish_mode)
+		_deck_grid.set_highlight_sponsons(_demolish_mode)
 		_deck_grid.clear_placement_preview()
 	_update_build_button_labels()
 
@@ -2416,21 +2461,86 @@ func _on_demolish_toggled(toggled_on: bool) -> void:
 	_demolish_mode = toggled_on
 	if _demolish_mode:
 		_selected_build_id = ""
+		_build_rotation = 0
 		_build_sawmill_button.set_pressed_no_signal(false)
 		_build_coop_button.set_pressed_no_signal(false)
 		_build_kitchen_button.set_pressed_no_signal(false)
 		_build_smeltery_button.set_pressed_no_signal(false)
+		_build_armory_button.set_pressed_no_signal(false)
 		_build_autocannon_button.set_pressed_no_signal(false)
+		_build_broadside_button.set_pressed_no_signal(false)
+		_rotate_shape_button.visible = false
 		_deck_grid.clear_placement_preview()
 
 	_deck_grid.set_show_balance_spine(not _selected_build_id.is_empty() or _demolish_mode)
+	_deck_grid.set_highlight_sponsons(_demolish_mode)
 	_update_build_button_labels()
 
 
+func _on_rotate_shape_pressed() -> void:
+	if _selected_build_id.is_empty() or not _titan_chassis.is_building_rotatable(_selected_build_id):
+		return
+	AudioManager.play_sfx("ui_click")
+	_build_rotation = (_build_rotation + 1) % 4
+	_rotate_shape_button.text = "Rotate %d°" % (_build_rotation * 90)
+	_deck_grid.clear_placement_preview()
+
+
+func _on_floor_button_pressed(floor_idx: int) -> void:
+	if _battle_result_overlay.visible or _pause_overlay.visible or _sector_gateway_overlay.visible or _outpost_overlay.visible:
+		_refresh_floor_selector()
+		return
+	AudioManager.play_sfx("ui_click")
+	if floor_idx < _titan_chassis.unlocked_floors:
+		if _titan_chassis.active_floor != floor_idx:
+			_titan_chassis.set_active_floor(floor_idx)
+			_deck_grid.clear_placement_preview()
+			var info: Dictionary = _titan_chassis.get_floor_info(floor_idx)
+			_show_status_alert("F%d: %s" % [floor_idx + 1, str(info.get("name", "Deck"))])
+	else:
+		var unlock_res: Dictionary = _titan_chassis.try_unlock_floor(floor_idx)
+		if bool(unlock_res.get("ok", false)):
+			_deck_grid.clear_placement_preview()
+			_show_status_alert("Unlocked F%d: %s!" % [floor_idx + 1, str(unlock_res.get("floor_name", "Upper Deck"))])
+		else:
+			_show_status_alert(str(unlock_res.get("reason", "Floor locked")))
+	_refresh_floor_selector()
+
+
+func _on_deck_floors_changed(_unlocked_count: int, _active_idx: int) -> void:
+	_refresh_floor_selector()
+	_on_active_tile_changed(_deck_grid.active_tile)
+
+
+func _refresh_floor_selector() -> void:
+	var buttons: Array[Button] = [_floor1_button, _floor2_button, _floor3_button]
+	for idx in range(buttons.size()):
+		var btn: Button = buttons[idx]
+		var is_unlocked: bool = idx < _titan_chassis.unlocked_floors
+		var is_active: bool = is_unlocked and idx == _titan_chassis.active_floor
+		btn.set_pressed_no_signal(is_active)
+		if is_unlocked:
+			btn.text = "F%d" % (idx + 1)
+			btn.modulate = Color(1.0, 1.0, 1.0, 1.0)
+		else:
+			btn.text = "F%d +" % (idx + 1)
+			btn.modulate = Color(0.85, 0.80, 0.76, 0.72)
+
+
 func _format_build_button_label(building_id: String) -> String:
-	var b_name: String = _titan_chassis.get_building_display_name(building_id)
+	var short_names: Dictionary = {
+		"sawmill": "Sawmill",
+		"poultry_coop": "Coop",
+		"mess_kitchen": "Kitchen",
+		"smeltery": "Smeltery",
+		"heavy_armory": "Armory",
+		"autocannon": "Autocannon",
+		"broadside_cannon": "Broadside",
+	}
+	var b_name: String = str(short_names.get(building_id, _titan_chassis.get_building_display_name(building_id)))
+	var shape_tag: String = _titan_chassis.get_building_shape_label(building_id)
 	if _selected_build_id == building_id:
-		return "Placing: %s" % b_name
+		return "Placing: %s %s" % [b_name, shape_tag]
 	var parts: Array[String] = []
 	var l_cost: int = _titan_chassis.get_building_lumber_cost(building_id)
 	var p_cost: int = _titan_chassis.get_building_planks_cost(building_id)
@@ -2444,7 +2554,7 @@ func _format_build_button_label(building_id: String) -> String:
 		parts.append("%dO" % o_cost)
 	if s_cost > 0:
 		parts.append("%dS" % s_cost)
-	return "%s (%s)" % [b_name, " ".join(parts)]
+	return "%s %s (%s)" % [b_name, shape_tag, " ".join(parts)]
 
 
 func _update_build_button_labels() -> void:
@@ -2456,8 +2566,28 @@ func _update_build_button_labels() -> void:
 	_build_coop_button.text = _format_build_button_label("poultry_coop")
 	_build_kitchen_button.text = _format_build_button_label("mess_kitchen")
 	_build_smeltery_button.text = _format_build_button_label("smeltery")
+	_build_armory_button.text = _format_build_button_label("heavy_armory")
 	_build_autocannon_button.text = _format_build_button_label("autocannon")
+	_build_broadside_button.text = _format_build_button_label("broadside_cannon")
 	_demolish_button.text = "Removing..." if _demolish_mode else "Remove Building"
+
+
+func _show_demolish_feedback(dem_res: Dictionary) -> void:
+	AudioManager.play_sfx("ui_click")
+	var b_name: String = str(dem_res.get("display_name", "Building"))
+	var ref_parts: Array[String] = []
+	if int(dem_res.get("refund_lumber", 0)) > 0:
+		ref_parts.append("+%dL" % int(dem_res["refund_lumber"]))
+	if int(dem_res.get("refund_planks", 0)) > 0:
+		ref_parts.append("+%dP" % int(dem_res["refund_planks"]))
+	if int(dem_res.get("refund_ore", 0)) > 0:
+		ref_parts.append("+%dO" % int(dem_res["refund_ore"]))
+	if int(dem_res.get("refund_steel", 0)) > 0:
+		ref_parts.append("+%dS" % int(dem_res["refund_steel"]))
+	if ref_parts.is_empty():
+		_show_status_alert("%s removed" % b_name)
+	else:
+		_show_status_alert("%s removed (%s)" % [b_name, ", ".join(ref_parts)])
 
 
 func _on_camera_short_tap(screen_pos: Vector2) -> void:
@@ -2466,14 +2596,29 @@ func _on_camera_short_tap(screen_pos: Vector2) -> void:
 
 	var tapped_tile: Vector2i = _deck_grid.screen_to_grid(screen_pos)
 	var on_deck: bool = _deck_grid.is_in_bounds(tapped_tile)
+	var tapped_sponson: String = _deck_grid.screen_to_sponson_id(screen_pos)
 
 	if not _selected_build_id.is_empty():
+		if _titan_chassis.is_building_sponson_only(_selected_build_id):
+			if tapped_sponson.is_empty():
+				_deck_grid.clear_placement_preview()
+				if on_deck:
+					_show_status_alert("Tap a highlighted Port or Starboard sponson!")
+				return
+			var sp_result: Dictionary = _titan_chassis.try_place_sponson_weapon(_selected_build_id, tapped_sponson)
+			if bool(sp_result.get("ok", false)):
+				AudioManager.play_sfx("ui_click")
+				_deck_grid.clear_placement_preview()
+			else:
+				_show_status_alert(str(sp_result.get("reason", "Cannot mount here")))
+			return
+
 		if not on_deck:
 			_deck_grid.clear_placement_preview()
 			return
-		var footprint: Vector2i = _titan_chassis.get_building_footprint(_selected_build_id)
-		var origin: Vector2i = _deck_grid.clamp_footprint_origin(tapped_tile, footprint)
-		var result: Dictionary = _titan_chassis.try_place_building(_selected_build_id, origin)
+		var shape_cells: Array[Vector2i] = _titan_chassis.get_building_rotated_cells(_selected_build_id, _build_rotation)
+		var origin: Vector2i = _deck_grid.clamp_shape_origin(tapped_tile, shape_cells)
+		var result: Dictionary = _titan_chassis.try_place_building(_selected_build_id, origin, _build_rotation)
 		if bool(result.get("ok", false)):
 			AudioManager.play_sfx("ui_click")
 			_deck_grid.clear_placement_preview()
@@ -2482,30 +2627,23 @@ func _on_camera_short_tap(screen_pos: Vector2) -> void:
 		return
 
 	if _demolish_mode:
+		if not tapped_sponson.is_empty():
+			var sp_dem: Dictionary = _titan_chassis.try_demolish_sponson(tapped_sponson)
+			if bool(sp_dem.get("ok", false)):
+				_show_demolish_feedback(sp_dem)
+			else:
+				_show_status_alert("No weapon on sponson")
+			return
 		if not on_deck:
 			return
 		var dem_res: Dictionary = _titan_chassis.try_demolish_at(tapped_tile)
 		if bool(dem_res.get("ok", false)):
-			AudioManager.play_sfx("ui_click")
-			var b_name: String = str(dem_res.get("display_name", "Building"))
-			var ref_parts: Array[String] = []
-			if int(dem_res.get("refund_lumber", 0)) > 0:
-				ref_parts.append("+%dL" % int(dem_res["refund_lumber"]))
-			if int(dem_res.get("refund_planks", 0)) > 0:
-				ref_parts.append("+%dP" % int(dem_res["refund_planks"]))
-			if int(dem_res.get("refund_ore", 0)) > 0:
-				ref_parts.append("+%dO" % int(dem_res["refund_ore"]))
-			if int(dem_res.get("refund_steel", 0)) > 0:
-				ref_parts.append("+%dS" % int(dem_res["refund_steel"]))
-			if ref_parts.is_empty():
-				_show_status_alert("%s removed" % b_name)
-			else:
-				_show_status_alert("%s removed (%s)" % [b_name, ", ".join(ref_parts)])
+			_show_demolish_feedback(dem_res)
 		else:
-			_show_status_alert("No building on tile")
+			_show_status_alert("No building on F%d tile" % (_titan_chassis.active_floor + 1))
 		return
 
-	if on_deck:
+	if on_deck or not tapped_sponson.is_empty():
 		_deck_grid.select_tile_at_screen_pos(screen_pos)
 		return
 
@@ -2525,16 +2663,29 @@ func _on_camera_pointer_hover(screen_pos: Vector2) -> void:
 		return
 
 	if not _selected_build_id.is_empty():
+		if _titan_chassis.is_building_sponson_only(_selected_build_id):
+			var sp_id: String = _deck_grid.screen_to_sponson_id(screen_pos)
+			if not sp_id.is_empty():
+				var sp_check: Dictionary = _titan_chassis.can_place_sponson_weapon(_selected_build_id, sp_id)
+				var sp_valid: bool = (
+					bool(sp_check.get("ok", false))
+					and _titan_chassis.can_afford_building(_selected_build_id)
+				)
+				_deck_grid.set_sponson_placement_preview(sp_id, sp_valid)
+			else:
+				_deck_grid.clear_placement_preview()
+			return
+
 		var tile: Vector2i = _deck_grid.screen_to_grid(screen_pos)
 		if _deck_grid.is_in_bounds(tile):
-			var footprint: Vector2i = _titan_chassis.get_building_footprint(_selected_build_id)
-			var origin: Vector2i = _deck_grid.clamp_footprint_origin(tile, footprint)
-			var place_check: Dictionary = _titan_chassis.can_place_building_at(_selected_build_id, origin)
+			var shape_cells: Array[Vector2i] = _titan_chassis.get_building_rotated_cells(_selected_build_id, _build_rotation)
+			var origin: Vector2i = _deck_grid.clamp_shape_origin(tile, shape_cells)
+			var place_check: Dictionary = _titan_chassis.can_place_building_at(_selected_build_id, origin, _build_rotation)
 			var is_valid: bool = (
 				bool(place_check.get("ok", false))
 				and _titan_chassis.can_afford_building(_selected_build_id)
 			)
-			_deck_grid.set_placement_preview(true, origin, footprint, is_valid)
+			_deck_grid.set_shape_placement_preview(true, origin, shape_cells, is_valid)
 		else:
 			_deck_grid.clear_placement_preview()
 		return
@@ -2572,10 +2723,11 @@ func _on_anchor_state_changed(new_state: TitanChassis.AnchorState) -> void:
 
 
 func _on_active_tile_changed(tile: Vector2i) -> void:
+	var fl: int = _titan_chassis.active_floor + 1
 	if _deck_grid.is_in_bounds(tile):
-		_tile_coord_label.text = "Tile: %d, %d" % [tile.x, tile.y]
+		_tile_coord_label.text = "F%d: %d, %d" % [fl, tile.x, tile.y]
 	else:
-		_tile_coord_label.text = "Tile: --"
+		_tile_coord_label.text = "F%d: --" % fl
 
 
 func _on_coal_changed(current_coal: float, max_coal: float) -> void:
