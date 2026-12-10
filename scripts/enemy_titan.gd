@@ -1,0 +1,319 @@
+class_name EnemyTitan
+extends Node2D
+
+enum EnemyState {
+	APPROACHING,
+	IN_RANGE_HOLD,
+	GRAPPLED,
+}
+
+var hull_half_width: float = 560.0
+var hull_half_height: float = 280.0
+var hull_thickness: float = 62.0
+var deck_elevation_y: float = -48.0
+var leg_spread_x: float = 115.0
+var leg_drop_y: float = 135.0
+var leg_width: float = 34.0
+
+var max_hp: int = 1000
+var current_hp: int = 1000
+var approach_speed: float = 150.0
+var leg_cycle_speed: float = 4.0
+var leg_stride_x: float = 32.0
+var leg_lift_y: float = 20.0
+var hull_bob_amplitude: float = 4.5
+var standoff_gap: float = 420.0
+
+var state: EnemyState = EnemyState.APPROACHING
+
+var _target_titan: TitanChassis = null
+var _walk_phase: float = 0.0
+var _walk_blend: float = 0.0
+var _move_dir: Vector2 = Vector2.LEFT
+var _furnace_pulse: float = 0.0
+
+var _shadow_color: Color = Color("#0B0C0E", 0.5)
+var _hull_top: Color = Color("#26181B")
+var _hull_side_left: Color = Color("#1E1215")
+var _hull_side_right: Color = Color("#160D10")
+var _deck_grid_color: Color = Color("#7A343B", 0.35)
+var _hull_outline: Color = Color("#C95A5A")
+var _hull_accent: Color = Color("#C88A6B")
+var _leg_fill: Color = Color("#291B1E")
+var _leg_dark: Color = Color("#1B1214")
+var _leg_joint: Color = Color("#C88A6B")
+var _furnace_glow: Color = Color("#E05A3F")
+var _furnace_core: Color = Color("#F4EFE6")
+var _furnace_ring: Color = Color("#C88A6B")
+var _hp_bg: Color = Color("#141518")
+var _hp_fill: Color = Color("#C95A5A")
+var _hp_outline: Color = Color("#F4EFE6")
+
+
+func setup(cfg: Dictionary, target_titan: TitanChassis) -> void:
+	_target_titan = target_titan
+
+	hull_half_width = maxf(240.0, float(cfg.get("hull_half_width", hull_half_width)))
+	hull_half_height = maxf(120.0, float(cfg.get("hull_half_height", hull_half_height)))
+	hull_thickness = maxf(20.0, float(cfg.get("hull_thickness", hull_thickness)))
+	deck_elevation_y = float(cfg.get("deck_elevation_y", deck_elevation_y))
+	leg_spread_x = maxf(40.0, float(cfg.get("leg_spread_x", leg_spread_x)))
+	leg_drop_y = maxf(40.0, float(cfg.get("leg_drop_y", leg_drop_y)))
+	leg_width = maxf(12.0, float(cfg.get("leg_width", leg_width)))
+
+	max_hp = maxi(1, int(cfg.get("max_hp", max_hp)))
+	current_hp = max_hp
+	approach_speed = maxf(20.0, float(cfg.get("approach_speed", approach_speed)))
+	leg_cycle_speed = maxf(0.5, float(cfg.get("leg_cycle_speed", leg_cycle_speed)))
+	leg_stride_x = maxf(4.0, float(cfg.get("leg_stride_x", leg_stride_x)))
+	leg_lift_y = maxf(2.0, float(cfg.get("leg_lift_y", leg_lift_y)))
+	hull_bob_amplitude = maxf(0.0, float(cfg.get("hull_bob_amplitude", hull_bob_amplitude)))
+	standoff_gap = maxf(160.0, float(cfg.get("standoff_gap", standoff_gap)))
+
+	var colors_raw: Variant = cfg.get("colors", {})
+	var colors: Dictionary = colors_raw if colors_raw is Dictionary else {}
+	var shadow_alpha: float = clampf(float(colors.get("shadow_alpha", 0.5)), 0.0, 1.0)
+	_shadow_color = Color(str(colors.get("shadow", "#0B0C0E")), shadow_alpha)
+	_hull_top = Color(str(colors.get("hull_top", "#26181B")))
+	_hull_side_left = Color(str(colors.get("hull_side_left", "#1E1215")))
+	_hull_side_right = Color(str(colors.get("hull_side_right", "#160D10")))
+	var grid_alpha: float = clampf(float(colors.get("deck_grid_alpha", 0.35)), 0.0, 1.0)
+	_deck_grid_color = Color(str(colors.get("deck_grid", "#7A343B")), grid_alpha)
+	_hull_outline = Color(str(colors.get("hull_outline", "#C95A5A")))
+	_hull_accent = Color(str(colors.get("hull_accent", "#C88A6B")))
+	_leg_fill = Color(str(colors.get("leg_fill", "#291B1E")))
+	_leg_dark = Color(str(colors.get("leg_dark", "#1B1214")))
+	_leg_joint = Color(str(colors.get("leg_joint", "#C88A6B")))
+	_furnace_glow = Color(str(colors.get("furnace_glow", "#E05A3F")))
+	_furnace_core = Color(str(colors.get("furnace_core", "#F4EFE6")))
+	_furnace_ring = Color(str(colors.get("furnace_ring", "#C88A6B")))
+	_hp_bg = Color(str(colors.get("hp_bg", "#141518")))
+	_hp_fill = Color(str(colors.get("hp_fill", "#C95A5A")))
+	_hp_outline = Color(str(colors.get("hp_outline", "#F4EFE6")))
+
+	state = EnemyState.APPROACHING
+	queue_redraw()
+
+
+func get_hull_half_extents() -> Vector2:
+	return Vector2(hull_half_width, hull_half_height)
+
+
+func get_deck_center_world() -> Vector2:
+	return to_global(Vector2(0.0, deck_elevation_y - _get_hull_bob()))
+
+
+func lock_for_grapple() -> void:
+	state = EnemyState.GRAPPLED
+
+
+func _process(delta: float) -> void:
+	_furnace_pulse = fmod(_furnace_pulse + delta * 3.0, TAU)
+	var is_walking: bool = false
+
+	if state != EnemyState.GRAPPLED and _target_titan != null and is_instance_valid(_target_titan):
+		var to_player: Vector2 = _target_titan.global_position - global_position
+		var center_dist: float = to_player.length()
+
+		if center_dist > 1.0:
+			var dir_to_player: Vector2 = to_player / center_dist
+			var player_ext: Vector2 = _target_titan.get_hull_half_extents()
+			var enemy_edge: float = _diamond_edge_distance(dir_to_player, hull_half_width, hull_half_height)
+			var player_edge: float = _diamond_edge_distance(dir_to_player, player_ext.x, player_ext.y)
+			var desired_center_dist: float = enemy_edge + player_edge + standoff_gap
+
+			if center_dist > desired_center_dist + 12.0:
+				state = EnemyState.APPROACHING
+				_move_dir = dir_to_player
+				var step: float = minf(approach_speed * delta, center_dist - desired_center_dist)
+				global_position += _move_dir * step
+				_walk_phase = fmod(_walk_phase + leg_cycle_speed * delta, TAU)
+				_walk_blend = minf(1.0, _walk_blend + delta * 6.0)
+				is_walking = true
+			else:
+				state = EnemyState.IN_RANGE_HOLD
+
+	if not is_walking and _walk_blend > 0.0:
+		_walk_blend = maxf(0.0, _walk_blend - delta * 6.0)
+
+	queue_redraw()
+
+
+static func _diamond_edge_distance(dir: Vector2, hw: float, hh: float) -> float:
+	var denom: float = absf(dir.x) / maxf(1.0, hw) + absf(dir.y) / maxf(1.0, hh)
+	if denom <= 0.0001:
+		return hw
+	return 1.0 / denom
+
+
+func _get_hull_bob() -> float:
+	return absf(sin(_walk_phase)) * hull_bob_amplitude * _walk_blend
+
+
+func _draw() -> void:
+	var hull_hw: float = hull_half_width
+	var hull_hh: float = hull_half_height
+	var bob_y: float = -_get_hull_bob()
+	var hull_y: float = deck_elevation_y + bob_y
+
+	var top_pt := Vector2(0.0, hull_y - hull_hh)
+	var right_pt := Vector2(hull_hw, hull_y)
+	var bottom_pt := Vector2(0.0, hull_y + hull_hh)
+	var left_pt := Vector2(-hull_hw, hull_y)
+	var drop := Vector2(0.0, hull_thickness)
+
+	# Ground shadow beneath enemy hull
+	var shadow_offset := Vector2(0.0, hull_thickness + 48.0)
+	var base_top := Vector2(0.0, deck_elevation_y - hull_hh)
+	var base_right := Vector2(hull_hw, deck_elevation_y)
+	var base_bottom := Vector2(0.0, deck_elevation_y + hull_hh)
+	var base_left := Vector2(-hull_hw, deck_elevation_y)
+	var shadow_poly := PackedVector2Array([
+		base_top + shadow_offset * 0.65,
+		base_right + Vector2(30.0, shadow_offset.y * 0.85),
+		base_bottom + shadow_offset,
+		base_left + Vector2(-30.0, shadow_offset.y * 0.85),
+	])
+	draw_colored_polygon(shadow_poly, _shadow_color)
+
+	# 2 Rear legs (NW & NE) behind armored hull
+	var nw_hip: Vector2 = top_pt.lerp(left_pt, 0.56) + Vector2(0.0, 20.0)
+	var ne_hip: Vector2 = top_pt.lerp(right_pt, 0.56) + Vector2(0.0, 20.0)
+	_draw_leg(nw_hip, -1.0, false, _walk_phase)
+	_draw_leg(ne_hip, 1.0, false, _walk_phase + PI)
+
+	# Dark crimson/charcoal armored flanks & deck
+	var left_flank := PackedVector2Array([left_pt, bottom_pt, bottom_pt + drop, left_pt + drop])
+	var right_flank := PackedVector2Array([bottom_pt, right_pt, right_pt + drop, bottom_pt + drop])
+	var top_deck := PackedVector2Array([top_pt, right_pt, bottom_pt, left_pt])
+
+	draw_colored_polygon(left_flank, _hull_side_left)
+	draw_colored_polygon(right_flank, _hull_side_right)
+	draw_colored_polygon(top_deck, _hull_top)
+
+	# Subtle isometric enemy deck plating lines (6x6 visual segments)
+	var grid_divs: int = 6
+	for i in range(1, grid_divs):
+		var frac: float = float(i) / float(grid_divs)
+		draw_line(top_pt.lerp(left_pt, frac), right_pt.lerp(bottom_pt, frac), _deck_grid_color, 1.5, true)
+		draw_line(top_pt.lerp(right_pt, frac), left_pt.lerp(bottom_pt, frac), _deck_grid_color, 1.5, true)
+
+	# Flank armor seam & crisp dark crimson outline
+	var mid_drop := Vector2(0.0, hull_thickness * 0.5)
+	draw_line(left_pt + mid_drop, bottom_pt + mid_drop, Color(_hull_accent, 0.45), 2.0, true)
+	draw_line(bottom_pt + mid_drop, right_pt + mid_drop, Color(_hull_accent, 0.45), 2.0, true)
+
+	draw_polyline(PackedVector2Array([top_pt, right_pt, bottom_pt, left_pt, top_pt]), _hull_outline, 3.0, true)
+	draw_polyline(PackedVector2Array([left_pt, left_pt + drop, bottom_pt + drop, right_pt + drop, right_pt]), _hull_outline, 2.5, true)
+	draw_line(bottom_pt, bottom_pt + drop, _hull_outline, 2.5, true)
+
+	_draw_corner_accent(top_pt, right_pt, left_pt)
+	_draw_corner_accent(bottom_pt, right_pt, left_pt)
+	_draw_corner_accent(left_pt, top_pt, bottom_pt)
+	_draw_corner_accent(right_pt, top_pt, bottom_pt)
+
+	# 2 Front legs (SW & SE) anchored under lower flanks
+	var sw_hip: Vector2 = left_pt.lerp(bottom_pt, 0.48) + Vector2(0.0, hull_thickness * 0.72)
+	var se_hip: Vector2 = right_pt.lerp(bottom_pt, 0.48) + Vector2(0.0, hull_thickness * 0.72)
+	_draw_leg(sw_hip, -1.0, true, _walk_phase + PI)
+	_draw_leg(se_hip, 1.0, true, _walk_phase)
+
+	# Enemy Heart Furnace Core centered on the enemy deck
+	_draw_heart_furnace(Vector2(0.0, hull_y))
+
+
+func _draw_heart_furnace(center: Vector2) -> void:
+	var pulse: float = 0.5 + 0.5 * sin(_furnace_pulse)
+
+	# Outer armored furnace base (2:1 isometric octagon)
+	var base_rx: float = 78.0
+	var base_ry: float = 39.0
+	var base_pts := PackedVector2Array([
+		center + Vector2(0.0, -base_ry),
+		center + Vector2(base_rx * 0.72, -base_ry * 0.72),
+		center + Vector2(base_rx, 0.0),
+		center + Vector2(base_rx * 0.72, base_ry * 0.72),
+		center + Vector2(0.0, base_ry),
+		center + Vector2(-base_rx * 0.72, base_ry * 0.72),
+		center + Vector2(-base_rx, 0.0),
+		center + Vector2(-base_rx * 0.72, -base_ry * 0.72),
+	])
+	draw_colored_polygon(base_pts, _hull_side_right)
+	var base_outline := PackedVector2Array(base_pts)
+	base_outline.append(base_pts[0])
+	draw_polyline(base_outline, _furnace_ring, 2.5, true)
+
+	# Raised furnace core housing
+	var core_center: Vector2 = center + Vector2(0.0, -34.0)
+	var wall_rect := Rect2(center.x - 42.0, core_center.y, 84.0, 34.0)
+	draw_rect(wall_rect, _hull_side_left)
+	draw_rect(wall_rect, _hull_outline, false, 2.0)
+
+	# Pulsing glowing Heart Furnace ember core
+	var glow_r: float = lerpf(36.0, 44.0, pulse)
+	draw_circle(core_center, glow_r, Color(_furnace_glow, lerpf(0.24, 0.42, pulse)))
+	draw_circle(core_center, 24.0, _furnace_glow)
+	draw_circle(core_center, lerpf(11.0, 14.0, pulse), _furnace_core)
+	draw_arc(core_center, 26.0, 0.0, TAU, 24, _furnace_ring, 3.0, true)
+
+	# Compact HP bar hovering above the Heart Furnace
+	var bar_w: float = 128.0
+	var bar_h: float = 10.0
+	var bar_pos: Vector2 = core_center + Vector2(-bar_w * 0.5, -52.0)
+	var hp_frac: float = clampf(float(current_hp) / float(maxi(1, max_hp)), 0.0, 1.0)
+	draw_rect(Rect2(bar_pos, Vector2(bar_w, bar_h)), Color(_hp_bg, 0.92))
+	if hp_frac > 0.0:
+		draw_rect(Rect2(bar_pos + Vector2(1.0, 1.0), Vector2((bar_w - 2.0) * hp_frac, bar_h - 2.0)), _hp_fill)
+	draw_rect(Rect2(bar_pos, Vector2(bar_w, bar_h)), Color(_hp_outline, 0.8), false, 1.5)
+
+
+func _draw_leg(hip: Vector2, side_dir: float, is_front: bool, phase: float) -> void:
+	var stride_offset: Vector2 = _move_dir * (sin(phase) * leg_stride_x * _walk_blend)
+	var lift_y: float = maxf(0.0, cos(phase)) * leg_lift_y * _walk_blend
+
+	var base_knee: Vector2 = hip + Vector2(side_dir * leg_spread_x * 0.78, -12.0 if not is_front else 20.0)
+	var base_foot: Vector2 = base_knee + Vector2(side_dir * leg_spread_x * 0.42, leg_drop_y * (0.78 if not is_front else 0.92))
+
+	var ground_foot: Vector2 = base_foot + stride_offset
+	var foot: Vector2 = ground_foot + Vector2(0.0, -lift_y)
+	var knee: Vector2 = base_knee + stride_offset * 0.55 + Vector2(0.0, -lift_y * 0.55)
+
+	var shadow_scale: float = lerpf(1.0, 0.78, lift_y / maxf(1.0, leg_lift_y))
+	var foot_shadow := PackedVector2Array([
+		ground_foot + Vector2(0.0, -12.0 * shadow_scale),
+		ground_foot + Vector2(46.0 * shadow_scale, 10.0 * shadow_scale),
+		ground_foot + Vector2(0.0, 26.0 * shadow_scale),
+		ground_foot + Vector2(-46.0 * shadow_scale, 10.0 * shadow_scale),
+	])
+	draw_colored_polygon(foot_shadow, _shadow_color)
+
+	var fill: Color = _leg_fill if is_front else _leg_dark
+	_draw_thick_strut(hip, knee, leg_width * 0.9, fill)
+	_draw_thick_strut(knee, foot, leg_width * 0.72, fill)
+
+	var pad := PackedVector2Array([
+		foot + Vector2(0.0, -14.0),
+		foot + Vector2(38.0, 4.0),
+		foot + Vector2(0.0, 18.0),
+		foot + Vector2(-38.0, 4.0),
+	])
+	draw_colored_polygon(pad, fill)
+	draw_polyline(PackedVector2Array([pad[0], pad[1], pad[2], pad[3], pad[0]]), _hull_outline, 2.0, true)
+
+	draw_circle(hip, 9.5, _leg_joint)
+	draw_circle(knee, 11.0, _leg_joint)
+	draw_arc(knee, 11.0, 0.0, TAU, 16, _hull_outline, 1.5, true)
+
+
+func _draw_thick_strut(a: Vector2, b: Vector2, width: float, fill: Color) -> void:
+	var dir: Vector2 = (b - a).normalized()
+	var perp: Vector2 = Vector2(-dir.y, dir.x) * (width * 0.5)
+	var quad := PackedVector2Array([a + perp, b + perp, b - perp, a - perp])
+	draw_colored_polygon(quad, fill)
+	draw_polyline(PackedVector2Array([quad[0], quad[1], quad[2], quad[3], quad[0]]), _hull_outline, 2.0, true)
+
+
+func _draw_corner_accent(corner: Vector2, adj_a: Vector2, adj_b: Vector2) -> void:
+	var arm_a: Vector2 = corner.lerp(adj_a, 0.07)
+	var arm_b: Vector2 = corner.lerp(adj_b, 0.07)
+	draw_polyline(PackedVector2Array([arm_a, corner, arm_b]), _hull_accent, 3.5, true)

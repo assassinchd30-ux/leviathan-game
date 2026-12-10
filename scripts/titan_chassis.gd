@@ -17,6 +17,7 @@ signal out_of_coal
 signal destination_reached
 signal movement_halted
 signal walk_blocked_anchored
+signal walk_blocked_grappled
 signal area_cleared
 signal anchor_state_changed(new_state: AnchorState)
 
@@ -130,6 +131,10 @@ var _spawn_index: int = 0
 var _spawn_cooldown: float = 0.0
 var _area_cleared_notified: bool = false
 var _target_tilt_rad: float = 0.0
+var is_grappled: bool = false
+var _show_harpoon_ring: bool = false
+var _harpoon_ring_radius: float = 1600.0
+var _harpoon_ring_color: Color = Color("#C88A6B", 0.28)
 
 
 func _ready() -> void:
@@ -392,8 +397,38 @@ func _recalculate_balance() -> void:
 	balance_changed.emit(port_weight_tons, starboard_weight_tons, normalized, speed_penalty_ratio)
 
 
+func get_hull_half_extents() -> Vector2:
+	return Vector2(_deck_half_w + hull_padding, _deck_half_h + hull_padding * 0.5)
+
+
+func get_deck_center_world() -> Vector2:
+	return to_global(Vector2(0.0, deck_elevation_y - _get_hull_bob()))
+
+
+func set_grappled(locked: bool) -> void:
+	is_grappled = locked
+	if is_grappled:
+		is_marching = false
+		movement_halted.emit()
+		set_harpoon_range_indicator(false, _harpoon_ring_radius, _harpoon_ring_color)
+	queue_redraw()
+
+
+func set_harpoon_range_indicator(enabled: bool, radius: float, ring_color: Color) -> void:
+	var changed: bool = (
+		_show_harpoon_ring != enabled
+		or not is_equal_approx(_harpoon_ring_radius, radius)
+		or _harpoon_ring_color != ring_color
+	)
+	_show_harpoon_ring = enabled
+	_harpoon_ring_radius = radius
+	_harpoon_ring_color = ring_color
+	if changed:
+		queue_redraw()
+
+
 func is_movement_allowed() -> bool:
-	return anchor_state == AnchorState.RAISED
+	return anchor_state == AnchorState.RAISED and not is_grappled
 
 
 func get_effective_move_speed() -> float:
@@ -408,7 +443,11 @@ func clamp_walk_target(world_pos: Vector2) -> Vector2:
 
 
 func command_walk_to(world_pos: Vector2) -> bool:
-	if not is_movement_allowed():
+	if is_grappled:
+		walk_blocked_grappled.emit()
+		return false
+
+	if anchor_state != AnchorState.RAISED:
 		walk_blocked_anchored.emit()
 		return false
 
@@ -675,6 +714,10 @@ func _draw() -> void:
 	var bottom_pt := Vector2(0.0, hull_y + hull_hh)
 	var left_pt := Vector2(-hull_hw, hull_y)
 	var drop := Vector2(0.0, hull_thickness)
+
+	# Subtle harpoon range ring when an Enemy Titan is within grapple range
+	if _show_harpoon_ring:
+		draw_arc(Vector2(0.0, deck_elevation_y), _harpoon_ring_radius, 0.0, TAU, 96, _harpoon_ring_color, 2.5, true)
 
 	# Subtle anchor harvest range ring on the forest floor while anchored
 	if _ramp_progress > 0.01:

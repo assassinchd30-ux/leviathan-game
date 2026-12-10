@@ -1,4 +1,4 @@
-[gd_scene load_steps=17 format=3]
+[gd_scene load_steps=18 format=3]
 
 [ext_resource type="Script" path="res://scripts/main.gd" id="1_main"]
 [ext_resource type="Script" path="res://scripts/iso_deck_grid.gd" id="2_grid"]
@@ -8,6 +8,7 @@
 [ext_resource type="Script" path="res://scripts/camera_controller.gd" id="6_camera"]
 [ext_resource type="Script" path="res://scripts/destination_marker.gd" id="7_marker"]
 [ext_resource type="Script" path="res://ui/balance_meter_bar.gd" id="8_balance"]
+[ext_resource type="Script" path="res://scripts/harpoon_bridge.gd" id="9_bridge"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_badge"]
 content_margin_left = 14.0
@@ -160,6 +161,9 @@ script = ExtResource("2_grid")
 
 [node name="DeckBuildings" type="Node2D" parent="World/YSortLayer/TitanChassis/IsoDeckGrid"]
 y_sort_enabled = true
+
+[node name="HarpoonBridge" type="Node2D" parent="World/YSortLayer"]
+script = ExtResource("9_bridge")
 
 [node name="Camera2D" type="Camera2D" parent="."]
 script = ExtResource("6_camera")
@@ -351,6 +355,22 @@ layout_mode = 2
 mouse_filter = 2
 script = ExtResource("8_balance")
 
+[node name="SummonRivalButton" type="Button" parent="HudLayer/SafeAreaMargin"]
+custom_minimum_size = Vector2(198, 56)
+layout_mode = 2
+size_flags_horizontal = 8
+size_flags_vertical = 0
+focus_mode = 0
+theme_override_colors/font_color = Color(0.956863, 0.937255, 0.901961, 1)
+theme_override_colors/font_hover_color = Color(0.956863, 0.937255, 0.901961, 1)
+theme_override_colors/font_pressed_color = Color(0.0784314, 0.0823529, 0.0941176, 1)
+theme_override_font_sizes/font_size = 20
+theme_override_styles/normal = SubResource("StyleBoxFlat_btn_normal")
+theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_pressed")
+theme_override_styles/disabled = SubResource("StyleBoxFlat_btn_disabled")
+text = "Summon Rival"
+
 [node name="BottomLeftHud" type="HBoxContainer" parent="HudLayer/SafeAreaMargin"]
 layout_mode = 2
 size_flags_horizontal = 0
@@ -390,11 +410,32 @@ theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_pressed")
 theme_override_styles/disabled = SubResource("StyleBoxFlat_btn_disabled")
 text = "Remove"
 
-[node name="AnchorButton" type="Button" parent="HudLayer/SafeAreaMargin"]
-custom_minimum_size = Vector2(236, 66)
+[node name="BottomRightHud" type="VBoxContainer" parent="HudLayer/SafeAreaMargin"]
 layout_mode = 2
 size_flags_horizontal = 8
 size_flags_vertical = 8
+mouse_filter = 2
+theme_override_constants/separation = 12
+
+[node name="FireHarpoonsButton" type="Button" parent="HudLayer/SafeAreaMargin/BottomRightHud"]
+visible = false
+custom_minimum_size = Vector2(236, 66)
+layout_mode = 2
+focus_mode = 0
+theme_override_colors/font_color = Color(0.956863, 0.937255, 0.901961, 1)
+theme_override_colors/font_hover_color = Color(0.956863, 0.937255, 0.901961, 1)
+theme_override_colors/font_pressed_color = Color(0.0784314, 0.0823529, 0.0941176, 1)
+theme_override_colors/font_disabled_color = Color(0.956863, 0.937255, 0.901961, 0.6)
+theme_override_font_sizes/font_size = 24
+theme_override_styles/normal = SubResource("StyleBoxFlat_btn_normal")
+theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_pressed")
+theme_override_styles/disabled = SubResource("StyleBoxFlat_btn_disabled")
+text = "Fire Harpoons"
+
+[node name="AnchorButton" type="Button" parent="HudLayer/SafeAreaMargin/BottomRightHud"]
+custom_minimum_size = Vector2(236, 66)
+layout_mode = 2
 focus_mode = 0
 theme_override_colors/font_color = Color(0.956863, 0.937255, 0.901961, 1)
 theme_override_colors/font_hover_color = Color(0.956863, 0.937255, 0.901961, 1)
