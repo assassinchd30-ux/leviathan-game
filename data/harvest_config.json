@@ -1,0 +1,21 @@
+{
+  "starting_lumber": 0,
+  "lumber_per_tree": 20,
+  "chop_duration_sec": 2.0,
+  "worker_carry_capacity": 10,
+  "lumber_payout_per_trip": 10,
+  "anchor_harvest_radius": 920.0,
+  "chop_interact_distance": 40.0,
+  "colors": {
+    "stump_fill": "#3A2F26",
+    "stump_ring": "#C88A6B",
+    "crate_fill": "#C88A6B",
+    "crate_strap": "#141518",
+    "crate_outline": "#F4EFE6",
+    "progress_bg": "#141518",
+    "progress_fill": "#C88A6B",
+    "progress_outline": "#F4EFE6",
+    "range_ring": "#C88A6B",
+    "range_ring_alpha": 0.18
+  }
+}

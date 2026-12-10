@@ -2,19 +2,23 @@ class_name TimberForestGround
 extends Node2D
 
 const CONFIG_PATH: String = "res://data/world_config.json"
+const HARVEST_CONFIG_PATH: String = "res://data/harvest_config.json"
 
-var map_width: float = 5400.0
-var map_height: float = 3600.0
+var map_width: float = 8000.0
+var map_height: float = 5400.0
 var iso_grid_step: float = 256.0
 var rng_seed: int = 4207
 var clearing_radius_x: float = 1160.0
 var clearing_radius_y: float = 640.0
-var tree_cluster_count: int = 64
+var tree_cluster_count: int = 84
 var trees_per_cluster_min: int = 2
 var trees_per_cluster_max: int = 5
-var landmark_count: int = 28
+var landmark_count: int = 36
+
+var lumber_per_tree: int = 20
 
 var _forest_colors: Dictionary = {}
+var _harvest_colors: Dictionary = {}
 var _ground_base: Color = Color("#171C19")
 var _ground_clearing: Color = Color("#1C211D")
 var _ground_grid: Color = Color("#F4EFE6", 0.06)
@@ -23,6 +27,7 @@ var _landmark_outline: Color = Color("#C88A6B", 0.18)
 
 var _landmarks: Array[Dictionary] = []
 var _tree_spawns: Array[Dictionary] = []
+var _tree_clusters: Array[ForestTreeCluster] = []
 
 
 func _ready() -> void:
@@ -59,13 +64,84 @@ func load_config() -> void:
 	var lm_alpha: float = clampf(float(_forest_colors.get("landmark_outline_alpha", 0.18)), 0.0, 1.0)
 	_landmark_outline = Color(str(_forest_colors.get("landmark_outline", "#C88A6B")), lm_alpha)
 
+	var harvest_cfg: Dictionary = _read_json_dict(HARVEST_CONFIG_PATH)
+	lumber_per_tree = maxi(1, int(harvest_cfg.get("lumber_per_tree", lumber_per_tree)))
+	var h_colors_raw: Variant = harvest_cfg.get("colors", {})
+	_harvest_colors = h_colors_raw if h_colors_raw is Dictionary else {}
+
 
 func spawn_tree_clusters(ysort_parent: Node2D) -> void:
+	_tree_clusters.clear()
 	for spawn_info in _tree_spawns:
 		var cluster := ForestTreeCluster.new()
 		cluster.position = spawn_info["position"]
 		ysort_parent.add_child(cluster)
-		cluster.setup(spawn_info["trees"], _forest_colors)
+		cluster.setup(spawn_info["trees"], _forest_colors, lumber_per_tree, _harvest_colors)
+		_tree_clusters.append(cluster)
+
+
+func find_nearest_harvestable_tree(
+	origin_world: Vector2,
+	max_radius: float,
+	worker_world_pos: Vector2,
+	worker_id: int
+) -> Dictionary:
+	var best_unclaimed: Dictionary = {}
+	var best_unclaimed_dist_sq: float = INF
+
+	var best_any: Dictionary = {}
+	var best_any_dist_sq: float = INF
+
+	var max_radius_sq: float = max_radius * max_radius
+
+	for cluster in _tree_clusters:
+		if not is_instance_valid(cluster) or not cluster.has_harvestable_trees():
+			continue
+		if cluster.global_position.distance_squared_to(origin_world) > (max_radius + 140.0) * (max_radius + 140.0):
+			continue
+
+		var count: int = cluster.get_tree_count()
+		for idx in range(count):
+			if not cluster.is_tree_harvestable(idx):
+				continue
+			var tree_pos: Vector2 = cluster.get_tree_world_pos(idx)
+			if tree_pos.distance_squared_to(origin_world) > max_radius_sq:
+				continue
+
+			var worker_dist_sq: float = tree_pos.distance_squared_to(worker_world_pos)
+			var claimer: int = cluster.get_tree_claimed_by(idx)
+			if (claimer == 0 or claimer == worker_id) and worker_dist_sq < best_unclaimed_dist_sq:
+				best_unclaimed_dist_sq = worker_dist_sq
+				best_unclaimed = {
+					"cluster": cluster,
+					"tree_index": idx,
+					"world_pos": tree_pos,
+				}
+			if worker_dist_sq < best_any_dist_sq:
+				best_any_dist_sq = worker_dist_sq
+				best_any = {
+					"cluster": cluster,
+					"tree_index": idx,
+					"world_pos": tree_pos,
+				}
+
+	if not best_unclaimed.is_empty():
+		return best_unclaimed
+	return best_any
+
+
+func has_harvestable_trees_in_range(origin_world: Vector2, max_radius: float) -> bool:
+	var max_radius_sq: float = max_radius * max_radius
+	for cluster in _tree_clusters:
+		if not is_instance_valid(cluster) or not cluster.has_harvestable_trees():
+			continue
+		if cluster.global_position.distance_squared_to(origin_world) > (max_radius + 140.0) * (max_radius + 140.0):
+			continue
+		for idx in range(cluster.get_tree_count()):
+			if cluster.is_tree_harvestable(idx):
+				if cluster.get_tree_world_pos(idx).distance_squared_to(origin_world) <= max_radius_sq:
+					return true
+	return false
 
 
 func is_open_ground(world_pos: Vector2, tree_clearance: float = 68.0) -> bool:
@@ -75,18 +151,21 @@ func is_open_ground(world_pos: Vector2, tree_clearance: float = 68.0) -> bool:
 	if absf(local_pos.x) > half_w or absf(local_pos.y) > half_h:
 		return false
 
-	for spawn_info in _tree_spawns:
-		var cluster_pos: Vector2 = spawn_info["position"]
-		if local_pos.distance_squared_to(cluster_pos) > 220.0 * 220.0:
+	for cluster in _tree_clusters:
+		if not is_instance_valid(cluster) or not cluster.has_harvestable_trees():
 			continue
-		var trees: Array = spawn_info["trees"]
-		for tree in trees:
-			var tree_pos: Vector2 = cluster_pos + (tree["offset"] as Vector2)
-			var scale_f: float = float(tree["scale"])
+		var cluster_local: Vector2 = to_local(cluster.global_position)
+		if local_pos.distance_squared_to(cluster_local) > 220.0 * 220.0:
+			continue
+		for idx in range(cluster.get_tree_count()):
+			if not cluster.is_tree_harvestable(idx):
+				continue
+			var tree_local: Vector2 = to_local(cluster.get_tree_world_pos(idx))
+			var scale_f: float = cluster.get_tree_scale(idx)
 			var hit_rx: float = tree_clearance * scale_f
 			var hit_ry: float = hit_rx * 0.6
-			var dx: float = (local_pos.x - tree_pos.x) / hit_rx
-			var dy: float = (local_pos.y - tree_pos.y) / hit_ry
+			var dx: float = (local_pos.x - tree_local.x) / hit_rx
+			var dy: float = (local_pos.y - tree_local.y) / hit_ry
 			if (dx * dx + dy * dy) <= 1.0:
 				return false
 	return true
@@ -122,8 +201,19 @@ func _generate_layout() -> void:
 			"outline": _close_polyline(pts),
 		})
 
+	# Guarantee 2 starter groves just outside the south clearing so Drop Anchor has immediate timber
+	var starter_groves: Array[Vector2] = [
+		Vector2(-340.0, clearing_radius_y + 115.0),
+		Vector2(330.0, clearing_radius_y + 125.0),
+	]
+	for grove_pos in starter_groves:
+		_tree_spawns.append({
+			"position": grove_pos,
+			"trees": _build_cluster_trees(rng, 2, 3),
+		})
+
 	# Deterministic Y-sorted tree clusters framing the Titan clearing
-	var placed: int = 0
+	var placed: int = _tree_spawns.size()
 	var attempts: int = 0
 	var max_attempts: int = tree_cluster_count * 12
 	while placed < tree_cluster_count and attempts < max_attempts:
@@ -141,22 +231,25 @@ func _generate_layout() -> void:
 		if too_close:
 			continue
 
-		var count: int = rng.randi_range(trees_per_cluster_min, trees_per_cluster_max)
-		var trees: Array[Dictionary] = []
-		for _t in range(count):
-			trees.append({
-				"offset": Vector2(rng.randf_range(-58.0, 58.0), rng.randf_range(-28.0, 28.0)),
-				"scale": rng.randf_range(0.78, 1.24),
-			})
-		trees.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
-			return float((a["offset"] as Vector2).y) < float((b["offset"] as Vector2).y)
-		)
-
 		_tree_spawns.append({
 			"position": candidate,
-			"trees": trees,
+			"trees": _build_cluster_trees(rng, trees_per_cluster_min, trees_per_cluster_max),
 		})
 		placed += 1
+
+
+func _build_cluster_trees(rng: RandomNumberGenerator, min_count: int, max_count: int) -> Array[Dictionary]:
+	var count: int = rng.randi_range(min_count, max_count)
+	var trees: Array[Dictionary] = []
+	for _t in range(count):
+		trees.append({
+			"offset": Vector2(rng.randf_range(-58.0, 58.0), rng.randf_range(-28.0, 28.0)),
+			"scale": rng.randf_range(0.78, 1.24),
+		})
+	trees.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return float((a["offset"] as Vector2).y) < float((b["offset"] as Vector2).y)
+	)
+	return trees
 
 
 func _is_inside_clearing(pos: Vector2) -> bool:

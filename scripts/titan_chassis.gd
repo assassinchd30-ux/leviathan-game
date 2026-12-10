@@ -10,15 +10,18 @@ enum AnchorState {
 }
 
 signal coal_changed(current_coal: float, max_coal: float)
+signal lumber_changed(total_lumber: int)
 signal out_of_coal
 signal destination_reached
 signal movement_halted
 signal walk_blocked_anchored
+signal area_cleared
 signal anchor_state_changed(new_state: AnchorState)
 
 const WORLD_CONFIG_PATH: String = "res://data/world_config.json"
 const TITAN_CONFIG_PATH: String = "res://data/titan_config.json"
 const ANCHOR_CONFIG_PATH: String = "res://data/anchor_config.json"
+const HARVEST_CONFIG_PATH: String = "res://data/harvest_config.json"
 
 var deck_elevation_y: float = -52.0
 var hull_padding: float = 48.0
@@ -29,6 +32,7 @@ var leg_width: float = 40.0
 
 var coal: float = 100.0
 var max_coal: float = 100.0
+var lumber: int = 0
 var move_speed: float = 180.0
 var coal_burn_per_sec: float = 5.0
 var arrival_threshold_px: float = 10.0
@@ -59,6 +63,11 @@ var worker_clearing_offsets: Array[Vector2] = [
 	Vector2(125.0, 48.0),
 ]
 
+# Harvest parameters loaded from /data/harvest_config.json
+var anchor_harvest_radius: float = 920.0
+var _harvest_config: Dictionary = {}
+var _range_ring_color: Color = Color("#C88A6B", 0.18)
+
 var is_marching: bool = false
 var target_position: Vector2 = Vector2.ZERO
 var anchor_state: AnchorState = AnchorState.RAISED
@@ -88,6 +97,7 @@ var _deck_half_h: float = 384.0
 var _mounted_deck: IsoDeckGrid = null
 var _deck_base_local_pos: Vector2 = Vector2.ZERO
 var _worker_container: Node2D = null
+var _forest_ground: TimberForestGround = null
 
 var _walk_phase: float = 0.0
 var _walk_blend: float = 0.0
@@ -99,6 +109,7 @@ var _active_workers: Array[DeckWorker] = []
 var _pending_worker_spawns: int = 0
 var _spawn_index: int = 0
 var _spawn_cooldown: float = 0.0
+var _area_cleared_notified: bool = false
 
 
 func _ready() -> void:
@@ -192,6 +203,15 @@ func load_config() -> void:
 	_ramp_rail = Color(str(_anchor_colors.get("ramp_rail", "#C88A6B")))
 	_ramp_outline = Color(str(_anchor_colors.get("ramp_outline", "#F4EFE6")))
 
+	# Lumber harvesting config
+	_harvest_config = _read_json_dict(HARVEST_CONFIG_PATH)
+	lumber = maxi(0, int(_harvest_config.get("starting_lumber", lumber)))
+	anchor_harvest_radius = maxf(180.0, float(_harvest_config.get("anchor_harvest_radius", anchor_harvest_radius)))
+	var h_colors_raw: Variant = _harvest_config.get("colors", {})
+	var h_colors: Dictionary = h_colors_raw if h_colors_raw is Dictionary else {}
+	var ring_alpha: float = clampf(float(h_colors.get("range_ring_alpha", 0.18)), 0.0, 1.0)
+	_range_ring_color = Color(str(h_colors.get("range_ring", "#C88A6B")), ring_alpha)
+
 
 func mount_deck(deck_grid: IsoDeckGrid) -> void:
 	_mounted_deck = deck_grid
@@ -207,6 +227,10 @@ func mount_deck(deck_grid: IsoDeckGrid) -> void:
 
 func set_worker_container(ysort_parent: Node2D) -> void:
 	_worker_container = ysort_parent
+
+
+func set_forest_ground(forest_ground: TimberForestGround) -> void:
+	_forest_ground = forest_ground
 
 
 func is_movement_allowed() -> bool:
@@ -243,11 +267,9 @@ func drop_anchor() -> void:
 	if anchor_state != AnchorState.RAISED:
 		return
 
-	if is_marching:
-		is_marching = false
-		movement_halted.emit()
-	else:
-		movement_halted.emit()
+	is_marching = false
+	movement_halted.emit()
+	_area_cleared_notified = false
 
 	anchor_state = AnchorState.DROPPING
 	anchor_state_changed.emit(anchor_state)
@@ -260,6 +282,12 @@ func raise_anchor() -> void:
 
 	_pending_worker_spawns = 0
 
+	var valid_workers: Array[DeckWorker] = []
+	for worker in _active_workers:
+		if is_instance_valid(worker):
+			valid_workers.append(worker)
+	_active_workers = valid_workers
+
 	if _active_workers.is_empty():
 		anchor_state = AnchorState.RAISING
 		anchor_state_changed.emit(anchor_state)
@@ -268,13 +296,8 @@ func raise_anchor() -> void:
 	anchor_state = AnchorState.RECALLING
 	anchor_state_changed.emit(anchor_state)
 
-	var ramp_top_world: Vector2 = to_global(_get_ramp_top_local())
-	var ramp_foot_world: Vector2 = to_global(_get_ramp_foot_local())
-	var deck_spawn_world: Vector2 = to_global(_get_worker_deck_spawn_local())
-
 	for worker in _active_workers:
-		if is_instance_valid(worker):
-			worker.start_recall(ramp_foot_world, ramp_top_world, deck_spawn_world)
+		worker.cancel_and_recall()
 
 
 func _process(delta: float) -> void:
@@ -364,19 +387,74 @@ func _spawn_next_worker() -> void:
 	var deck_spawn_world: Vector2 = to_global(_get_worker_deck_spawn_local())
 	var ramp_top_world: Vector2 = to_global(_get_ramp_top_local())
 	var ramp_foot_world: Vector2 = to_global(_get_ramp_foot_local())
-	var clearing_offset: Vector2 = _get_worker_clearing_offset(_spawn_index)
-	var clearing_target_world: Vector2 = ramp_foot_world + clearing_offset
-	_spawn_index += 1
 
 	var worker := DeckWorker.new()
 	worker.global_position = deck_spawn_world
 	_worker_container.add_child(worker)
-	worker.setup(worker_walk_speed, _anchor_colors)
+	worker.setup(
+		worker_walk_speed,
+		_anchor_colors,
+		_harvest_config,
+		deck_spawn_world,
+		ramp_top_world,
+		ramp_foot_world
+	)
+	worker.set_meta("slot_index", _spawn_index)
+	_spawn_index += 1
+
+	worker.ready_for_task.connect(_on_worker_ready_for_task)
+	worker.lumber_deposited.connect(_on_worker_lumber_deposited)
 	worker.returned_to_deck.connect(_on_worker_returned_to_deck)
 	_active_workers.append(worker)
 
-	var path: Array[Vector2] = [ramp_top_world, ramp_foot_world, clearing_target_world]
-	worker.start_deploy(path)
+	worker.start_exit_ramp()
+
+
+func _on_worker_ready_for_task(worker: DeckWorker) -> void:
+	if not is_instance_valid(worker) or anchor_state != AnchorState.ANCHORED:
+		return
+
+	var ramp_foot_world: Vector2 = to_global(_get_ramp_foot_local())
+	var target: Dictionary = {}
+	if _forest_ground != null:
+		target = _forest_ground.find_nearest_harvestable_tree(
+			ramp_foot_world,
+			anchor_harvest_radius,
+			worker.global_position,
+			worker.get_instance_id()
+		)
+
+	if not target.is_empty():
+		worker.assign_tree_target(
+			target["cluster"] as ForestTreeCluster,
+			int(target["tree_index"]),
+			target["world_pos"] as Vector2
+		)
+	else:
+		var slot_idx: int = int(worker.get_meta("slot_index", 0))
+		worker.return_idle_to_ramp(_get_worker_clearing_offset(slot_idx))
+		if not _area_cleared_notified:
+			_area_cleared_notified = true
+			area_cleared.emit()
+
+
+func _on_worker_lumber_deposited(worker: DeckWorker, amount: int) -> void:
+	if amount > 0:
+		lumber += amount
+		lumber_changed.emit(lumber)
+
+	if not is_instance_valid(worker) or anchor_state != AnchorState.ANCHORED:
+		return
+
+	var ramp_foot_world: Vector2 = to_global(_get_ramp_foot_local())
+	if _forest_ground != null and _forest_ground.has_harvestable_trees_in_range(ramp_foot_world, anchor_harvest_radius):
+		worker.start_exit_ramp()
+	else:
+		var slot_idx: int = int(worker.get_meta("slot_index", 0))
+		worker.return_idle_to_ramp(_get_worker_clearing_offset(slot_idx))
+		if not _area_cleared_notified:
+			_area_cleared_notified = true
+			area_cleared.emit()
 
 
 func _on_worker_returned_to_deck(worker: DeckWorker) -> void:
@@ -424,6 +502,11 @@ func _draw() -> void:
 	var bottom_pt := Vector2(0.0, hull_y + hull_hh)
 	var left_pt := Vector2(-hull_hw, hull_y)
 	var drop := Vector2(0.0, hull_thickness)
+
+	# Subtle anchor harvest range ring on the forest floor while anchored
+	if _ramp_progress > 0.01:
+		var ring_col := Color(_range_ring_color.r, _range_ring_color.g, _range_ring_color.b, _range_ring_color.a * _ramp_progress)
+		draw_arc(_get_ramp_foot_local(), anchor_harvest_radius, 0.0, TAU, 72, ring_col, 2.0, true)
 
 	# Ground shadow beneath hull (anchored to ground, unaffected by hull bob)
 	var shadow_offset := Vector2(0.0, hull_thickness + 56.0)

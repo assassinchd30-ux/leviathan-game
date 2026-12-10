@@ -10,6 +10,7 @@ extends Node2D
 @onready var _safe_area_margin: SafeAreaMargin = $HudLayer/SafeAreaMargin
 @onready var _coal_value_label: Label = $HudLayer/SafeAreaMargin/TopLeftHud/TopRow/CoalPanel/CoalVBox/CoalHeader/CoalValueLabel
 @onready var _coal_bar: ProgressBar = $HudLayer/SafeAreaMargin/TopLeftHud/TopRow/CoalPanel/CoalVBox/CoalBar
+@onready var _lumber_value_label: Label = $HudLayer/SafeAreaMargin/TopLeftHud/TopRow/LumberPanel/LumberVBox/LumberValueLabel
 @onready var _tile_coord_label: Label = $HudLayer/SafeAreaMargin/TopLeftHud/TopRow/TileCoordPanel/TileCoordLabel
 @onready var _status_alert_panel: PanelContainer = $HudLayer/SafeAreaMargin/TopLeftHud/StatusAlertPanel
 @onready var _status_alert_label: Label = $HudLayer/SafeAreaMargin/TopLeftHud/StatusAlertPanel/StatusAlertLabel
@@ -26,6 +27,7 @@ func _ready() -> void:
 	_forest_ground.spawn_tree_clusters(_ysort_layer)
 	_titan_chassis.mount_deck(_deck_grid)
 	_titan_chassis.set_worker_container(_ysort_layer)
+	_titan_chassis.set_forest_ground(_forest_ground)
 
 	_camera.focus_world_position(_deck_grid.get_grid_center_global(), true)
 	_camera.register_ui_blocker(_anchor_button)
@@ -34,10 +36,12 @@ func _ready() -> void:
 
 	_deck_grid.active_tile_changed.connect(_on_active_tile_changed)
 	_titan_chassis.coal_changed.connect(_on_coal_changed)
+	_titan_chassis.lumber_changed.connect(_on_lumber_changed)
 	_titan_chassis.out_of_coal.connect(_on_out_of_coal)
 	_titan_chassis.destination_reached.connect(_on_destination_reached)
 	_titan_chassis.movement_halted.connect(_on_movement_halted)
 	_titan_chassis.walk_blocked_anchored.connect(_on_walk_blocked_anchored)
+	_titan_chassis.area_cleared.connect(_on_area_cleared)
 	_titan_chassis.anchor_state_changed.connect(_on_anchor_state_changed)
 
 	_anchor_button.pressed.connect(_on_anchor_button_pressed)
@@ -45,6 +49,7 @@ func _ready() -> void:
 	_status_alert_panel.visible = false
 	_on_active_tile_changed(_deck_grid.active_tile)
 	_on_coal_changed(_titan_chassis.coal, _titan_chassis.max_coal)
+	_on_lumber_changed(_titan_chassis.lumber)
 	_on_anchor_state_changed(_titan_chassis.anchor_state)
 
 
@@ -109,6 +114,10 @@ func _on_coal_changed(current_coal: float, max_coal: float) -> void:
 	_coal_value_label.text = "%d / %d" % [ceili(current_coal), int(round(max_coal))]
 
 
+func _on_lumber_changed(total_lumber: int) -> void:
+	_lumber_value_label.text = "%d" % total_lumber
+
+
 func _on_destination_reached() -> void:
 	_destination_marker.hide_marker()
 
@@ -119,6 +128,10 @@ func _on_movement_halted() -> void:
 
 func _on_walk_blocked_anchored() -> void:
 	_show_status_alert("Anchored — Raise Anchor to Move")
+
+
+func _on_area_cleared() -> void:
+	_show_status_alert("Area cleared — raise anchor to march")
 
 
 func _on_out_of_coal() -> void:
