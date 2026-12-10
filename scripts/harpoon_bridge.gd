@@ -114,6 +114,50 @@ func get_enemy_bridge_entry_world() -> Vector2:
 	return _enemy_edge_world + _cable_dir * 26.0
 
 
+func serialize_state() -> Dictionary:
+	return {
+		"state": int(state),
+		"harpoon_progress": _harpoon_progress,
+		"bridge_progress": _bridge_progress,
+		"phase_elapsed": _phase_elapsed,
+		"reel_start_pos": [_reel_start_pos.x, _reel_start_pos.y],
+		"reel_target_pos": [_reel_target_pos.x, _reel_target_pos.y],
+	}
+
+
+func restore_state(data: Dictionary, player_titan: TitanChassis, enemy_titan: EnemyTitan) -> void:
+	var saved_state: int = int(data.get("state", int(GrappleState.IDLE)))
+	if saved_state == int(GrappleState.IDLE) or player_titan == null or enemy_titan == null:
+		reset_grapple()
+		return
+
+	_player_titan = player_titan
+	_enemy_titan = enemy_titan
+	state = saved_state as GrappleState
+	_harpoon_progress = clampf(float(data.get("harpoon_progress", 0.0)), 0.0, 1.0)
+	_bridge_progress = clampf(float(data.get("bridge_progress", 0.0)), 0.0, 1.0)
+	_phase_elapsed = maxf(0.0, float(data.get("phase_elapsed", 0.0)))
+
+	var rs_raw: Variant = data.get("reel_start_pos", [enemy_titan.global_position.x, enemy_titan.global_position.y])
+	if rs_raw is Array and (rs_raw as Array).size() >= 2:
+		var arr: Array = rs_raw as Array
+		_reel_start_pos = Vector2(float(arr[0]), float(arr[1]))
+	else:
+		_reel_start_pos = enemy_titan.global_position
+
+	var rt_raw: Variant = data.get("reel_target_pos", [enemy_titan.global_position.x, enemy_titan.global_position.y])
+	if rt_raw is Array and (rt_raw as Array).size() >= 2:
+		var arr2: Array = rt_raw as Array
+		_reel_target_pos = Vector2(float(arr2[0]), float(arr2[1]))
+	else:
+		_reel_target_pos = enemy_titan.global_position
+
+	visible = true
+	set_process(true)
+	_sync_anchor_points()
+	queue_redraw()
+
+
 func _process(delta: float) -> void:
 	if _player_titan == null or not is_instance_valid(_player_titan) or _enemy_titan == null or not is_instance_valid(_enemy_titan):
 		reset_grapple()

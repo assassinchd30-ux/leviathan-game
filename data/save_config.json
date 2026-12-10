@@ -1,0 +1,9 @@
+{
+  "save_dir": "user://saves/",
+  "save_version": 1,
+  "manual_slot_count": 3,
+  "manual_slot_prefix": "slot_",
+  "quick_save_id": "quick_save",
+  "autosave_id": "autosave",
+  "default_biome": "Timber Forest"
+}

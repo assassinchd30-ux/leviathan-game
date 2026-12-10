@@ -479,6 +479,161 @@ func restore_checkpoint_resources(cp_coal: float, cp_lumber: int, cp_planks: int
 	_kick_idle_buildings()
 
 
+func serialize_state() -> Dictionary:
+	var buildings_arr: Array = []
+	for bldg in _placed_buildings:
+		if is_instance_valid(bldg):
+			buildings_arr.append(bldg.serialize_state())
+
+	var workers_arr: Array = []
+	for worker in _active_workers:
+		if is_instance_valid(worker):
+			workers_arr.append(worker.serialize_state(_forest_ground))
+
+	return {
+		"position": [position.x, position.y],
+		"coal": coal,
+		"max_coal": max_coal,
+		"lumber": lumber,
+		"planks": planks,
+		"furnace_hp": furnace_hp,
+		"furnace_max_hp": furnace_max_hp,
+		"is_marching": is_marching,
+		"target_position": [target_position.x, target_position.y],
+		"anchor_state": int(anchor_state),
+		"anchor_progress": _anchor_progress,
+		"ramp_progress": _ramp_progress,
+		"area_cleared_notified": _area_cleared_notified,
+		"is_grappled": is_grappled,
+		"rotation": rotation,
+		"buildings": buildings_arr,
+		"workers": workers_arr,
+	}
+
+
+func restore_state(data: Dictionary) -> void:
+	# Clear existing placed buildings and workers safely
+	for bldg in _placed_buildings:
+		if is_instance_valid(bldg):
+			if _mounted_deck != null:
+				_mounted_deck.unregister_building(bldg)
+			bldg.queue_free()
+	_placed_buildings.clear()
+
+	for worker in _active_workers:
+		if is_instance_valid(worker):
+			worker.queue_free()
+	_active_workers.clear()
+	_pending_worker_spawns = 0
+
+	var pos_raw: Variant = data.get("position", [0.0, 0.0])
+	if pos_raw is Array and (pos_raw as Array).size() >= 2:
+		var arr: Array = pos_raw as Array
+		position = clamp_walk_target(Vector2(float(arr[0]), float(arr[1])))
+
+	max_coal = maxf(1.0, float(data.get("max_coal", max_coal)))
+	coal = clampf(float(data.get("coal", max_coal)), 0.0, max_coal)
+	lumber = maxi(0, int(data.get("lumber", 0)))
+	planks = maxi(0, int(data.get("planks", 0)))
+	furnace_max_hp = maxi(1, int(data.get("furnace_max_hp", furnace_max_hp)))
+	furnace_hp = clampi(int(data.get("furnace_hp", furnace_max_hp)), 0, furnace_max_hp)
+	_furnace_hit_flash = 0.0
+
+	is_marching = bool(data.get("is_marching", false))
+	var tgt_raw: Variant = data.get("target_position", [position.x, position.y])
+	if tgt_raw is Array and (tgt_raw as Array).size() >= 2:
+		var t_arr: Array = tgt_raw as Array
+		target_position = clamp_walk_target(Vector2(float(t_arr[0]), float(t_arr[1])))
+	else:
+		target_position = position
+
+	anchor_state = int(data.get("anchor_state", int(AnchorState.RAISED))) as AnchorState
+	_anchor_progress = clampf(float(data.get("anchor_progress", 0.0)), 0.0, 1.0)
+	_ramp_progress = clampf(float(data.get("ramp_progress", 0.0)), 0.0, 1.0)
+	_area_cleared_notified = bool(data.get("area_cleared_notified", false))
+	_anchor_slam_played = _anchor_progress >= 0.9
+	is_grappled = bool(data.get("is_grappled", false))
+	_walk_blend = 0.0
+	_show_harpoon_ring = false
+
+	# Restore placed Sawmills and their active milling cycles
+	var bldgs_raw: Variant = data.get("buildings", [])
+	if bldgs_raw is Array and _mounted_deck != null and _building_container != null:
+		var footprint: Vector2i = get_sawmill_footprint()
+		for item in bldgs_raw as Array:
+			if not (item is Dictionary):
+				continue
+			var b_dict: Dictionary = item as Dictionary
+			var org_raw: Variant = b_dict.get("origin", [0, 0])
+			if not (org_raw is Array) or (org_raw as Array).size() < 2:
+				continue
+			var o_arr: Array = org_raw as Array
+			var origin := Vector2i(int(o_arr[0]), int(o_arr[1]))
+			if not _mounted_deck.can_place_footprint(origin, footprint):
+				continue
+
+			var bldg := DeckBuilding.new()
+			bldg.position = _mounted_deck.get_footprint_center_local(origin, footprint)
+			_building_container.add_child(bldg)
+			bldg.setup(
+				str(b_dict.get("building_id", "sawmill")),
+				origin,
+				sawmill_config,
+				_mounted_deck.tile_width,
+				_mounted_deck.tile_height
+			)
+			bldg.production_completed.connect(_on_building_production_completed)
+			bldg.restore_production_state(
+				bool(b_dict.get("is_producing", false)),
+				float(b_dict.get("cycle_elapsed", 0.0))
+			)
+			_mounted_deck.register_building(bldg)
+			_placed_buildings.append(bldg)
+
+	_recalculate_balance()
+	rotation = float(data.get("rotation", _target_tilt_rad))
+
+	# Restore active Workers
+	var workers_raw: Variant = data.get("workers", [])
+	if workers_raw is Array and _worker_container != null:
+		var deck_spawn_world: Vector2 = to_global(_get_worker_deck_spawn_local())
+		var ramp_top_world: Vector2 = to_global(_get_ramp_top_local())
+		var ramp_foot_world: Vector2 = to_global(_get_ramp_foot_local())
+
+		for w_item in workers_raw as Array:
+			if not (w_item is Dictionary):
+				continue
+			var w_dict: Dictionary = w_item as Dictionary
+			var slot_idx: int = int(w_dict.get("slot_index", _active_workers.size()))
+			var worker := DeckWorker.new()
+			worker.global_position = deck_spawn_world
+			_worker_container.add_child(worker)
+			worker.setup(
+				worker_walk_speed,
+				_anchor_colors,
+				_harvest_config,
+				deck_spawn_world,
+				ramp_top_world,
+				ramp_foot_world
+			)
+			worker.set_meta("slot_index", slot_idx)
+			worker.ready_for_task.connect(_on_worker_ready_for_task)
+			worker.lumber_deposited.connect(_on_worker_lumber_deposited)
+			worker.returned_to_deck.connect(_on_worker_returned_to_deck)
+			_active_workers.append(worker)
+			worker.restore_state(w_dict, _forest_ground, _get_worker_clearing_offset(slot_idx))
+
+	if _mounted_deck != null:
+		_mounted_deck.position = _deck_base_local_pos
+
+	AudioManager.set_titan_marching(is_marching)
+	coal_changed.emit(coal, max_coal)
+	lumber_changed.emit(lumber)
+	planks_changed.emit(planks)
+	anchor_state_changed.emit(anchor_state)
+	queue_redraw()
+
+
 func set_grappled(locked: bool) -> void:
 	is_grappled = locked
 	if is_grappled:

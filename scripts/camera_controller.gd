@@ -79,6 +79,28 @@ func focus_world_position(world_pos: Vector2, snap: bool = true) -> void:
 		position = _target_position
 
 
+func serialize_state() -> Dictionary:
+	return {
+		"position": [position.x, position.y],
+		"zoom": zoom.x,
+	}
+
+
+func restore_state(data: Dictionary) -> void:
+	var pos_raw: Variant = data.get("position", [position.x, position.y])
+	if pos_raw is Array and (pos_raw as Array).size() >= 2:
+		var arr: Array = pos_raw as Array
+		_target_position = _clamp_to_bounds(Vector2(float(arr[0]), float(arr[1])))
+		position = _target_position
+	var z: float = clampf(float(data.get("zoom", default_zoom)), min_zoom, max_zoom)
+	_target_zoom = z
+	zoom = Vector2(z, z)
+	_touches.clear()
+	_tap_candidate = false
+	_is_dragging = false
+	_alt_mouse_panning = false
+
+
 func _process(delta: float) -> void:
 	var pan_weight: float = 1.0 - exp(-pan_smoothing * delta)
 	var zoom_weight: float = 1.0 - exp(-zoom_smoothing * delta)

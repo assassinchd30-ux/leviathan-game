@@ -86,6 +86,22 @@ func start_cycle() -> void:
 	queue_redraw()
 
 
+func serialize_state() -> Dictionary:
+	return {
+		"building_id": building_id,
+		"origin": [origin_tile.x, origin_tile.y],
+		"is_producing": is_producing,
+		"cycle_elapsed": _cycle_elapsed,
+	}
+
+
+func restore_production_state(producing: bool, elapsed: float) -> void:
+	is_producing = producing
+	_cycle_elapsed = clampf(elapsed, 0.0, cycle_duration_sec) if is_producing else 0.0
+	set_process(is_producing)
+	queue_redraw()
+
+
 func _process(delta: float) -> void:
 	if not is_producing:
 		set_process(false)

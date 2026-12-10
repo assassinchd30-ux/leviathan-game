@@ -152,6 +152,79 @@ func cancel_and_recall() -> void:
 	queue_redraw()
 
 
+func serialize_state(forest_ground: TimberForestGround) -> Dictionary:
+	var cluster_idx: int = -1
+	if _target_cluster != null and is_instance_valid(_target_cluster) and forest_ground != null:
+		cluster_idx = forest_ground.get_cluster_index(_target_cluster)
+	return {
+		"position": [global_position.x, global_position.y],
+		"slot_index": int(get_meta("slot_index", 0)),
+		"state": int(state),
+		"carried_lumber": carried_lumber,
+		"chop_elapsed": _chop_elapsed,
+		"target_cluster_index": cluster_idx,
+		"target_tree_index": _target_tree_index,
+	}
+
+
+func restore_state(
+	data: Dictionary,
+	forest_ground: TimberForestGround,
+	idle_offset: Vector2
+) -> void:
+	_clear_tree_assignment()
+	var pos_raw: Variant = data.get("position", [global_position.x, global_position.y])
+	if pos_raw is Array and (pos_raw as Array).size() >= 2:
+		var arr: Array = pos_raw as Array
+		global_position = Vector2(float(arr[0]), float(arr[1]))
+
+	carried_lumber = maxi(0, int(data.get("carried_lumber", 0)))
+	var saved_state: int = int(data.get("state", int(WorkerState.EXITING_RAMP)))
+
+	match saved_state:
+		WorkerState.RECALLING:
+			cancel_and_recall()
+		WorkerState.HAULING_TO_DECK:
+			state = WorkerState.HAULING_TO_DECK
+			_waypoints.clear()
+			if global_position.y > _ramp_foot_world.y + 8.0:
+				_waypoints.append(_ramp_foot_world)
+				_waypoints.append(_ramp_top_world)
+				_waypoints.append(_deck_spawn_world)
+			elif global_position.y > _ramp_top_world.y + 8.0:
+				_waypoints.append(_ramp_top_world)
+				_waypoints.append(_deck_spawn_world)
+			else:
+				_waypoints.append(_deck_spawn_world)
+			set_process(true)
+			queue_redraw()
+		WorkerState.CHOPPING, WorkerState.WALKING_TO_TREE:
+			var c_idx: int = int(data.get("target_cluster_index", -1))
+			var t_idx: int = int(data.get("target_tree_index", -1))
+			var cluster: ForestTreeCluster = forest_ground.get_cluster_by_index(c_idx) if forest_ground != null else null
+			if cluster != null and cluster.is_tree_harvestable(t_idx):
+				if saved_state == WorkerState.CHOPPING:
+					_target_cluster = cluster
+					_target_tree_index = t_idx
+					_target_tree_pos = cluster.get_tree_world_pos(t_idx)
+					_target_cluster.claim_tree(t_idx, get_instance_id())
+					_target_cluster.set_tree_chopping(t_idx, true)
+					_is_actively_chopping_tree = true
+					state = WorkerState.CHOPPING
+					_chop_elapsed = clampf(float(data.get("chop_elapsed", 0.0)), 0.0, chop_duration_sec)
+					_facing_dir = 1.0 if _target_tree_pos.x >= global_position.x else -1.0
+					set_process(true)
+					queue_redraw()
+				else:
+					assign_tree_target(cluster, t_idx, cluster.get_tree_world_pos(t_idx))
+			else:
+				ready_for_task.emit(self)
+		WorkerState.WAITING_AT_RAMP, WorkerState.RETURNING_TO_RAMP_IDLE:
+			return_idle_to_ramp(idle_offset)
+		_:
+			start_exit_ramp()
+
+
 func _exit_tree() -> void:
 	_clear_tree_assignment()
 

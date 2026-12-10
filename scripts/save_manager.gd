@@ -1,0 +1,260 @@
+extends Node
+
+const CONFIG_PATH: String = "res://data/save_config.json"
+
+var save_dir: String = "user://saves/"
+var save_version: int = 1
+var manual_slot_count: int = 3
+var manual_slot_prefix: String = "slot_"
+var quick_save_id: String = "quick_save"
+var autosave_id: String = "autosave"
+var default_biome: String = "Timber Forest"
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	_load_config()
+	DirAccess.make_dir_recursive_absolute(save_dir)
+
+
+func _load_config() -> void:
+	if not FileAccess.file_exists(CONFIG_PATH):
+		return
+	var file := FileAccess.open(CONFIG_PATH, FileAccess.READ)
+	if file == null:
+		return
+	var parsed: Variant = JSON.parse_string(file.get_as_text())
+	if not (parsed is Dictionary):
+		return
+	var cfg: Dictionary = parsed as Dictionary
+	save_dir = str(cfg.get("save_dir", save_dir))
+	if not save_dir.ends_with("/"):
+		save_dir += "/"
+	save_version = maxi(1, int(cfg.get("save_version", save_version)))
+	manual_slot_count = maxi(1, int(cfg.get("manual_slot_count", manual_slot_count)))
+	manual_slot_prefix = str(cfg.get("manual_slot_prefix", manual_slot_prefix))
+	quick_save_id = str(cfg.get("quick_save_id", quick_save_id))
+	autosave_id = str(cfg.get("autosave_id", autosave_id))
+	default_biome = str(cfg.get("default_biome", default_biome))
+
+
+func get_manual_slot_ids() -> Array[String]:
+	var ids: Array[String] = []
+	for i in range(1, manual_slot_count + 1):
+		ids.append("%s%d" % [manual_slot_prefix, i])
+	return ids
+
+
+func get_slot_display_name(slot_id: String) -> String:
+	if slot_id == quick_save_id:
+		return "Quick Save"
+	if slot_id == autosave_id:
+		return "Autosave"
+	if slot_id.begins_with(manual_slot_prefix):
+		return "Slot %s" % slot_id.substr(manual_slot_prefix.length())
+	return slot_id
+
+
+func get_slot_path(slot_id: String) -> String:
+	return save_dir + slot_id + ".json"
+
+
+func get_default_state() -> Dictionary:
+	return {
+		"save_version": save_version,
+		"slot_id": "",
+		"saved_at": "",
+		"biome": default_biome,
+		"camera": {
+			"position": [0.0, -52.0],
+			"zoom": 0.8,
+		},
+		"titan": {
+			"position": [0.0, 0.0],
+			"coal": 100.0,
+			"max_coal": 100.0,
+			"lumber": 0,
+			"planks": 0,
+			"furnace_hp": 600,
+			"furnace_max_hp": 600,
+			"is_marching": false,
+			"target_position": [0.0, 0.0],
+			"anchor_state": 0,
+			"anchor_progress": 0.0,
+			"ramp_progress": 0.0,
+			"area_cleared_notified": false,
+			"is_grappled": false,
+			"rotation": 0.0,
+			"buildings": [],
+			"workers": [],
+		},
+		"forest": {
+			"clusters": [],
+		},
+		"combat": {
+			"rival_spawned": false,
+			"auto_spawn_timer": 12.0,
+			"battle_active": false,
+			"enemy_reinforce_timer": 10.0,
+			"target_mode": 0,
+			"enemy_titan": {},
+			"harpoon_bridge": {
+				"state": 0,
+				"harpoon_progress": 0.0,
+				"bridge_progress": 0.0,
+				"phase_elapsed": 0.0,
+				"reel_start_pos": [0.0, 0.0],
+				"reel_target_pos": [0.0, 0.0],
+			},
+			"player_units": [],
+			"enemy_units": [],
+			"checkpoint": {
+				"coal": 100.0,
+				"lumber": 0,
+				"planks": 0,
+				"titan_pos": [0.0, 0.0],
+			},
+		},
+	}
+
+
+func save_slot(slot_id: String, state_data: Dictionary) -> bool:
+	if slot_id.is_empty():
+		return false
+
+	var dir_err: Error = DirAccess.make_dir_recursive_absolute(save_dir)
+	if dir_err != OK:
+		push_warning("SaveManager: failed to ensure directory %s (err %d)" % [save_dir, dir_err])
+		return false
+
+	var merged: Dictionary = _merge_defaults(get_default_state(), state_data)
+	merged["save_version"] = save_version
+	merged["slot_id"] = slot_id
+	merged["saved_at"] = Time.get_datetime_string_from_system(false, true)
+	if str(merged.get("biome", "")).is_empty():
+		merged["biome"] = default_biome
+
+	var json_text: String = JSON.stringify(merged, "\t")
+	var final_path: String = get_slot_path(slot_id)
+	var tmp_path: String = final_path + ".tmp"
+	var bak_path: String = final_path + ".bak"
+
+	# 1. Write & flush to temporary file first
+	var tmp_file := FileAccess.open(tmp_path, FileAccess.WRITE)
+	if tmp_file == null:
+		push_warning("SaveManager: cannot open temp save file %s" % tmp_path)
+		return false
+	tmp_file.store_string(json_text)
+	tmp_file.flush()
+	tmp_file.close()
+
+	# 2. Verify written temp file parses cleanly before swapping
+	if not _verify_json_file(tmp_path):
+		push_warning("SaveManager: temp save verification failed for %s" % tmp_path)
+		DirAccess.remove_absolute(tmp_path)
+		return false
+
+	# 3. Rotate existing save to .bak and atomically rename .tmp -> .json
+	var had_previous: bool = FileAccess.file_exists(final_path)
+	if had_previous:
+		if FileAccess.file_exists(bak_path):
+			DirAccess.remove_absolute(bak_path)
+		var bak_err: Error = DirAccess.rename_absolute(final_path, bak_path)
+		if bak_err != OK:
+			push_warning("SaveManager: backup rotate failed for %s (err %d)" % [final_path, bak_err])
+			DirAccess.remove_absolute(tmp_path)
+			return false
+
+	var swap_err: Error = DirAccess.rename_absolute(tmp_path, final_path)
+	if swap_err != OK:
+		push_warning("SaveManager: atomic rename failed for %s (err %d)" % [final_path, swap_err])
+		# Restore backup if atomic swap failed
+		if had_previous and FileAccess.file_exists(bak_path):
+			DirAccess.rename_absolute(bak_path, final_path)
+		DirAccess.remove_absolute(tmp_path)
+		return false
+
+	return true
+
+
+func load_slot(slot_id: String) -> Dictionary:
+	var final_path: String = get_slot_path(slot_id)
+	var bak_path: String = final_path + ".bak"
+
+	var parsed: Dictionary = _read_json_dict(final_path)
+	if parsed.is_empty() and FileAccess.file_exists(bak_path):
+		push_warning("SaveManager: primary save unreadable for %s, falling back to .bak" % slot_id)
+		parsed = _read_json_dict(bak_path)
+
+	if parsed.is_empty():
+		return {}
+
+	return _merge_defaults(get_default_state(), parsed)
+
+
+func slot_exists(slot_id: String) -> bool:
+	var final_path: String = get_slot_path(slot_id)
+	return FileAccess.file_exists(final_path) or FileAccess.file_exists(final_path + ".bak")
+
+
+func get_slot_summary(slot_id: String) -> Dictionary:
+	if not slot_exists(slot_id):
+		return {
+			"exists": false,
+			"slot_id": slot_id,
+			"display_name": get_slot_display_name(slot_id),
+		}
+
+	var data: Dictionary = load_slot(slot_id)
+	if data.is_empty():
+		return {
+			"exists": false,
+			"slot_id": slot_id,
+			"display_name": get_slot_display_name(slot_id),
+		}
+
+	var titan: Dictionary = data.get("titan", {}) as Dictionary
+	return {
+		"exists": true,
+		"slot_id": slot_id,
+		"display_name": get_slot_display_name(slot_id),
+		"save_version": int(data.get("save_version", 1)),
+		"saved_at": str(data.get("saved_at", "Unknown")),
+		"biome": str(data.get("biome", default_biome)),
+		"coal": ceili(float(titan.get("coal", 0.0))),
+		"lumber": int(titan.get("lumber", 0)),
+		"planks": int(titan.get("planks", 0)),
+	}
+
+
+func _verify_json_file(path: String) -> bool:
+	return not _read_json_dict(path).is_empty()
+
+
+func _read_json_dict(path: String) -> Dictionary:
+	if not FileAccess.file_exists(path):
+		return {}
+	var file := FileAccess.open(path, FileAccess.READ)
+	if file == null:
+		return {}
+	var parsed: Variant = JSON.parse_string(file.get_as_text())
+	if parsed is Dictionary:
+		return parsed as Dictionary
+	return {}
+
+
+func _merge_defaults(defaults: Dictionary, loaded: Dictionary) -> Dictionary:
+	var result: Dictionary = defaults.duplicate(true)
+	for key in loaded.keys():
+		var loaded_val: Variant = loaded[key]
+		if result.has(key):
+			var def_val: Variant = result[key]
+			if def_val is Dictionary and loaded_val is Dictionary:
+				result[key] = _merge_defaults(def_val as Dictionary, loaded_val as Dictionary)
+			elif def_val is Array and loaded_val is Array:
+				result[key] = (loaded_val as Array).duplicate(true)
+			elif typeof(def_val) == typeof(loaded_val) or (def_val is float and loaded_val is int) or (def_val is int and loaded_val is float):
+				result[key] = loaded_val
+		else:
+			result[key] = loaded_val
+	return result

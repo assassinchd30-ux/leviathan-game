@@ -131,6 +131,27 @@ func lock_for_grapple() -> void:
 	state = EnemyState.GRAPPLED
 
 
+func serialize_state() -> Dictionary:
+	return {
+		"position": [global_position.x, global_position.y],
+		"current_hp": current_hp,
+		"max_hp": max_hp,
+		"state": int(state),
+	}
+
+
+func restore_state(data: Dictionary) -> void:
+	var pos_raw: Variant = data.get("position", [global_position.x, global_position.y])
+	if pos_raw is Array and (pos_raw as Array).size() >= 2:
+		var arr: Array = pos_raw as Array
+		global_position = Vector2(float(arr[0]), float(arr[1]))
+	max_hp = maxi(1, int(data.get("max_hp", max_hp)))
+	current_hp = clampi(int(data.get("current_hp", max_hp)), 0, max_hp)
+	state = int(data.get("state", int(EnemyState.APPROACHING))) as EnemyState
+	_walk_blend = 0.0
+	queue_redraw()
+
+
 func _process(delta: float) -> void:
 	_furnace_pulse = fmod(_furnace_pulse + delta * 3.0, TAU)
 	if _hit_flash_timer > 0.0:

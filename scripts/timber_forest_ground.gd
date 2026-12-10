@@ -80,6 +80,42 @@ func spawn_tree_clusters(ysort_parent: Node2D) -> void:
 		_tree_clusters.append(cluster)
 
 
+func get_cluster_index(cluster: ForestTreeCluster) -> int:
+	return _tree_clusters.find(cluster)
+
+
+func get_cluster_by_index(index: int) -> ForestTreeCluster:
+	if index < 0 or index >= _tree_clusters.size():
+		return null
+	return _tree_clusters[index]
+
+
+func serialize_state() -> Dictionary:
+	var clusters_data: Array = []
+	for cluster in _tree_clusters:
+		if is_instance_valid(cluster):
+			clusters_data.append(cluster.serialize_lumber())
+		else:
+			clusters_data.append([])
+	return { "clusters": clusters_data }
+
+
+func restore_state(data: Dictionary) -> void:
+	var clusters_raw: Variant = data.get("clusters", [])
+	var clusters_arr: Array = clusters_raw if clusters_raw is Array else []
+	for i in range(_tree_clusters.size()):
+		var cluster: ForestTreeCluster = _tree_clusters[i]
+		if not is_instance_valid(cluster):
+			continue
+		if i < clusters_arr.size() and clusters_arr[i] is Array:
+			cluster.restore_lumber(clusters_arr[i] as Array)
+		else:
+			var full: Array = []
+			for _t in range(cluster.get_tree_count()):
+				full.append(lumber_per_tree)
+			cluster.restore_lumber(full)
+
+
 func find_nearest_harvestable_tree(
 	origin_world: Vector2,
 	max_radius: float,

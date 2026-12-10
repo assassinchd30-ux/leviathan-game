@@ -132,6 +132,25 @@ func harvest_tree(tree_index: int, amount: int) -> int:
 	return taken
 
 
+func serialize_lumber() -> Array:
+	var out: Array = []
+	for tree in _trees:
+		out.append(int(tree["lumber_remaining"]))
+	return out
+
+
+func restore_lumber(values: Array) -> void:
+	_active_chop_count = 0
+	for i in range(_trees.size()):
+		var max_l: int = int(_trees[i]["max_lumber"])
+		var next_l: int = clampi(int(values[i]), 0, max_l) if i < values.size() else max_l
+		_trees[i]["lumber_remaining"] = next_l
+		_trees[i]["claimed_by"] = 0
+		_trees[i]["choppers"] = 0
+	set_process(false)
+	queue_redraw()
+
+
 func _process(delta: float) -> void:
 	_shake_time += delta * 26.0
 	queue_redraw()

@@ -30,6 +30,7 @@ var _rng := RandomNumberGenerator.new()
 
 
 func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	_rng.seed = 90125
 	var cfg: Dictionary = _load_config()
 	_setup_buses(cfg)

@@ -28,6 +28,7 @@ const COMBAT_CONFIG_PATH: String = "res://data/combat_config.json"
 @onready var _balance_meter_bar: BalanceMeterBar = $HudLayer/SafeAreaMargin/BalancePanel/BalanceVBox/BalanceMeterBar
 @onready var _summon_rival_button: Button = $HudLayer/SafeAreaMargin/TopRightHud/SummonRivalButton
 @onready var _mute_button: SoundToggleButton = $HudLayer/SafeAreaMargin/TopRightHud/MuteButton
+@onready var _pause_button: PauseToggleButton = $HudLayer/SafeAreaMargin/TopRightHud/PauseButton
 @onready var _build_sawmill_button: Button = $HudLayer/SafeAreaMargin/BottomLeftHud/BuildSawmillButton
 @onready var _demolish_button: Button = $HudLayer/SafeAreaMargin/BottomLeftHud/DemolishButton
 @onready var _squad_dock_panel: PanelContainer = $HudLayer/SafeAreaMargin/SquadDockPanel
@@ -41,10 +42,18 @@ const COMBAT_CONFIG_PATH: String = "res://data/combat_config.json"
 @onready var _result_title_label: Label = $HudLayer/BattleResultOverlay/ResultCenter/ResultCard/ResultVBox/ResultTitleLabel
 @onready var _result_body_label: Label = $HudLayer/BattleResultOverlay/ResultCenter/ResultCard/ResultVBox/ResultBodyLabel
 @onready var _result_action_button: Button = $HudLayer/BattleResultOverlay/ResultCenter/ResultCard/ResultVBox/ResultActionButton
+@onready var _pause_overlay: ColorRect = $HudLayer/PauseMenuOverlay
+@onready var _resume_button: Button = $HudLayer/PauseMenuOverlay/PauseCenter/PauseCard/PauseVBox/PauseTopActions/ResumeButton
+@onready var _quick_save_button: Button = $HudLayer/PauseMenuOverlay/PauseCenter/PauseCard/PauseVBox/PauseTopActions/QuickSaveButton
+@onready var _save_tab_button: Button = $HudLayer/PauseMenuOverlay/PauseCenter/PauseCard/PauseVBox/PauseTabs/SaveTabButton
+@onready var _load_tab_button: Button = $HudLayer/PauseMenuOverlay/PauseCenter/PauseCard/PauseVBox/PauseTabs/LoadTabButton
+@onready var _pause_slots_vbox: VBoxContainer = $HudLayer/PauseMenuOverlay/PauseCenter/PauseCard/PauseVBox/PauseSlotsVBox
+@onready var _pause_feedback_label: Label = $HudLayer/PauseMenuOverlay/PauseCenter/PauseCard/PauseVBox/PauseFeedbackLabel
 
 var _alert_tween: Tween = null
 var _build_mode: bool = false
 var _demolish_mode: bool = false
+var _pause_tab_mode: String = "save"
 
 var _enemy_config: Dictionary = {}
 var _enemy_titan: EnemyTitan = null
@@ -102,10 +111,12 @@ func _ready() -> void:
 	_camera.register_ui_blocker(_fire_harpoons_button)
 	_camera.register_ui_blocker(_summon_rival_button)
 	_camera.register_ui_blocker(_mute_button)
+	_camera.register_ui_blocker(_pause_button)
 	_camera.register_ui_blocker(_build_sawmill_button)
 	_camera.register_ui_blocker(_demolish_button)
 	_camera.register_ui_blocker(_squad_dock_panel)
 	_camera.register_ui_blocker(_battle_result_overlay)
+	_camera.register_ui_blocker(_pause_overlay)
 	_camera.short_tap.connect(_on_camera_short_tap)
 	_camera.pointer_hover.connect(_on_camera_pointer_hover)
 
@@ -128,6 +139,11 @@ func _ready() -> void:
 	_fire_harpoons_button.pressed.connect(_on_fire_harpoons_pressed)
 	_summon_rival_button.pressed.connect(_on_summon_rival_pressed)
 	_mute_button.pressed.connect(_on_mute_button_pressed)
+	_pause_button.pressed.connect(_on_pause_button_pressed)
+	_resume_button.pressed.connect(_on_resume_pressed)
+	_quick_save_button.pressed.connect(_on_quick_save_pressed)
+	_save_tab_button.pressed.connect(func() -> void: _set_pause_tab("save"))
+	_load_tab_button.pressed.connect(func() -> void: _set_pause_tab("load"))
 	_build_sawmill_button.toggled.connect(_on_build_sawmill_toggled)
 	_demolish_button.toggled.connect(_on_demolish_toggled)
 	_target_mode_button.toggled.connect(_on_target_mode_toggled)
@@ -137,10 +153,11 @@ func _ready() -> void:
 	_result_action_button.pressed.connect(_on_result_action_pressed)
 
 	_mute_button.set_muted_visual(AudioManager.is_muted)
-
 	_status_alert_panel.visible = false
 	_fire_harpoons_button.visible = false
 	_battle_result_overlay.visible = false
+	_pause_overlay.visible = false
+	_pause_feedback_label.text = ""
 	_update_build_button_labels()
 	_update_squad_dock_labels()
 	_on_active_tile_changed(_deck_grid.active_tile)
@@ -149,6 +166,12 @@ func _ready() -> void:
 	_on_planks_changed(_titan_chassis.planks)
 	_on_balance_changed(0.0, 0.0, 0.0, 0.0)
 	_on_anchor_state_changed(_titan_chassis.anchor_state)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_WM_CLOSE_REQUEST:
+		if _titan_chassis != null and is_instance_valid(_titan_chassis):
+			SaveManager.save_slot(SaveManager.autosave_id, _serialize_game_state())
 
 
 func _load_enemy_config() -> void:
@@ -190,6 +213,9 @@ func _load_combat_config() -> void:
 
 
 func _process(delta: float) -> void:
+	if get_tree().paused or _pause_overlay.visible:
+		return
+
 	# Keep any pre-recruited staged soldiers riding cleanly with the player Titan before boarding
 	var titan_delta: Vector2 = _titan_chassis.global_position - _last_titan_pos
 	_last_titan_pos = _titan_chassis.global_position
@@ -208,6 +234,338 @@ func _process(delta: float) -> void:
 
 	_update_harpoon_range_check()
 	_tick_combat(delta)
+
+
+func _on_pause_button_pressed() -> void:
+	if _battle_result_overlay.visible:
+		return
+	AudioManager.play_sfx("ui_click")
+	if _pause_overlay.visible:
+		_close_pause_menu()
+	else:
+		_open_pause_menu()
+
+
+func _open_pause_menu() -> void:
+	get_tree().paused = true
+	_pause_feedback_label.text = ""
+	_pause_overlay.visible = true
+	_set_pause_tab(_pause_tab_mode)
+
+
+func _close_pause_menu() -> void:
+	_pause_overlay.visible = false
+	get_tree().paused = false
+
+
+func _on_resume_pressed() -> void:
+	AudioManager.play_sfx("ui_click")
+	_close_pause_menu()
+
+
+func _on_quick_save_pressed() -> void:
+	AudioManager.play_sfx("ui_click")
+	var ok: bool = SaveManager.save_slot(SaveManager.quick_save_id, _serialize_game_state())
+	_pause_feedback_label.text = "Quick Save completed." if ok else "Quick Save failed."
+	_refresh_pause_slots()
+
+
+func _set_pause_tab(mode: String) -> void:
+	_pause_tab_mode = mode
+	_save_tab_button.set_pressed_no_signal(mode == "save")
+	_load_tab_button.set_pressed_no_signal(mode == "load")
+	_refresh_pause_slots()
+
+
+func _refresh_pause_slots() -> void:
+	for child in _pause_slots_vbox.get_children():
+		child.queue_free()
+
+	var slot_ids: Array[String] = SaveManager.get_manual_slot_ids()
+	if _pause_tab_mode == "load":
+		slot_ids.append(SaveManager.quick_save_id)
+		slot_ids.append(SaveManager.autosave_id)
+
+	for slot_id in slot_ids:
+		var summary: Dictionary = SaveManager.get_slot_summary(slot_id)
+		_pause_slots_vbox.add_child(_build_slot_row(summary, _pause_tab_mode == "save"))
+
+
+func _build_slot_row(summary: Dictionary, is_save_mode: bool) -> PanelContainer:
+	var panel := PanelContainer.new()
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color("#1B1E24", 0.94)
+	style.border_color = Color("#C88A6B", 0.55)
+	style.set_border_width_all(1)
+	style.set_corner_radius_all(6)
+	style.content_margin_left = 16.0
+	style.content_margin_right = 16.0
+	style.content_margin_top = 10.0
+	style.content_margin_bottom = 10.0
+	panel.add_theme_stylebox_override("panel", style)
+
+	var hbox := HBoxContainer.new()
+	hbox.add_theme_constant_override("separation", 16)
+	panel.add_child(hbox)
+
+	var info_vbox := VBoxContainer.new()
+	info_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	info_vbox.add_theme_constant_override("separation", 2)
+	hbox.add_child(info_vbox)
+
+	var slot_id: String = str(summary.get("slot_id", ""))
+	var display_name: String = str(summary.get("display_name", slot_id))
+	var exists: bool = bool(summary.get("exists", false))
+
+	var title_lbl := Label.new()
+	title_lbl.add_theme_font_size_override("font_size", 19)
+	title_lbl.add_theme_color_override("font_color", Color("#C88A6B") if exists else Color("#F4EFE6", 0.7))
+	if exists:
+		title_lbl.text = "%s  —  %s  (%s)" % [display_name, str(summary.get("biome", "Timber Forest")), str(summary.get("saved_at", ""))]
+	else:
+		title_lbl.text = "%s  —  Empty Slot" % display_name
+	info_vbox.add_child(title_lbl)
+
+	var detail_lbl := Label.new()
+	detail_lbl.add_theme_font_size_override("font_size", 16)
+	detail_lbl.add_theme_color_override("font_color", Color("#F4EFE6", 0.85 if exists else 0.45))
+	if exists:
+		detail_lbl.text = "Coal %d   |   Lumber %d   |   Planks %d" % [
+			int(summary.get("coal", 0)),
+			int(summary.get("lumber", 0)),
+			int(summary.get("planks", 0)),
+		]
+	else:
+		detail_lbl.text = "No saved game data"
+	info_vbox.add_child(detail_lbl)
+
+	var action_btn := Button.new()
+	action_btn.custom_minimum_size = Vector2(126, 46)
+	action_btn.focus_mode = Control.FOCUS_NONE
+	action_btn.add_theme_font_size_override("font_size", 18)
+	action_btn.add_theme_color_override("font_color", Color("#F4EFE6"))
+	action_btn.add_theme_color_override("font_pressed_color", Color("#141518"))
+	action_btn.add_theme_color_override("font_disabled_color", Color("#F4EFE6", 0.35))
+
+	var btn_style := StyleBoxFlat.new()
+	btn_style.bg_color = Color("#141518", 0.95)
+	btn_style.border_color = Color("#C88A6B", 0.9)
+	btn_style.set_border_width_all(2)
+	btn_style.set_corner_radius_all(6)
+	action_btn.add_theme_stylebox_override("normal", btn_style)
+
+	var btn_pressed := StyleBoxFlat.new()
+	btn_pressed.bg_color = Color("#C88A6B", 1.0)
+	btn_pressed.border_color = Color("#F4EFE6", 1.0)
+	btn_pressed.set_border_width_all(2)
+	btn_pressed.set_corner_radius_all(6)
+	action_btn.add_theme_stylebox_override("pressed", btn_pressed)
+
+	if is_save_mode:
+		action_btn.text = "Save"
+		action_btn.pressed.connect(func() -> void: _on_save_slot_pressed(slot_id, display_name))
+	else:
+		action_btn.text = "Load"
+		action_btn.disabled = not exists
+		action_btn.pressed.connect(func() -> void: _on_load_slot_pressed(slot_id, display_name))
+	hbox.add_child(action_btn)
+
+	return panel
+
+
+func _on_save_slot_pressed(slot_id: String, display_name: String) -> void:
+	AudioManager.play_sfx("ui_click")
+	var ok: bool = SaveManager.save_slot(slot_id, _serialize_game_state())
+	_pause_feedback_label.text = "Saved to %s." % display_name if ok else "Failed to save %s." % display_name
+	_refresh_pause_slots()
+
+
+func _on_load_slot_pressed(slot_id: String, display_name: String) -> void:
+	AudioManager.play_sfx("ui_click")
+	var loaded: Dictionary = SaveManager.load_slot(slot_id)
+	if loaded.is_empty():
+		_pause_feedback_label.text = "Could not load %s." % display_name
+		return
+
+	_restore_game_state(loaded)
+	_close_pause_menu()
+	_show_status_alert("Loaded %s" % display_name)
+
+
+func _serialize_game_state() -> Dictionary:
+	var player_units_arr: Array = []
+	for u in _player_units:
+		if is_instance_valid(u) and not u.is_dead:
+			player_units_arr.append({
+				"unit_type": u.unit_type,
+				"position": [u.global_position.x, u.global_position.y],
+				"current_hp": u.current_hp,
+			})
+
+	var enemy_units_arr: Array = []
+	for eu in _enemy_units:
+		if is_instance_valid(eu) and not eu.is_dead:
+			enemy_units_arr.append({
+				"unit_type": eu.unit_type,
+				"position": [eu.global_position.x, eu.global_position.y],
+				"current_hp": eu.current_hp,
+			})
+
+	var enemy_dict: Dictionary = {}
+	if _enemy_titan != null and is_instance_valid(_enemy_titan):
+		enemy_dict = _enemy_titan.serialize_state()
+
+	return {
+		"biome": SaveManager.default_biome,
+		"camera": _camera.serialize_state(),
+		"titan": _titan_chassis.serialize_state(),
+		"forest": _forest_ground.serialize_state(),
+		"combat": {
+			"rival_spawned": _rival_spawned,
+			"auto_spawn_timer": _auto_spawn_timer,
+			"battle_active": _battle_active,
+			"enemy_reinforce_timer": _enemy_reinforce_timer,
+			"target_mode": int(_target_mode),
+			"enemy_titan": enemy_dict,
+			"harpoon_bridge": _harpoon_bridge.serialize_state(),
+			"player_units": player_units_arr,
+			"enemy_units": enemy_units_arr,
+			"checkpoint": {
+				"coal": _checkpoint_coal,
+				"lumber": _checkpoint_lumber,
+				"planks": _checkpoint_planks,
+				"titan_pos": [_checkpoint_titan_pos.x, _checkpoint_titan_pos.y],
+			},
+		},
+	}
+
+
+func _restore_game_state(data: Dictionary) -> void:
+	# Reset transient UI / build previews cleanly
+	_build_mode = false
+	_demolish_mode = false
+	_build_sawmill_button.set_pressed_no_signal(false)
+	_demolish_button.set_pressed_no_signal(false)
+	_deck_grid.set_show_balance_spine(false)
+	_deck_grid.clear_placement_preview()
+	_update_build_button_labels()
+	_battle_result_overlay.visible = false
+
+	# Clear active combat units, VFX, bridge, and enemy Titan before restoring
+	_clear_all_combat_units()
+	_combat_vfx.clear_all()
+	_harpoon_bridge.reset_grapple()
+	if _enemy_titan != null and is_instance_valid(_enemy_titan):
+		_enemy_titan.queue_free()
+		_enemy_titan = null
+
+	# 1. Restore Timber Forest tree lumber pools first (so workers bind to exact surviving trees)
+	var forest_raw: Variant = data.get("forest", {})
+	if forest_raw is Dictionary:
+		_forest_ground.restore_state(forest_raw as Dictionary)
+
+	# 2. Restore Player Titan, Sawmills, Port/Starboard balance & tilt, and Workers
+	var titan_raw: Variant = data.get("titan", {})
+	if titan_raw is Dictionary:
+		_titan_chassis.restore_state(titan_raw as Dictionary)
+	_last_titan_pos = _titan_chassis.global_position
+
+	if _titan_chassis.is_marching:
+		_destination_marker.show_at(_titan_chassis.target_position)
+	else:
+		_destination_marker.hide_marker()
+
+	# 3. Restore Combat, Enemy Titan, Harpoon Bridge, and Deployed Units
+	var combat_raw: Variant = data.get("combat", {})
+	var combat: Dictionary = combat_raw if combat_raw is Dictionary else {}
+	_rival_spawned = bool(combat.get("rival_spawned", false))
+	_auto_spawn_timer = maxf(0.0, float(combat.get("auto_spawn_timer", 12.0)))
+	_battle_active = bool(combat.get("battle_active", false))
+	_enemy_reinforce_timer = maxf(0.0, float(combat.get("enemy_reinforce_timer", _enemy_reinforce_interval_sec)))
+
+	var saved_target_mode: int = int(combat.get("target_mode", int(CombatUnit.TargetMode.ATTACK_SQUAD)))
+	_target_mode = saved_target_mode as CombatUnit.TargetMode
+	var focus_furnace: bool = (_target_mode == CombatUnit.TargetMode.FOCUS_FURNACE)
+	_target_mode_button.set_pressed_no_signal(focus_furnace)
+	_target_mode_button.text = "Target: Heart Furnace" if focus_furnace else "Target: Enemy Squad"
+
+	var cp_raw: Variant = combat.get("checkpoint", {})
+	if cp_raw is Dictionary:
+		var cp: Dictionary = cp_raw as Dictionary
+		_checkpoint_coal = float(cp.get("coal", _titan_chassis.coal))
+		_checkpoint_lumber = int(cp.get("lumber", _titan_chassis.lumber))
+		_checkpoint_planks = int(cp.get("planks", _titan_chassis.planks))
+		var cp_pos: Variant = cp.get("titan_pos", [_titan_chassis.position.x, _titan_chassis.position.y])
+		if cp_pos is Array and (cp_pos as Array).size() >= 2:
+			var arr: Array = cp_pos as Array
+			_checkpoint_titan_pos = Vector2(float(arr[0]), float(arr[1]))
+
+	var enemy_raw: Variant = combat.get("enemy_titan", {})
+	if enemy_raw is Dictionary and not (enemy_raw as Dictionary).is_empty():
+		var e_dict: Dictionary = enemy_raw as Dictionary
+		_enemy_titan = EnemyTitan.new()
+		_ysort_layer.add_child(_enemy_titan)
+		_enemy_titan.setup(_enemy_config, _titan_chassis)
+		_enemy_titan.restore_state(e_dict)
+		_enemy_titan.furnace_destroyed.connect(_on_enemy_furnace_destroyed)
+		_summon_rival_button.text = "Reset Rival"
+	else:
+		_summon_rival_button.text = "Summon Rival"
+
+	var bridge_raw: Variant = combat.get("harpoon_bridge", {})
+	if bridge_raw is Dictionary and _enemy_titan != null:
+		_harpoon_bridge.restore_state(bridge_raw as Dictionary, _titan_chassis, _enemy_titan)
+
+	match _harpoon_bridge.state:
+		HarpoonBridge.GrappleState.IDLE:
+			_fire_harpoons_button.visible = false
+		HarpoonBridge.GrappleState.LOCKED:
+			_fire_harpoons_button.visible = true
+			_fire_harpoons_button.text = "Harpoons Locked"
+			_fire_harpoons_button.disabled = true
+		_:
+			_fire_harpoons_button.visible = true
+			_fire_harpoons_button.text = "Firing..."
+			_fire_harpoons_button.disabled = true
+
+	var p_units_raw: Variant = combat.get("player_units", [])
+	if p_units_raw is Array:
+		for item in p_units_raw as Array:
+			if item is Dictionary:
+				_restore_combat_unit(item as Dictionary, CombatUnit.Team.PLAYER)
+
+	var e_units_raw: Variant = combat.get("enemy_units", [])
+	if e_units_raw is Array:
+		for item in e_units_raw as Array:
+			if item is Dictionary:
+				_restore_combat_unit(item as Dictionary, CombatUnit.Team.ENEMY)
+
+	# 4. Restore Camera view
+	var cam_raw: Variant = data.get("camera", {})
+	if cam_raw is Dictionary:
+		_camera.restore_state(cam_raw as Dictionary)
+
+
+func _restore_combat_unit(u_dict: Dictionary, team: CombatUnit.Team) -> void:
+	var u_type: String = str(u_dict.get("unit_type", "vanguard"))
+	var cfg_raw: Variant = _combat_units_cfg.get(u_type, {})
+	var cfg: Dictionary = cfg_raw if cfg_raw is Dictionary else {}
+
+	var unit := CombatUnit.new()
+	var pos_raw: Variant = u_dict.get("position", [0.0, 0.0])
+	if pos_raw is Array and (pos_raw as Array).size() >= 2:
+		var arr: Array = pos_raw as Array
+		unit.global_position = Vector2(float(arr[0]), float(arr[1]))
+	_combat_layer.add_child(unit)
+	unit.setup(u_type, team, cfg, _combat_colors)
+	unit.current_hp = clampi(int(u_dict.get("current_hp", unit.max_hp)), 1, unit.max_hp)
+	unit.died.connect(_on_combat_unit_died)
+	unit.queue_redraw()
+
+	if team == CombatUnit.Team.PLAYER:
+		_player_units.append(unit)
+	else:
+		_enemy_units.append(unit)
 
 
 func _update_harpoon_range_check() -> void:
@@ -299,7 +657,7 @@ func _on_mute_button_pressed() -> void:
 
 
 func _on_summon_rival_pressed() -> void:
-	if _battle_result_overlay.visible:
+	if _battle_result_overlay.visible or _pause_overlay.visible:
 		return
 	AudioManager.play_sfx("ui_click")
 	_spawn_rival_titan()
@@ -338,7 +696,7 @@ func _spawn_rival_titan() -> void:
 
 
 func _on_fire_harpoons_pressed() -> void:
-	if _enemy_titan == null or not is_instance_valid(_enemy_titan):
+	if _enemy_titan == null or not is_instance_valid(_enemy_titan) or _pause_overlay.visible:
 		return
 	if _harpoon_bridge.state != HarpoonBridge.GrappleState.IDLE:
 		return
@@ -358,7 +716,6 @@ func _on_bridge_locked() -> void:
 	_fire_harpoons_button.text = "Harpoons Locked"
 	_fire_harpoons_button.disabled = true
 
-	# Spawn enemy defenders on the rival Titan's deck guarding its Heart Furnace
 	for i in range(_initial_enemy_squad.size()):
 		_spawn_enemy_unit(_initial_enemy_squad[i], i)
 
@@ -366,7 +723,7 @@ func _on_bridge_locked() -> void:
 
 
 func _on_recruit_pressed(unit_type: String) -> void:
-	if _battle_result_overlay.visible:
+	if _battle_result_overlay.visible or _pause_overlay.visible:
 		return
 
 	var cfg_raw: Variant = _combat_units_cfg.get(unit_type, {})
@@ -506,7 +863,6 @@ func _on_result_action_pressed() -> void:
 	if _last_result_was_victory:
 		return
 
-	# Cleanly reset full battle state from checkpoint without crashing
 	_clear_all_combat_units()
 	_combat_vfx.clear_all()
 	_harpoon_bridge.reset_grapple()
@@ -558,6 +914,7 @@ static func _diamond_edge_distance(dir: Vector2, hw: float, hh: float) -> float:
 
 
 func _on_build_sawmill_toggled(toggled_on: bool) -> void:
+	AudioManager.play_sfx("ui_click")
 	_build_mode = toggled_on
 	if _build_mode and _demolish_mode:
 		_demolish_button.set_pressed_no_signal(false)
@@ -570,6 +927,7 @@ func _on_build_sawmill_toggled(toggled_on: bool) -> void:
 
 
 func _on_demolish_toggled(toggled_on: bool) -> void:
+	AudioManager.play_sfx("ui_click")
 	_demolish_mode = toggled_on
 	if _demolish_mode and _build_mode:
 		_build_sawmill_button.set_pressed_no_signal(false)
@@ -587,13 +945,12 @@ func _update_build_button_labels() -> void:
 
 
 func _on_camera_short_tap(screen_pos: Vector2) -> void:
-	if _battle_result_overlay.visible:
+	if _battle_result_overlay.visible or _pause_overlay.visible:
 		return
 
 	var tapped_tile: Vector2i = _deck_grid.screen_to_grid(screen_pos)
 	var on_deck: bool = _deck_grid.is_in_bounds(tapped_tile)
 
-	# Build placement mode: tap a valid empty 2x2 area on the 12x12 deck
 	if _build_mode:
 		if not on_deck:
 			_deck_grid.clear_placement_preview()
@@ -602,24 +959,24 @@ func _on_camera_short_tap(screen_pos: Vector2) -> void:
 		var origin: Vector2i = _deck_grid.clamp_footprint_origin(tapped_tile, footprint)
 		var result: Dictionary = _titan_chassis.try_place_sawmill(origin)
 		if bool(result.get("ok", false)):
+			AudioManager.play_sfx("ui_click")
 			_deck_grid.clear_placement_preview()
 		else:
 			_show_status_alert(str(result.get("reason", "Cannot build here")))
 		return
 
-	# Demolish mode: tap any placed building on the deck to remove and rebalance
 	if _demolish_mode:
 		if not on_deck:
 			return
 		var dem_res: Dictionary = _titan_chassis.try_demolish_at(tapped_tile)
 		if bool(dem_res.get("ok", false)):
+			AudioManager.play_sfx("ui_click")
 			var refund: int = int(dem_res.get("refund", 0))
 			_show_status_alert("Sawmill removed (+%d Lumber)" % refund)
 		else:
 			_show_status_alert("No building on tile")
 		return
 
-	# Normal mode: deck taps highlight tiles, open forest taps walk the Titan
 	if on_deck:
 		_deck_grid.select_tile_at_screen_pos(screen_pos)
 		return
@@ -636,7 +993,7 @@ func _on_camera_short_tap(screen_pos: Vector2) -> void:
 
 
 func _on_camera_pointer_hover(screen_pos: Vector2) -> void:
-	if _battle_result_overlay.visible:
+	if _battle_result_overlay.visible or _pause_overlay.visible:
 		return
 
 	if _build_mode:
@@ -657,6 +1014,8 @@ func _on_camera_pointer_hover(screen_pos: Vector2) -> void:
 
 
 func _on_anchor_button_pressed() -> void:
+	if _pause_overlay.visible or _battle_result_overlay.visible:
+		return
 	if _titan_chassis.anchor_state == TitanChassis.AnchorState.RAISED:
 		_titan_chassis.drop_anchor()
 	elif _titan_chassis.anchor_state == TitanChassis.AnchorState.ANCHORED:

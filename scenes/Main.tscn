@@ -1,4 +1,4 @@
-[gd_scene load_steps=22 format=3]
+[gd_scene load_steps=23 format=3]
 
 [ext_resource type="Script" path="res://scripts/main.gd" id="1_main"]
 [ext_resource type="Script" path="res://scripts/iso_deck_grid.gd" id="2_grid"]
@@ -11,6 +11,7 @@
 [ext_resource type="Script" path="res://scripts/harpoon_bridge.gd" id="9_bridge"]
 [ext_resource type="Script" path="res://scripts/combat_vfx_layer.gd" id="10_vfx"]
 [ext_resource type="Script" path="res://ui/sound_toggle_button.gd" id="11_mute"]
+[ext_resource type="Script" path="res://ui/pause_toggle_button.gd" id="12_pause"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_badge"]
 content_margin_left = 14.0
@@ -144,10 +145,10 @@ corner_radius_bottom_right = 6
 corner_radius_bottom_left = 6
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_modal"]
-content_margin_left = 34.0
-content_margin_top = 28.0
-content_margin_right = 34.0
-content_margin_bottom = 28.0
+content_margin_left = 30.0
+content_margin_top = 24.0
+content_margin_right = 30.0
+content_margin_bottom = 24.0
 bg_color = Color(0.0784314, 0.0823529, 0.0941176, 0.98)
 border_width_left = 2
 border_width_top = 2
@@ -160,6 +161,7 @@ corner_radius_bottom_right = 10
 corner_radius_bottom_left = 10
 
 [node name="Main" type="Node2D"]
+process_mode = 3
 script = ExtResource("1_main")
 
 [node name="BackgroundLayer" type="CanvasLayer" parent="."]
@@ -175,6 +177,7 @@ mouse_filter = 2
 color = Color(0.0784314, 0.0823529, 0.0941176, 1)
 
 [node name="World" type="Node2D" parent="."]
+process_mode = 1
 
 [node name="TimberForestGround" type="Node2D" parent="World"]
 z_index = -10
@@ -208,9 +211,11 @@ z_index = 25
 script = ExtResource("10_vfx")
 
 [node name="Camera2D" type="Camera2D" parent="."]
+process_mode = 1
 script = ExtResource("6_camera")
 
 [node name="HudLayer" type="CanvasLayer" parent="."]
+process_mode = 3
 
 [node name="SafeAreaMargin" type="MarginContainer" parent="HudLayer"]
 anchors_preset = 15
@@ -405,13 +410,13 @@ mouse_filter = 2
 theme_override_constants/separation = 10
 
 [node name="SummonRivalButton" type="Button" parent="HudLayer/SafeAreaMargin/TopRightHud"]
-custom_minimum_size = Vector2(198, 56)
+custom_minimum_size = Vector2(186, 56)
 layout_mode = 2
 focus_mode = 0
 theme_override_colors/font_color = Color(0.956863, 0.937255, 0.901961, 1)
 theme_override_colors/font_hover_color = Color(0.956863, 0.937255, 0.901961, 1)
 theme_override_colors/font_pressed_color = Color(0.0784314, 0.0823529, 0.0941176, 1)
-theme_override_font_sizes/font_size = 20
+theme_override_font_sizes/font_size = 19
 theme_override_styles/normal = SubResource("StyleBoxFlat_btn_normal")
 theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
 theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_pressed")
@@ -426,6 +431,15 @@ theme_override_styles/normal = SubResource("StyleBoxFlat_btn_normal")
 theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
 theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_pressed")
 script = ExtResource("11_mute")
+
+[node name="PauseButton" type="Button" parent="HudLayer/SafeAreaMargin/TopRightHud"]
+custom_minimum_size = Vector2(56, 56)
+layout_mode = 2
+focus_mode = 0
+theme_override_styles/normal = SubResource("StyleBoxFlat_btn_normal")
+theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_pressed")
+script = ExtResource("12_pause")
 
 [node name="BottomLeftHud" type="HBoxContainer" parent="HudLayer/SafeAreaMargin"]
 layout_mode = 2
@@ -639,3 +653,116 @@ theme_override_styles/normal = SubResource("StyleBoxFlat_btn_normal")
 theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
 theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_pressed")
 text = "Continue"
+
+[node name="PauseMenuOverlay" type="ColorRect" parent="HudLayer"]
+process_mode = 3
+visible = false
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.0784314, 0.0823529, 0.0941176, 0.8)
+
+[node name="PauseCenter" type="CenterContainer" parent="HudLayer/PauseMenuOverlay"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="PauseCard" type="PanelContainer" parent="HudLayer/PauseMenuOverlay/PauseCenter"]
+custom_minimum_size = Vector2(760, 0)
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_modal")
+
+[node name="PauseVBox" type="VBoxContainer" parent="HudLayer/PauseMenuOverlay/PauseCenter/PauseCard"]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="PauseTitleLabel" type="Label" parent="HudLayer/PauseMenuOverlay/PauseCenter/PauseCard/PauseVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.784314, 0.541176, 0.419608, 1)
+theme_override_font_sizes/font_size = 34
+text = "PAUSED"
+horizontal_alignment = 1
+
+[node name="PauseTopActions" type="HBoxContainer" parent="HudLayer/PauseMenuOverlay/PauseCenter/PauseCard/PauseVBox"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="ResumeButton" type="Button" parent="HudLayer/PauseMenuOverlay/PauseCenter/PauseCard/PauseVBox/PauseTopActions"]
+custom_minimum_size = Vector2(0, 56)
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+theme_override_colors/font_color = Color(0.956863, 0.937255, 0.901961, 1)
+theme_override_colors/font_hover_color = Color(0.956863, 0.937255, 0.901961, 1)
+theme_override_colors/font_pressed_color = Color(0.0784314, 0.0823529, 0.0941176, 1)
+theme_override_font_sizes/font_size = 21
+theme_override_styles/normal = SubResource("StyleBoxFlat_btn_normal")
+theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_pressed")
+text = "Resume"
+
+[node name="QuickSaveButton" type="Button" parent="HudLayer/PauseMenuOverlay/PauseCenter/PauseCard/PauseVBox/PauseTopActions"]
+custom_minimum_size = Vector2(0, 56)
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+theme_override_colors/font_color = Color(0.956863, 0.937255, 0.901961, 1)
+theme_override_colors/font_hover_color = Color(0.956863, 0.937255, 0.901961, 1)
+theme_override_colors/font_pressed_color = Color(0.0784314, 0.0823529, 0.0941176, 1)
+theme_override_font_sizes/font_size = 21
+theme_override_styles/normal = SubResource("StyleBoxFlat_btn_normal")
+theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_pressed")
+text = "Quick Save"
+
+[node name="PauseTabs" type="HBoxContainer" parent="HudLayer/PauseMenuOverlay/PauseCenter/PauseCard/PauseVBox"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="SaveTabButton" type="Button" parent="HudLayer/PauseMenuOverlay/PauseCenter/PauseCard/PauseVBox/PauseTabs"]
+custom_minimum_size = Vector2(0, 48)
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+toggle_mode = true
+button_pressed = true
+theme_override_colors/font_color = Color(0.956863, 0.937255, 0.901961, 1)
+theme_override_colors/font_hover_color = Color(0.956863, 0.937255, 0.901961, 1)
+theme_override_colors/font_pressed_color = Color(0.0784314, 0.0823529, 0.0941176, 1)
+theme_override_colors/font_hover_pressed_color = Color(0.0784314, 0.0823529, 0.0941176, 1)
+theme_override_font_sizes/font_size = 19
+theme_override_styles/normal = SubResource("StyleBoxFlat_squad_btn")
+theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_pressed")
+text = "Save Game (3 Slots)"
+
+[node name="LoadTabButton" type="Button" parent="HudLayer/PauseMenuOverlay/PauseCenter/PauseCard/PauseVBox/PauseTabs"]
+custom_minimum_size = Vector2(0, 48)
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+toggle_mode = true
+theme_override_colors/font_color = Color(0.956863, 0.937255, 0.901961, 1)
+theme_override_colors/font_hover_color = Color(0.956863, 0.937255, 0.901961, 1)
+theme_override_colors/font_pressed_color = Color(0.0784314, 0.0823529, 0.0941176, 1)
+theme_override_colors/font_hover_pressed_color = Color(0.0784314, 0.0823529, 0.0941176, 1)
+theme_override_font_sizes/font_size = 19
+theme_override_styles/normal = SubResource("StyleBoxFlat_squad_btn")
+theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_pressed")
+text = "Load Game (Slots + Autosave)"
+
+[node name="PauseSlotsVBox" type="VBoxContainer" parent="HudLayer/PauseMenuOverlay/PauseCenter/PauseCard/PauseVBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="PauseFeedbackLabel" type="Label" parent="HudLayer/PauseMenuOverlay/PauseCenter/PauseCard/PauseVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.784314, 0.541176, 0.419608, 1)
+theme_override_font_sizes/font_size = 17
+horizontal_alignment = 1
