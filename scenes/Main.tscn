@@ -1,4 +1,4 @@
-[gd_scene load_steps=26 format=3]
+[gd_scene load_steps=28 format=3]
 
 [ext_resource type="Script" path="res://scripts/main.gd" id="1_main"]
 [ext_resource type="Script" path="res://scripts/iso_deck_grid.gd" id="2_grid"]
@@ -15,6 +15,8 @@
 [ext_resource type="Script" path="res://scripts/speech_bubble_layer.gd" id="13_speech"]
 [ext_resource type="Script" path="res://ui/radar_minimap.gd" id="14_radar"]
 [ext_resource type="Script" path="res://ui/officer_portrait.gd" id="15_portrait"]
+[ext_resource type="PackedScene" path="res://scenes/GuideAdvisor.tscn" id="16_guide"]
+[ext_resource type="Script" path="res://ui/highlight_pulse_layer.gd" id="17_pulse"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_badge"]
 content_margin_left = 14.0
@@ -660,6 +662,20 @@ theme_override_font_sizes/font_size = 14
 text = "SECTOR 1 — TIMBER FOREST  •  Low Hazard"
 horizontal_alignment = 1
 
+[node name="MissionTrackerPanel" type="PanelContainer" parent="HudLayer/SafeAreaMargin/TopCenterHud"]
+layout_mode = 2
+size_flags_horizontal = 4
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_badge")
+
+[node name="MissionTrackerLabel" type="Label" parent="HudLayer/SafeAreaMargin/TopCenterHud/MissionTrackerPanel"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.784314, 0.541176, 0.419608, 1)
+theme_override_font_sizes/font_size = 14
+text = "M1 • Gather Lumber: 12/20"
+horizontal_alignment = 1
+
 [node name="ScoutAlertPanel" type="PanelContainer" parent="HudLayer/SafeAreaMargin/TopCenterHud"]
 visible = false
 layout_mode = 2
@@ -687,6 +703,19 @@ layout_mode = 2
 size_flags_horizontal = 8
 mouse_filter = 2
 theme_override_constants/separation = 6
+
+[node name="MissionsButton" type="Button" parent="HudLayer/SafeAreaMargin/TopRightHud/TopRightRow"]
+custom_minimum_size = Vector2(98, 54)
+layout_mode = 2
+focus_mode = 0
+theme_override_colors/font_color = Color(0.956863, 0.937255, 0.901961, 1)
+theme_override_colors/font_hover_color = Color(0.956863, 0.937255, 0.901961, 1)
+theme_override_colors/font_pressed_color = Color(0.0784314, 0.0823529, 0.0941176, 1)
+theme_override_font_sizes/font_size = 16
+theme_override_styles/normal = SubResource("StyleBoxFlat_btn_normal")
+theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_pressed")
+text = "Missions"
 
 [node name="MarketButton" type="Button" parent="HudLayer/SafeAreaMargin/TopRightHud/TopRightRow"]
 custom_minimum_size = Vector2(96, 54)
@@ -1330,6 +1359,11 @@ theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_pressed")
 theme_override_styles/disabled = SubResource("StyleBoxFlat_btn_disabled")
 text = "Drop Anchor"
 
+[node name="GuideAdvisor" parent="HudLayer/SafeAreaMargin" instance=ExtResource("16_guide")]
+layout_mode = 2
+size_flags_horizontal = 8
+size_flags_vertical = 4
+
 [node name="BattleResultOverlay" type="ColorRect" parent="HudLayer"]
 visible = false
 anchors_preset = 15
@@ -1523,6 +1557,20 @@ theme_override_styles/normal = SubResource("StyleBoxFlat_btn_normal")
 theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
 theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_pressed")
 text = "Quick Save"
+
+[node name="PauseMissionsButton" type="Button" parent="HudLayer/PauseMenuOverlay/PauseCenter/PauseCard/PauseVBox/PauseTopActions"]
+custom_minimum_size = Vector2(0, 56)
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+theme_override_colors/font_color = Color(0.956863, 0.937255, 0.901961, 1)
+theme_override_colors/font_hover_color = Color(0.956863, 0.937255, 0.901961, 1)
+theme_override_colors/font_pressed_color = Color(0.0784314, 0.0823529, 0.0941176, 1)
+theme_override_font_sizes/font_size = 21
+theme_override_styles/normal = SubResource("StyleBoxFlat_btn_normal")
+theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_pressed")
+text = "Missions"
 
 [node name="PauseTabs" type="HBoxContainer" parent="HudLayer/PauseMenuOverlay/PauseCenter/PauseCard/PauseVBox"]
 layout_mode = 2
@@ -1892,6 +1940,95 @@ layout_mode = 2
 theme_override_colors/font_color = Color(0.784314, 0.541176, 0.419608, 1)
 theme_override_font_sizes/font_size = 15
 horizontal_alignment = 1
+
+[node name="MissionSelectOverlay" type="ColorRect" parent="HudLayer"]
+process_mode = 3
+visible = false
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.05, 0.055, 0.065, 0.82)
+
+[node name="MissionCenter" type="CenterContainer" parent="HudLayer/MissionSelectOverlay"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="MissionCard" type="PanelContainer" parent="HudLayer/MissionSelectOverlay/MissionCenter"]
+custom_minimum_size = Vector2(920, 0)
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_modal")
+
+[node name="MissionVBox" type="VBoxContainer" parent="HudLayer/MissionSelectOverlay/MissionCenter/MissionCard"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="MissionHeader" type="HBoxContainer" parent="HudLayer/MissionSelectOverlay/MissionCenter/MissionCard/MissionVBox"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="MissionHeaderLeft" type="VBoxContainer" parent="HudLayer/MissionSelectOverlay/MissionCenter/MissionCard/MissionVBox/MissionHeader"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 2
+
+[node name="MissionTitleLabel" type="Label" parent="HudLayer/MissionSelectOverlay/MissionCenter/MissionCard/MissionVBox/MissionHeader/MissionHeaderLeft"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.784314, 0.541176, 0.419608, 1)
+theme_override_font_sizes/font_size = 26
+text = "CAMPAIGN MISSIONS & FREE EXPEDITION"
+
+[node name="MissionSubtitleLabel" type="Label" parent="HudLayer/MissionSelectOverlay/MissionCenter/MissionCard/MissionVBox/MissionHeader/MissionHeaderLeft"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.956863, 0.937255, 0.901961, 0.82)
+theme_override_font_sizes/font_size = 14
+text = "Select a tailored campaign mission or launch endless Free Expedition Mode."
+
+[node name="MissionCloseButton" type="Button" parent="HudLayer/MissionSelectOverlay/MissionCenter/MissionCard/MissionVBox/MissionHeader"]
+custom_minimum_size = Vector2(110, 44)
+layout_mode = 2
+size_flags_vertical = 4
+focus_mode = 0
+theme_override_colors/font_color = Color(0.956863, 0.937255, 0.901961, 1)
+theme_override_colors/font_hover_color = Color(0.956863, 0.937255, 0.901961, 1)
+theme_override_colors/font_pressed_color = Color(0.0784314, 0.0823529, 0.0941176, 1)
+theme_override_font_sizes/font_size = 18
+theme_override_styles/normal = SubResource("StyleBoxFlat_squad_btn")
+theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_pressed")
+text = "Close"
+
+[node name="MissionScroll" type="ScrollContainer" parent="HudLayer/MissionSelectOverlay/MissionCenter/MissionCard/MissionVBox"]
+custom_minimum_size = Vector2(0, 480)
+layout_mode = 2
+horizontal_scroll_mode = 0
+
+[node name="MissionCardsVBox" type="VBoxContainer" parent="HudLayer/MissionSelectOverlay/MissionCenter/MissionCard/MissionVBox/MissionScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 10
+
+[node name="MissionFeedbackLabel" type="Label" parent="HudLayer/MissionSelectOverlay/MissionCenter/MissionCard/MissionVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.784314, 0.541176, 0.419608, 1)
+theme_override_font_sizes/font_size = 15
+horizontal_alignment = 1
+
+[node name="HighlightPulseLayer" type="Control" parent="HudLayer"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("17_pulse")
+
 
 
 

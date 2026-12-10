@@ -1064,6 +1064,100 @@ func get_deck_tactical_profile() -> Dictionary:
 	}
 
 
+func get_placed_building_count(building_id: String) -> int:
+	var count: int = 0
+	for bldg in _placed_buildings:
+		if is_instance_valid(bldg) and bldg.building_id == building_id:
+			count += 1
+	return count
+
+
+func get_mounted_sponson_count() -> int:
+	var count: int = 0
+	for bldg in _placed_buildings:
+		if is_instance_valid(bldg) and not bldg.sponson_id.is_empty():
+			count += 1
+	return count
+
+
+func apply_mission_start_state(start_cfg: Dictionary, spawn_pos: Vector2) -> void:
+	if bool(start_cfg.get("clear_buildings", true)):
+		for bldg in _placed_buildings:
+			if is_instance_valid(bldg):
+				if _mounted_deck != null:
+					_mounted_deck.unregister_building(bldg)
+				bldg.queue_free()
+		_placed_buildings.clear()
+
+	for worker in _active_workers:
+		if is_instance_valid(worker):
+			worker.queue_free()
+	_active_workers.clear()
+	_pending_worker_spawns = 0
+
+	var target_floors: int = clampi(int(start_cfg.get("unlocked_floors", 1)), 1, maxi(1, _expansion_floors.size()))
+	unlocked_floors = target_floors
+	active_floor = 0
+	var target_tier: int = clampi(int(start_cfg.get("furnace_tier", 1)), 1, get_max_furnace_tier())
+	apply_furnace_tier(target_tier, false)
+	unlocked_floors = clampi(maxi(target_floors, target_tier), 1, maxi(1, _expansion_floors.size()))
+	if _mounted_deck != null:
+		_mounted_deck.set_unlocked_floors(unlocked_floors)
+		_mounted_deck.set_active_floor(active_floor)
+
+	_recalculate_logistics_and_housing()
+	worker_count = clampi(base_worker_cap, 1, max_workers)
+	_ensure_worker_roster()
+
+	max_coal = maxf(max_coal, float(start_cfg.get("coal", max_coal)))
+	coal = clampf(float(start_cfg.get("coal", 100.0)), 0.0, max_coal)
+	lumber = clampi(int(start_cfg.get("lumber", 12)), 0, max_lumber)
+	planks = clampi(int(start_cfg.get("planks", 2)), 0, max_planks)
+	ore = clampi(int(start_cfg.get("ore", 0)), 0, max_ore)
+	steel = clampi(int(start_cfg.get("steel", 0)), 0, max_steel)
+	relics = maxi(0, int(start_cfg.get("relics", 0)))
+	food = clampf(float(start_cfg.get("food", 48.0)), 0.0, max_food)
+	eggs = maxi(0, int(start_cfg.get("eggs", 3)))
+	forage = maxi(0, int(start_cfg.get("forage", 5)))
+	morale = clampf(float(start_cfg.get("morale", 70.0)), story_morale_floor, max_morale)
+	_low_coal_notified = coal <= low_coal_threshold
+	_hungry_notified = food <= 0.0
+
+	is_marching = false
+	is_grappled = false
+	anchor_state = AnchorState.RAISED
+	_anchor_progress = 0.0
+	_ramp_progress = 0.0
+	_area_cleared_notified = false
+	_anchor_slam_played = false
+	_walk_blend = 0.0
+	_show_harpoon_ring = false
+
+	position = clamp_walk_target(spawn_pos)
+	target_position = position
+	if _mounted_deck != null:
+		_mounted_deck.position = _deck_base_local_pos
+
+	_refresh_building_floor_visuals()
+	_sync_deck_civilians()
+	_recalculate_balance()
+	_update_granary_visuals()
+	rotation = _target_tilt_rad
+
+	AudioManager.set_titan_marching(false)
+	coal_changed.emit(coal, max_coal)
+	lumber_changed.emit(lumber)
+	planks_changed.emit(planks)
+	ore_changed.emit(ore)
+	steel_changed.emit(steel)
+	relics_changed.emit(relics)
+	_emit_crew_economy()
+	deck_floors_changed.emit(unlocked_floors, active_floor)
+	anchor_state_changed.emit(anchor_state)
+	movement_halted.emit()
+	queue_redraw()
+
+
 func find_exposed_deck_building(from_world_pos: Vector2) -> DeckBuilding:
 	# 1. Blocking intact Obsidian Walls near the raider MUST be smashed through first
 	var best_wall: DeckBuilding = null

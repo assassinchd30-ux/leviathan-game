@@ -141,6 +141,16 @@ func get_default_state() -> Dictionary:
 			"unlocked_blueprints": [],
 			"active_fortress_state": {},
 		},
+		"missions": {
+			"active_mission_id": "mission_1",
+			"active_mission_code": "M1",
+			"completed_missions": [],
+			"reward_claimed_missions": [],
+			"guide_step_index": 0,
+			"lyra_expanded": true,
+			"highlight_active": false,
+			"mission_enemies_defeated": 0,
+		},
 		"diplomacy": {
 			"reputations": {},
 			"raided_outposts": [],
@@ -287,6 +297,7 @@ func get_slot_summary(slot_id: String) -> Dictionary:
 	var story: Dictionary = data.get("story", {}) as Dictionary
 	var director: Dictionary = data.get("director", {}) as Dictionary
 	var campaign: Dictionary = data.get("campaign", {}) as Dictionary
+	var missions: Dictionary = data.get("missions", {}) as Dictionary
 	return {
 		"exists": true,
 		"slot_id": slot_id,
@@ -298,6 +309,7 @@ func get_slot_summary(slot_id: String) -> Dictionary:
 		"expedition_day": maxi(1, int(director.get("expedition_day", 1))),
 		"chapter_index": maxi(0, int(campaign.get("chapter_index", 0))),
 		"chapter_code": str(campaign.get("chapter_code", "CH I")),
+		"mission_code": str(missions.get("active_mission_code", "M1")),
 		"coal": ceili(float(titan.get("coal", 0.0))),
 		"lumber": int(titan.get("lumber", 0)),
 		"planks": int(titan.get("planks", 0)),

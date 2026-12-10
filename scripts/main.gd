@@ -7,6 +7,7 @@ const DIPLOMACY_CONFIG_PATH: String = "res://data/diplomacy_upgrades_config.json
 const STORY_CONFIG_PATH: String = "res://data/campaign_story_config.json"
 const LOGISTICS_CONFIG_PATH: String = "res://data/logistics_housing_config.json"
 const AI_DIRECTOR_CONFIG_PATH: String = "res://data/ai_director_config.json"
+const MISSIONS_CONFIG_PATH: String = "res://data/campaign_missions_config.json"
 
 @onready var _background: ColorRect = $BackgroundLayer/Background
 @onready var _forest_ground: TimberForestGround = $World/TimberForestGround
@@ -43,8 +44,11 @@ const AI_DIRECTOR_CONFIG_PATH: String = "res://data/ai_director_config.json"
 @onready var _chapter_badge_label: Label = $HudLayer/SafeAreaMargin/TopCenterHud/TopCenterStatusRow/ChapterBadgePanel/ChapterBadgeLabel
 @onready var _day_badge_label: Label = $HudLayer/SafeAreaMargin/TopCenterHud/TopCenterStatusRow/DayBadgePanel/DayBadgeLabel
 @onready var _sector_banner_label: Label = $HudLayer/SafeAreaMargin/TopCenterHud/TopCenterStatusRow/SectorBannerPanel/SectorBannerLabel
+@onready var _mission_tracker_panel: PanelContainer = $HudLayer/SafeAreaMargin/TopCenterHud/MissionTrackerPanel
+@onready var _mission_tracker_label: Label = $HudLayer/SafeAreaMargin/TopCenterHud/MissionTrackerPanel/MissionTrackerLabel
 @onready var _scout_alert_panel: PanelContainer = $HudLayer/SafeAreaMargin/TopCenterHud/ScoutAlertPanel
 @onready var _scout_alert_label: Label = $HudLayer/SafeAreaMargin/TopCenterHud/ScoutAlertPanel/ScoutAlertLabel
+@onready var _missions_button: Button = $HudLayer/SafeAreaMargin/TopRightHud/TopRightRow/MissionsButton
 @onready var _market_button: Button = $HudLayer/SafeAreaMargin/TopRightHud/TopRightRow/MarketButton
 @onready var _comms_toggle_button: Button = $HudLayer/SafeAreaMargin/TopRightHud/TopRightRow/CommsToggleButton
 @onready var _radar_toggle_button: Button = $HudLayer/SafeAreaMargin/TopRightHud/TopRightRow/RadarToggleButton
@@ -87,6 +91,7 @@ const AI_DIRECTOR_CONFIG_PATH: String = "res://data/ai_director_config.json"
 @onready var _hail_outpost_button: Button = $HudLayer/SafeAreaMargin/BottomRightHud/HailOutpostButton
 @onready var _fire_harpoons_button: Button = $HudLayer/SafeAreaMargin/BottomRightHud/FireHarpoonsButton
 @onready var _anchor_button: Button = $HudLayer/SafeAreaMargin/BottomRightHud/AnchorButton
+@onready var _guide_advisor: GuideAdvisor = $HudLayer/SafeAreaMargin/GuideAdvisor
 @onready var _battle_result_overlay: ColorRect = $HudLayer/BattleResultOverlay
 @onready var _result_title_label: Label = $HudLayer/BattleResultOverlay/ResultCenter/ResultCard/ResultVBox/ResultTitleLabel
 @onready var _result_body_label: Label = $HudLayer/BattleResultOverlay/ResultCenter/ResultCard/ResultVBox/ResultBodyLabel
@@ -99,6 +104,7 @@ const AI_DIRECTOR_CONFIG_PATH: String = "res://data/ai_director_config.json"
 @onready var _pause_overlay: ColorRect = $HudLayer/PauseMenuOverlay
 @onready var _resume_button: Button = $HudLayer/PauseMenuOverlay/PauseCenter/PauseCard/PauseVBox/PauseTopActions/ResumeButton
 @onready var _quick_save_button: Button = $HudLayer/PauseMenuOverlay/PauseCenter/PauseCard/PauseVBox/PauseTopActions/QuickSaveButton
+@onready var _pause_missions_button: Button = $HudLayer/PauseMenuOverlay/PauseCenter/PauseCard/PauseVBox/PauseTopActions/PauseMissionsButton
 @onready var _save_tab_button: Button = $HudLayer/PauseMenuOverlay/PauseCenter/PauseCard/PauseVBox/PauseTabs/SaveTabButton
 @onready var _load_tab_button: Button = $HudLayer/PauseMenuOverlay/PauseCenter/PauseCard/PauseVBox/PauseTabs/LoadTabButton
 @onready var _pause_slots_vbox: VBoxContainer = $HudLayer/PauseMenuOverlay/PauseCenter/PauseCard/PauseVBox/PauseSlotsVBox
@@ -128,9 +134,24 @@ const AI_DIRECTOR_CONFIG_PATH: String = "res://data/ai_director_config.json"
 @onready var _market_close_button: Button = $HudLayer/MarketModalOverlay/MarketCenter/MarketCard/MarketVBox/MarketHeader/MarketCloseButton
 @onready var _market_content_vbox: VBoxContainer = $HudLayer/MarketModalOverlay/MarketCenter/MarketCard/MarketVBox/MarketScroll/MarketContentVBox
 @onready var _market_feedback_label: Label = $HudLayer/MarketModalOverlay/MarketCenter/MarketCard/MarketVBox/MarketFeedbackLabel
+@onready var _mission_select_overlay: ColorRect = $HudLayer/MissionSelectOverlay
+@onready var _mission_close_button: Button = $HudLayer/MissionSelectOverlay/MissionCenter/MissionCard/MissionVBox/MissionHeader/MissionCloseButton
+@onready var _mission_cards_vbox: VBoxContainer = $HudLayer/MissionSelectOverlay/MissionCenter/MissionCard/MissionVBox/MissionScroll/MissionCardsVBox
+@onready var _mission_feedback_label: Label = $HudLayer/MissionSelectOverlay/MissionCenter/MissionCard/MissionVBox/MissionFeedbackLabel
+@onready var _highlight_pulse_layer: HighlightPulseLayer = $HudLayer/HighlightPulseLayer
 
 var _alert_tween: Tween = null
 var _sim_speed: int = 1
+var _missions_list: Array[Dictionary] = []
+var _missions_by_id: Dictionary = {}
+var _codex_cfg: Dictionary = {}
+var _active_mission_id: String = "mission_1"
+var _completed_missions: Dictionary = {}
+var _reward_claimed_missions: Dictionary = {}
+var _guide_step_index: int = 0
+var _highlight_active: bool = false
+var _mission_enemies_defeated: int = 0
+var _mission_eval_accum: float = 0.0
 var _selected_build_id: String = ""
 var _build_rotation: int = 0
 var _demolish_mode: bool = false
@@ -266,6 +287,7 @@ func _ready() -> void:
 	_load_market_config()
 	_load_director_config()
 	_load_campaign_chapters_config()
+	_load_missions_config()
 
 	_background.color = _deck_grid.background_color
 	_tile_coord_label.add_theme_color_override("font_color", _deck_grid.label_text_color)
@@ -295,6 +317,7 @@ func _ready() -> void:
 	_camera.register_ui_blocker(_siege_ramp_button)
 	_camera.register_ui_blocker(_hail_outpost_button)
 	_camera.register_ui_blocker(_fire_harpoons_button)
+	_camera.register_ui_blocker(_missions_button)
 	_camera.register_ui_blocker(_market_button)
 	_camera.register_ui_blocker(_comms_toggle_button)
 	_camera.register_ui_blocker(_comms_card)
@@ -316,6 +339,9 @@ func _ready() -> void:
 	_camera.register_ui_blocker(_pause_overlay)
 	_camera.register_ui_blocker(_outpost_overlay)
 	_camera.register_ui_blocker(_market_overlay)
+	_camera.register_ui_blocker(_mission_select_overlay)
+	for guide_ctrl in _guide_advisor.get_interactive_controls():
+		_camera.register_ui_blocker(guide_ctrl)
 	_camera.short_tap.connect(_on_camera_short_tap)
 	_camera.pointer_hover.connect(_on_camera_pointer_hover)
 	_camera.drag_paint.connect(_on_camera_drag_paint)
@@ -348,6 +374,12 @@ func _ready() -> void:
 	_siege_ramp_button.pressed.connect(_on_siege_ramp_pressed)
 	_hail_outpost_button.pressed.connect(_on_hail_outpost_pressed)
 	_fire_harpoons_button.pressed.connect(_on_fire_harpoons_pressed)
+	_missions_button.pressed.connect(_on_missions_button_pressed)
+	_pause_missions_button.pressed.connect(_on_pause_missions_pressed)
+	_mission_close_button.pressed.connect(_close_mission_select_modal)
+	_guide_advisor.highlight_toggled.connect(_on_guide_highlight_toggled)
+	_guide_advisor.open_missions_requested.connect(_on_missions_button_pressed)
+	_guide_advisor.open_core_upgrade_requested.connect(_on_guide_core_upgrade_requested)
 	_market_button.pressed.connect(_on_market_button_pressed)
 	_market_close_button.pressed.connect(_close_market_modal)
 	_comms_toggle_button.toggled.connect(_on_comms_toggled)
@@ -398,6 +430,8 @@ func _ready() -> void:
 
 	_mute_button.set_muted_visual(AudioManager.is_muted)
 	_apply_sim_speed()
+	_guide_advisor.configure_codex(_codex_cfg)
+	_highlight_pulse_layer.clear_target()
 	_status_alert_panel.visible = false
 	_scout_alert_panel.visible = false
 	_hail_outpost_button.visible = false
@@ -411,10 +445,12 @@ func _ready() -> void:
 	_outpost_overlay.visible = false
 	_comms_overlay.visible = false
 	_market_overlay.visible = false
+	_mission_select_overlay.visible = false
 	_pause_feedback_label.text = ""
 	_outpost_feedback_label.text = ""
 	_comms_feedback_label.text = ""
 	_market_feedback_label.text = ""
+	_mission_feedback_label.text = ""
 	_update_build_button_labels()
 	_refresh_floor_selector()
 	_update_squad_dock_labels()
@@ -441,6 +477,7 @@ func _ready() -> void:
 	_update_outpost_proximity()
 	_trigger_sector_dispatch(_forest_ground.current_sector_index)
 	_update_comms_button_badge()
+	_evaluate_mission_progress(true)
 
 
 func _exit_tree() -> void:
@@ -672,6 +709,7 @@ func _open_outpost_modal(tab_mode: String = "outpost") -> void:
 	_comms_toggle_button.set_pressed_no_signal(false)
 	get_tree().paused = true
 	_apply_sim_speed()
+	_highlight_pulse_layer.clear_target()
 	_outpost_feedback_label.text = ""
 	_outpost_overlay.visible = true
 	_set_outpost_tab(tab_mode)
@@ -683,6 +721,7 @@ func _close_outpost_modal() -> void:
 	get_tree().paused = false
 	_apply_sim_speed()
 	_update_outpost_proximity()
+	_refresh_highlight_target()
 
 
 func _set_outpost_tab(mode: String) -> void:
@@ -2057,6 +2096,7 @@ func _open_market_modal() -> void:
 	_comms_toggle_button.set_pressed_no_signal(false)
 	get_tree().paused = true
 	_apply_sim_speed()
+	_highlight_pulse_layer.clear_target()
 	_market_feedback_label.text = ""
 	_market_overlay.visible = true
 	_refresh_market_modal()
@@ -2067,6 +2107,7 @@ func _close_market_modal() -> void:
 	_market_overlay.visible = false
 	get_tree().paused = false
 	_apply_sim_speed()
+	_refresh_highlight_target()
 
 
 func _refresh_market_modal() -> void:
@@ -2401,7 +2442,7 @@ func _tick_expedition_day_and_director(delta: float) -> void:
 
 
 func _process(delta: float) -> void:
-	if get_tree().paused or _pause_overlay.visible or _outpost_overlay.visible or _market_overlay.visible:
+	if get_tree().paused or _pause_overlay.visible or _outpost_overlay.visible or _market_overlay.visible or _mission_select_overlay.visible:
 		return
 
 	# Keep any pre-recruited staged soldiers and deck rally banner riding cleanly with the player Titan
@@ -2457,9 +2498,16 @@ func _process(delta: float) -> void:
 	_tick_combat(delta)
 	AudioManager.set_combat_music_intensity(_battle_active or _fortress_siege_active or not _enemy_units.is_empty())
 
+	_mission_eval_accum += delta
+	if _mission_eval_accum >= 0.25:
+		_mission_eval_accum = 0.0
+		_evaluate_mission_progress(false)
+		if _highlight_active:
+			_refresh_highlight_target()
+
 
 func _on_pause_button_pressed() -> void:
-	if _battle_result_overlay.visible or _sector_gateway_overlay.visible or _outpost_overlay.visible or _market_overlay.visible:
+	if _battle_result_overlay.visible or _sector_gateway_overlay.visible or _outpost_overlay.visible or _market_overlay.visible or _mission_select_overlay.visible:
 		return
 	AudioManager.play_sfx("ui_click")
 	if _pause_overlay.visible:
@@ -2473,6 +2521,7 @@ func _open_pause_menu() -> void:
 	_comms_toggle_button.set_pressed_no_signal(false)
 	get_tree().paused = true
 	_apply_sim_speed()
+	_highlight_pulse_layer.clear_target()
 	_pause_feedback_label.text = ""
 	_pause_overlay.visible = true
 	_set_pause_tab(_pause_tab_mode)
@@ -2482,6 +2531,7 @@ func _close_pause_menu() -> void:
 	_pause_overlay.visible = false
 	get_tree().paused = false
 	_apply_sim_speed()
+	_refresh_highlight_target()
 
 
 func _on_resume_pressed() -> void:
@@ -2556,7 +2606,8 @@ func _build_slot_row(summary: Dictionary, is_save_mode: bool) -> PanelContainer:
 	detail_lbl.add_theme_font_size_override("font_size", 15)
 	detail_lbl.add_theme_color_override("font_color", Color("#F4EFE6", 0.85 if exists else 0.45))
 	if exists:
-		detail_lbl.text = "%s | Day %d | Coal %d | L %d | P %d | O %d | S %d | Core T%d | F%d" % [
+		detail_lbl.text = "%s | %s | Day %d | Coal %d | L %d | P %d | O %d | S %d | Core T%d | F%d" % [
+			str(summary.get("mission_code", "M1")),
 			str(summary.get("chapter_code", "CH I")),
 			int(summary.get("expedition_day", 1)),
 			int(summary.get("coal", 0)),
@@ -2682,6 +2733,14 @@ func _serialize_game_state() -> Dictionary:
 		active_fort_dict = cur_fort.serialize_state()
 	var cur_ch: Dictionary = _get_current_chapter_cfg()
 
+	var comp_missions_arr: Array = []
+	for mk in _completed_missions.keys():
+		comp_missions_arr.append(str(mk))
+	var claimed_missions_arr: Array = []
+	for rmk in _reward_claimed_missions.keys():
+		claimed_missions_arr.append(str(rmk))
+	var cur_mission: Dictionary = _get_active_mission_cfg()
+
 	var sec_cfg: Dictionary = _forest_ground.get_current_sector_config()
 	return {
 		"biome": str(sec_cfg.get("name", SaveManager.default_biome)),
@@ -2716,6 +2775,16 @@ func _serialize_game_state() -> Dictionary:
 			"claimed_fortress_loot": claimed_loot_arr,
 			"unlocked_blueprints": bp_arr,
 			"active_fortress_state": active_fort_dict,
+		},
+		"missions": {
+			"active_mission_id": _active_mission_id,
+			"active_mission_code": str(cur_mission.get("code", "M1")),
+			"completed_missions": comp_missions_arr,
+			"reward_claimed_missions": claimed_missions_arr,
+			"guide_step_index": _guide_step_index,
+			"lyra_expanded": _guide_advisor.is_expanded(),
+			"highlight_active": _highlight_active,
+			"mission_enemies_defeated": _mission_enemies_defeated,
 		},
 		"diplomacy": {
 			"reputations": _outpost_reputations.duplicate(true),
@@ -3021,6 +3090,38 @@ func _restore_game_state(data: Dictionary) -> void:
 	_refresh_scout_alert_banner()
 	_update_logistics_hud()
 	_update_squad_dock_labels()
+
+	# 5. Restore Campaign Mission progress, completed mission stars, guide step, and Navigator Lyra state
+	_mission_select_overlay.visible = false
+	_completed_missions.clear()
+	_reward_claimed_missions.clear()
+	_active_mission_id = "mission_1"
+	_guide_step_index = 0
+	_highlight_active = false
+	_mission_enemies_defeated = 0
+	var mis_raw: Variant = data.get("missions", {})
+	var lyra_open: bool = true
+	if mis_raw is Dictionary:
+		var m_dict: Dictionary = mis_raw as Dictionary
+		var mid: String = str(m_dict.get("active_mission_id", "mission_1"))
+		if _missions_by_id.has(mid):
+			_active_mission_id = mid
+		var comp_raw: Variant = m_dict.get("completed_missions", [])
+		if comp_raw is Array:
+			for cid in comp_raw as Array:
+				_completed_missions[str(cid)] = true
+		var clm_raw: Variant = m_dict.get("reward_claimed_missions", [])
+		if clm_raw is Array:
+			for rcid in clm_raw as Array:
+				_reward_claimed_missions[str(rcid)] = true
+		_guide_step_index = maxi(0, int(m_dict.get("guide_step_index", 0)))
+		lyra_open = bool(m_dict.get("lyra_expanded", true))
+		_highlight_active = bool(m_dict.get("highlight_active", false))
+		_mission_enemies_defeated = maxi(0, int(m_dict.get("mission_enemies_defeated", 0)))
+	_guide_advisor.set_expanded(lyra_open, true)
+	_guide_advisor.set_highlight_active(_highlight_active)
+	_evaluate_mission_progress(true)
+	_refresh_highlight_target()
 
 
 func _restore_combat_unit(u_dict: Dictionary, team: CombatUnit.Team) -> void:
@@ -3520,6 +3621,8 @@ func _on_enemy_furnace_destroyed() -> void:
 		_enemy_titan = null
 
 	_titan_chassis.award_salvage(_salvage_coal, _salvage_lumber, _salvage_planks)
+	_mission_enemies_defeated += 1
+	_evaluate_mission_progress(false)
 	_save_checkpoint()
 	if _forest_ground.current_sector_index >= 2:
 		_check_endgame_twist_trigger(true)
@@ -4239,3 +4342,519 @@ func _read_json_dict(path: String) -> Dictionary:
 
 	push_warning("Main: invalid JSON in %s, using defaults." % path)
 	return {}
+
+
+# ==============================================================================
+# Campaign Missions, Live Objective Tracker & Navigator Lyra (Interactive Guide)
+# ==============================================================================
+
+func _load_missions_config() -> void:
+	var cfg: Dictionary = _read_json_dict(MISSIONS_CONFIG_PATH)
+	_active_mission_id = str(cfg.get("default_mission_id", "mission_1"))
+	_missions_list.clear()
+	_missions_by_id.clear()
+	var m_raw: Variant = cfg.get("missions", [])
+	if m_raw is Array:
+		for item in m_raw as Array:
+			if item is Dictionary:
+				var m_dict: Dictionary = (item as Dictionary).duplicate(true)
+				var mid: String = str(m_dict.get("id", ""))
+				if not mid.is_empty():
+					_missions_list.append(m_dict)
+					_missions_by_id[mid] = m_dict
+	var codex_raw: Variant = cfg.get("codex", {})
+	_codex_cfg = (codex_raw as Dictionary).duplicate(true) if codex_raw is Dictionary else {}
+	if not _missions_by_id.has(_active_mission_id) and not _missions_list.is_empty():
+		_active_mission_id = str(_missions_list[0].get("id", "mission_1"))
+
+
+func _get_active_mission_cfg() -> Dictionary:
+	if _missions_by_id.has(_active_mission_id):
+		return _missions_by_id[_active_mission_id] as Dictionary
+	if not _missions_list.is_empty():
+		return _missions_list[0]
+	return {}
+
+
+func _is_fortress_conquered_any_chapter(fortress_id: String) -> bool:
+	var active_fort: EnemyFortress = _forest_ground.get_active_fortress()
+	if active_fort != null and active_fort.fortress_id == fortress_id and active_fort.is_destroyed:
+		return true
+	var suffix: String = ":" + fortress_id
+	for k in _conquered_fortresses.keys():
+		if str(k).ends_with(suffix):
+			return true
+	return false
+
+
+func _evaluate_objective(obj: Dictionary) -> Dictionary:
+	var o_type: String = str(obj.get("type", ""))
+	var target: int = maxi(1, int(obj.get("target", 1)))
+	var current: int = 0
+	var done: bool = false
+
+	match o_type:
+		"resource_or_building":
+			var res_k: String = str(obj.get("resource", "lumber"))
+			var b_id: String = str(obj.get("building_id", ""))
+			var r_val: int = _get_resource_amount_and_cap(res_k).x
+			if not b_id.is_empty() and _titan_chassis.get_placed_building_count(b_id) >= 1:
+				current = target
+				done = true
+			else:
+				current = mini(r_val, target)
+				done = r_val >= target
+		"building_count":
+			var b_id: String = str(obj.get("building_id", ""))
+			current = _titan_chassis.get_placed_building_count(b_id)
+			done = current >= target
+		"resource_at_least":
+			var res_k: String = str(obj.get("resource", "steel"))
+			current = _get_resource_amount_and_cap(res_k).x
+			done = current >= target
+		"morale_at_least":
+			current = int(round(_titan_chassis.morale))
+			done = current >= target
+		"defeat_enemy_titan":
+			current = _mission_enemies_defeated
+			done = current >= target
+		"sponson_count":
+			current = _titan_chassis.get_mounted_sponson_count()
+			done = current >= target
+		"squad_count":
+			current = _get_alive_player_squad_count()
+			done = current >= target
+		"fortress_siege_or_conquered":
+			var fid: String = str(obj.get("fortress_id", "timber_keep"))
+			var active_fort: EnemyFortress = _forest_ground.get_active_fortress()
+			var sieging: bool = _fortress_siege_active and active_fort != null and active_fort.fortress_id == fid
+			done = sieging or _is_fortress_conquered_any_chapter(fid)
+			current = 1 if done else 0
+		"fortress_conquered":
+			var fid: String = str(obj.get("fortress_id", "timber_keep"))
+			done = _is_fortress_conquered_any_chapter(fid)
+			current = 1 if done else 0
+		"unlocked_floors":
+			current = _titan_chassis.unlocked_floors
+			done = current >= target
+		"furnace_tier":
+			current = _titan_chassis.furnace_tier
+			done = current >= target
+		"sandbox_endless":
+			current = _completed_missions.size()
+			done = false
+		_:
+			current = 0
+			done = false
+
+	var progress_txt: String = "DONE" if done else (("%d/%d" % [mini(current, target), target]) if target > 1 else "ACTIVE")
+	if o_type == "morale_at_least":
+		progress_txt = "%d%% / %d%%" % [mini(current, 100), target]
+	elif o_type == "sandbox_endless":
+		progress_txt = "SANDBOX"
+
+	return {
+		"current": current,
+		"target": target,
+		"done": done,
+		"progress_text": progress_txt,
+	}
+
+
+func _evaluate_mission_progress(silent: bool = false) -> void:
+	var mission: Dictionary = _get_active_mission_cfg()
+	if mission.is_empty():
+		return
+
+	var m_id: String = str(mission.get("id", _active_mission_id))
+	var m_code: String = str(mission.get("code", "M1"))
+	var m_short: String = str(mission.get("short_title", "Expedition"))
+	var objs_raw: Variant = mission.get("objectives", [])
+	var objs: Array = objs_raw as Array if objs_raw is Array else []
+	if objs.is_empty():
+		return
+
+	var is_sandbox: bool = (m_id == "free_expedition")
+	var first_incomplete: int = -1
+	var active_eval: Dictionary = {}
+
+	for i in range(objs.size()):
+		var obj: Dictionary = objs[i] as Dictionary
+		var ev: Dictionary = _evaluate_objective(obj)
+		if not bool(ev.get("done", false)) and first_incomplete == -1:
+			first_incomplete = i
+			active_eval = ev
+
+	if first_incomplete == -1 and not is_sandbox:
+		# All mission objectives completed!
+		_guide_step_index = objs.size()
+		var newly_completed: bool = not _completed_missions.has(m_id)
+		_completed_missions[m_id] = true
+		if newly_completed and not silent:
+			_award_mission_completion(mission)
+
+		_mission_tracker_label.text = "★ %s COMPLETE — Open Missions for Next!" % m_code
+		_mission_tracker_label.add_theme_color_override("font_color", Color("#F4EFE6"))
+		_guide_advisor.update_guidance(
+			m_code,
+			m_short,
+			objs.size() - 1,
+			objs.size(),
+			"★ Mission Complete!",
+			"COMPLETE",
+			"All mission objectives achieved! Keep fortifying or collect spoils.",
+			"Tap Missions below to launch the next Campaign Mission or Free Expedition.",
+			str((mission.get("rewards", {}) as Dictionary).get("label", "Mission Star Unlocked!")),
+			"happy",
+			false
+		)
+		if _highlight_active:
+			_refresh_highlight_target()
+		return
+
+	var step_idx: int = 0 if is_sandbox else first_incomplete
+	if step_idx > _guide_step_index and not silent:
+		AudioManager.play_sfx("deposit_chime")
+		_guide_advisor.set_new_step_badge(true)
+		# Auto-trigger Scout Alert in Mission 2 as soon as player finishes placing Obsidian Walls!
+		if m_id == "mission_2" and step_idx == 3 and _enemy_titan == null and not _scout_warning_active:
+			_begin_scout_warning()
+	_guide_step_index = step_idx
+
+	var cur_obj: Dictionary = objs[step_idx] as Dictionary
+	var obj_label: String = str(cur_obj.get("label", "Objective"))
+	var prog_txt: String = str(active_eval.get("progress_text", ""))
+	if is_sandbox:
+		_mission_tracker_label.text = "FREE • %s  (%d/5 ★)" % [obj_label, _count_completed_campaign_missions()]
+	elif prog_txt == "ACTIVE":
+		_mission_tracker_label.text = "%s • %s" % [m_code, obj_label]
+	else:
+		_mission_tracker_label.text = "%s • %s: %s" % [m_code, obj_label, prog_txt]
+	_mission_tracker_label.add_theme_color_override("font_color", Color("#C88A6B"))
+
+	var show_core_shortcut: bool = (str(cur_obj.get("type", "")) == "furnace_tier")
+	_guide_advisor.update_guidance(
+		m_code,
+		m_short,
+		step_idx,
+		objs.size(),
+		obj_label,
+		prog_txt,
+		str(cur_obj.get("lyra_gather", "")),
+		str(cur_obj.get("lyra_build", "")),
+		str(cur_obj.get("lyra_reward", "")),
+		str(cur_obj.get("lyra_mood", "happy")),
+		show_core_shortcut
+	)
+
+
+func _count_completed_campaign_missions() -> int:
+	var c: int = 0
+	for m in _missions_list:
+		var mid: String = str(m.get("id", ""))
+		if mid != "free_expedition" and _completed_missions.has(mid):
+			c += 1
+	return c
+
+
+func _award_mission_completion(mission: Dictionary) -> void:
+	var m_id: String = str(mission.get("id", ""))
+	var m_title: String = str(mission.get("title", "Mission"))
+	var rew_raw: Variant = mission.get("rewards", {})
+	var rew: Dictionary = rew_raw if rew_raw is Dictionary else {}
+	if not _reward_claimed_missions.has(m_id):
+		_reward_claimed_missions[m_id] = true
+		_titan_chassis.award_fortress_loot(
+			float(rew.get("coal", 0)),
+			int(rew.get("lumber", 0)),
+			int(rew.get("planks", 0)),
+			int(rew.get("steel", 0)),
+			int(rew.get("relics", 0))
+		)
+	AudioManager.play_sfx("victory_fanfare")
+	_guide_advisor.set_new_step_badge(true)
+	_show_status_alert("★ %s COMPLETE! %s" % [m_title, str(rew.get("label", ""))])
+	SaveManager.save_slot(SaveManager.autosave_id, _serialize_game_state())
+
+
+func _on_guide_highlight_toggled(active: bool) -> void:
+	_highlight_active = active
+	_refresh_highlight_target()
+
+
+func _on_guide_core_upgrade_requested() -> void:
+	if _pause_overlay.visible or _battle_result_overlay.visible or _sector_gateway_overlay.visible or _market_overlay.visible or _mission_select_overlay.visible:
+		return
+	_open_outpost_modal("furnace")
+
+
+func _refresh_highlight_target() -> void:
+	if not _highlight_active or _pause_overlay.visible or _mission_select_overlay.visible or _outpost_overlay.visible or _market_overlay.visible:
+		_highlight_pulse_layer.clear_target()
+		return
+
+	var mission: Dictionary = _get_active_mission_cfg()
+	if mission.is_empty():
+		_highlight_pulse_layer.clear_target()
+		return
+
+	var m_id: String = str(mission.get("id", ""))
+	if _completed_missions.has(m_id) and m_id != "free_expedition":
+		_highlight_pulse_layer.set_target_control(_missions_button, "NEXT MISSION")
+		return
+
+	var objs_raw: Variant = mission.get("objectives", [])
+	var objs: Array = objs_raw as Array if objs_raw is Array else []
+	if objs.is_empty():
+		_highlight_pulse_layer.clear_target()
+		return
+
+	var idx: int = clampi(_guide_step_index, 0, objs.size() - 1)
+	var cur_obj: Dictionary = objs[idx] as Dictionary
+	var h_key: String = str(cur_obj.get("highlight_key", ""))
+	var resolved: Dictionary = _resolve_highlight_control(h_key)
+	var ctrl: Control = resolved.get("control", null) as Control
+	var callout: String = str(resolved.get("callout", "NEXT STEP"))
+	if ctrl != null and is_instance_valid(ctrl) and ctrl.is_visible_in_tree():
+		_highlight_pulse_layer.set_target_control(ctrl, callout)
+	else:
+		_highlight_pulse_layer.clear_target()
+
+
+func _resolve_highlight_control(h_key: String) -> Dictionary:
+	var build_map: Dictionary = {
+		"build_sawmill": { "control": _build_sawmill_button, "callout": "PLACE SAWMILL" },
+		"build_kitchen": { "control": _build_kitchen_button, "callout": "PLACE KITCHEN" },
+		"build_coop": { "control": _build_coop_button, "callout": "PLACE COOP" },
+		"build_smeltery": { "control": _build_smeltery_button, "callout": "PLACE SMELTERY" },
+		"build_wall": { "control": _build_wall_button, "callout": "DRAG-PLACE WALLS" },
+		"build_autocannon": { "control": _build_autocannon_button, "callout": "MOUNT SPONSON" },
+		"build_quarters": { "control": _build_quarters_button, "callout": "PLACE QUARTERS" },
+		"build_granary": { "control": _build_granary_button, "callout": "PLACE GRANARY" },
+	}
+	if build_map.has(h_key):
+		if not _build_drawer_panel.visible:
+			return { "control": _build_drawer_toggle_button, "callout": "OPEN BUILD DRAWER" }
+		return build_map[h_key] as Dictionary
+
+	match h_key:
+		"anchor_button":
+			return { "control": _anchor_button, "callout": "DROP ANCHOR" }
+		"build_drawer":
+			return { "control": _build_drawer_toggle_button, "callout": "BUILD DRAWER" }
+		"floor2":
+			return { "control": _floor2_button, "callout": "UNLOCK FLOOR F2" }
+		"floor3":
+			return { "control": _floor3_button, "callout": "UNLOCK FLOOR F3" }
+		"squad_dock":
+			return { "control": _squad_dock_panel, "callout": "RECRUIT SQUAD" }
+		"rally_order":
+			return { "control": _rally_order_button, "callout": "RALLY / FOCUS" }
+		"summon_rival":
+			return { "control": _summon_rival_button, "callout": "START RAID" }
+		"speed_toggle":
+			return { "control": _speed_toggle_button, "callout": "1x / 2x SPEED" }
+		"radar_toggle":
+			return { "control": _radar_toggle_button, "callout": "OPEN RADAR" }
+		"siege_ramp":
+			if _siege_ramp_button.visible:
+				return { "control": _siege_ramp_button, "callout": "DEPLOY SIEGE RAMP" }
+			return { "control": _radar_toggle_button, "callout": "MARCH EAST TO KEEP" }
+		"hail_outpost":
+			if _hail_outpost_button.visible:
+				return { "control": _hail_outpost_button, "callout": "HAIL OUTPOST" }
+			return { "control": _radar_toggle_button, "callout": "UPGRADE CORE T3" }
+		"missions_button":
+			return { "control": _missions_button, "callout": "MISSIONS" }
+	return { "control": _missions_button, "callout": "NEXT STEP" }
+
+
+func _on_missions_button_pressed() -> void:
+	if _battle_result_overlay.visible or _sector_gateway_overlay.visible or _outpost_overlay.visible or _market_overlay.visible:
+		return
+	AudioManager.play_sfx("ui_click")
+	if _mission_select_overlay.visible:
+		_close_mission_select_modal()
+	else:
+		_open_mission_select_modal()
+
+
+func _on_pause_missions_pressed() -> void:
+	AudioManager.play_sfx("ui_click")
+	_pause_overlay.visible = false
+	_open_mission_select_modal()
+
+
+func _open_mission_select_modal() -> void:
+	_comms_overlay.visible = false
+	_comms_toggle_button.set_pressed_no_signal(false)
+	get_tree().paused = true
+	_apply_sim_speed()
+	_highlight_pulse_layer.clear_target()
+	_mission_feedback_label.text = ""
+	_mission_select_overlay.visible = true
+	_refresh_mission_select_modal()
+
+
+func _close_mission_select_modal() -> void:
+	AudioManager.play_sfx("ui_click")
+	_mission_select_overlay.visible = false
+	get_tree().paused = false
+	_apply_sim_speed()
+	_refresh_highlight_target()
+
+
+func _refresh_mission_select_modal() -> void:
+	for child in _mission_cards_vbox.get_children():
+		child.queue_free()
+
+	for m in _missions_list:
+		var m_id: String = str(m.get("id", ""))
+		var m_code: String = str(m.get("code", "M1"))
+		var m_title: String = str(m.get("title", "Mission"))
+		var m_cat: String = str(m.get("category", "Campaign"))
+		var m_desc: String = str(m.get("description", ""))
+		var is_active: bool = (m_id == _active_mission_id)
+		var is_completed: bool = _completed_missions.has(m_id)
+		var rew_lbl: String = str((m.get("rewards", {}) as Dictionary).get("label", ""))
+
+		var row: PanelContainer = _make_modal_row_panel()
+		var hbox := HBoxContainer.new()
+		hbox.add_theme_constant_override("separation", 12)
+		row.add_child(hbox)
+
+		var info := VBoxContainer.new()
+		info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		info.add_theme_constant_override("separation", 4)
+		hbox.add_child(info)
+
+		var title_row := HBoxContainer.new()
+		title_row.add_theme_constant_override("separation", 10)
+		info.add_child(title_row)
+
+		var title_lbl := Label.new()
+		title_lbl.text = "%s  [%s]" % [m_title, m_cat]
+		title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		title_lbl.add_theme_font_size_override("font_size", 17)
+		title_lbl.add_theme_color_override("font_color", Color("#F4EFE6"))
+		title_row.add_child(title_lbl)
+
+		var badge_lbl := Label.new()
+		if is_completed:
+			badge_lbl.text = "★ COMPLETED"
+			badge_lbl.add_theme_color_override("font_color", Color("#C88A6B"))
+		elif is_active:
+			badge_lbl.text = "● ACTIVE"
+			badge_lbl.add_theme_color_override("font_color", Color("#8AC8A0"))
+		else:
+			badge_lbl.text = m_code
+			badge_lbl.add_theme_color_override("font_color", Color("#F4EFE6", 0.65))
+		badge_lbl.add_theme_font_size_override("font_size", 14)
+		title_row.add_child(badge_lbl)
+
+		var desc_lbl := Label.new()
+		desc_lbl.text = m_desc
+		desc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		desc_lbl.add_theme_font_size_override("font_size", 13)
+		desc_lbl.add_theme_color_override("font_color", Color("#F4EFE6", 0.85))
+		info.add_child(desc_lbl)
+
+		var checklist_lines: Array[String] = []
+		var objs_raw: Variant = m.get("objectives", [])
+		if objs_raw is Array:
+			for obj_item in objs_raw as Array:
+				if not (obj_item is Dictionary):
+					continue
+				var obj_d: Dictionary = obj_item as Dictionary
+				var mark: String = "[✓]" if is_completed else "[ ]"
+				var extra: String = ""
+				if is_active:
+					var ev: Dictionary = _evaluate_objective(obj_d)
+					mark = "[✓]" if bool(ev.get("done", false)) else "[•]"
+					extra = " (%s)" % str(ev.get("progress_text", ""))
+				checklist_lines.append("%s %s%s" % [mark, str(obj_d.get("label", "")), extra])
+
+		var check_lbl := Label.new()
+		check_lbl.text = "  •  ".join(checklist_lines)
+		check_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		check_lbl.add_theme_font_size_override("font_size", 12)
+		check_lbl.add_theme_color_override("font_color", Color("#F4EFE6", 0.78))
+		info.add_child(check_lbl)
+
+		if not rew_lbl.is_empty():
+			var r_lbl := Label.new()
+			r_lbl.text = "REWARD: %s" % rew_lbl
+			r_lbl.add_theme_font_size_override("font_size", 12)
+			r_lbl.add_theme_color_override("font_color", Color("#C88A6B"))
+			info.add_child(r_lbl)
+
+		var btn_label: String = "Restart" if is_active else ("Play Sandbox" if m_id == "free_expedition" else "Launch")
+		var launch_btn: Button = _make_modal_action_button(btn_label, 134, 50)
+		var captured_id: String = m_id
+		launch_btn.pressed.connect(func() -> void:
+			_launch_mission(captured_id)
+		)
+		hbox.add_child(launch_btn)
+
+		_mission_cards_vbox.add_child(row)
+
+
+func _launch_mission(mission_id: String) -> void:
+	if not _missions_by_id.has(mission_id):
+		return
+	var mission: Dictionary = _missions_by_id[mission_id] as Dictionary
+	var start_raw: Variant = mission.get("starting_state", {})
+	var start_cfg: Dictionary = start_raw if start_raw is Dictionary else {}
+	var target_sector: int = clampi(int(mission.get("sector_index", 0)), 0, 2)
+
+	AudioManager.play_sfx("ui_click")
+	_clear_build_selection()
+	_stop_fortress_siege()
+	_clear_all_combat_units()
+	_combat_vfx.clear_all()
+	_speech_bubbles.clear_all()
+	_harpoon_bridge.reset_grapple()
+	if _enemy_titan != null and is_instance_valid(_enemy_titan):
+		_enemy_titan.queue_free()
+		_enemy_titan = null
+
+	_active_mission_id = mission_id
+	_guide_step_index = 0
+	_mission_enemies_defeated = 0
+	_rival_spawned = false
+	_battle_active = false
+	_scout_warning_active = false
+	_scout_warning_timer = 0.0
+	_auto_spawn_timer = maxf(12.0, float(start_cfg.get("auto_spawn_delay_sec", 45.0)))
+	_expedition_day = 1
+	_day_elapsed_sec = 0.0
+	_gateway_prompt_dismissed = false
+	_fire_harpoons_button.visible = false
+	_siege_ramp_button.visible = false
+	_destination_marker.hide_marker()
+
+	_apply_current_chapter_scaling()
+	var sec_cfg: Dictionary = _forest_ground.load_sector(target_sector, _ysort_layer)
+	_bind_active_fortress()
+	_titan_chassis.apply_mission_start_state(start_cfg, _forest_ground.sector_spawn_pos)
+	_apply_sector_config(sec_cfg, true)
+	_last_titan_pos = _titan_chassis.global_position
+	_camera.focus_world_position(_deck_grid.get_grid_center_global(), true)
+	_update_day_badge()
+	_refresh_scout_alert_banner()
+	_update_furnace_tier_badge()
+	_refresh_floor_selector()
+	_update_logistics_hud()
+	_update_squad_dock_labels()
+	_update_outpost_proximity()
+	_update_fortress_siege_proximity()
+	_radar_minimap.refresh_now()
+
+	_close_mission_select_modal()
+	_guide_advisor.set_expanded(true)
+	_evaluate_mission_progress(true)
+	_refresh_highlight_target()
+	_save_checkpoint()
+	SaveManager.save_slot(SaveManager.autosave_id, _serialize_game_state())
+	_show_status_alert("Launched %s" % str(mission.get("title", "Mission")))
+

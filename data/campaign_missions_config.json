@@ -1,0 +1,589 @@
+{
+  "default_mission_id": "mission_1",
+  "missions": [
+    {
+      "id": "mission_1",
+      "code": "M1",
+      "title": "Mission 1 — First Smoke & Timber",
+      "short_title": "First Smoke & Timber",
+      "category": "Economy & Survival",
+      "sector_index": 0,
+      "description": "Drop anchor in Timber Forest, harvest Lumber, mill Planks at a Sawmill, and cook hot Rations in a Mess Kitchen until crew Morale reaches 80%.",
+      "starting_state": {
+        "coal": 100.0,
+        "lumber": 12,
+        "planks": 2,
+        "ore": 0,
+        "steel": 0,
+        "relics": 0,
+        "food": 48.0,
+        "eggs": 3,
+        "forage": 5,
+        "morale": 66.0,
+        "unlocked_floors": 1,
+        "furnace_tier": 1,
+        "clear_buildings": true,
+        "auto_spawn_delay_sec": 75.0
+      },
+      "rewards": {
+        "coal": 40,
+        "lumber": 30,
+        "planks": 8,
+        "steel": 4,
+        "relics": 1,
+        "label": "+40 Coal  •  +30 Lumber  •  +8 Planks  •  +4 Steel  •  +1 Relic"
+      },
+      "objectives": [
+        {
+          "id": "m1_harvest_lumber",
+          "type": "resource_or_building",
+          "resource": "lumber",
+          "building_id": "sawmill",
+          "target": 20,
+          "label": "Gather Lumber",
+          "lyra_mood": "happy",
+          "lyra_gather": "Drop Anchor near Timber Forest trees so your 3 Workers chop Lumber & Forage.",
+          "lyra_build": "Gather 20 Lumber to fund your first 3x2 Sawmill.",
+          "lyra_reward": "Unlocks continuous Plank production for deck expansion & squads.",
+          "highlight_key": "anchor_button"
+        },
+        {
+          "id": "m1_build_sawmill",
+          "type": "building_count",
+          "building_id": "sawmill",
+          "target": 1,
+          "label": "Build Sawmill (3x2)",
+          "lyra_mood": "neutral",
+          "lyra_gather": "Keep Workers hauling Lumber up the boarding ramp.",
+          "lyra_build": "Open Build Drawer -> Sawmill (3x2, 20L) and place it on the 12x12 deck.",
+          "lyra_reward": "Automatically converts 6 Lumber into 2 Planks every 5 seconds.",
+          "highlight_key": "build_sawmill"
+        },
+        {
+          "id": "m1_mill_planks",
+          "type": "resource_or_building",
+          "resource": "planks",
+          "building_id": "mess_kitchen",
+          "target": 4,
+          "label": "Mill Planks",
+          "lyra_mood": "neutral",
+          "lyra_gather": "Ensure the Sawmill has Lumber while Workers chop nearby groves.",
+          "lyra_build": "Let your Sawmill mill at least 4 Planks (needed for Mess Kitchen & units).",
+          "lyra_reward": "Planks unlock Kitchens, Coops, Obsidian Walls, and ranged troops.",
+          "highlight_key": "build_drawer"
+        },
+        {
+          "id": "m1_build_kitchen",
+          "type": "building_count",
+          "building_id": "mess_kitchen",
+          "target": 1,
+          "label": "Build Mess Kitchen (L3)",
+          "lyra_mood": "happy",
+          "lyra_gather": "You need 15 Lumber + 2 Planks (plus Eggs & Forage to cook Rations).",
+          "lyra_build": "Open Build Drawer -> Mess Kitchen (L3) — balance Port/Starboard weight!",
+          "lyra_reward": "Cooks hot Rations that restore Food & boost Crew Morale.",
+          "highlight_key": "build_kitchen"
+        },
+        {
+          "id": "m1_reach_morale",
+          "type": "morale_at_least",
+          "target": 80,
+          "label": "Reach 80% Morale",
+          "lyra_mood": "happy",
+          "lyra_gather": "Build a Poultry Coop (2x2) if Eggs run low, or chop trees for Forage.",
+          "lyra_build": "Keep your Mess Kitchen cooking hot Rations until Morale hits 80%.",
+          "lyra_reward": "High Morale gives Workers +15% speed & completes Mission 1 for +1 Relic!",
+          "highlight_key": "build_coop"
+        }
+      ]
+    },
+    {
+      "id": "mission_2",
+      "code": "M2",
+      "title": "Mission 2 — Walls of Iron",
+      "short_title": "Walls of Iron",
+      "category": "Defense & Fortification",
+      "sector_index": 1,
+      "description": "In Cinder Ridge, smelt Iron Ore into Steel Plates, drag-place 1x1 Obsidian Walls around your Heart Furnace, and repel an edge-spawning rival raid.",
+      "starting_state": {
+        "coal": 110.0,
+        "lumber": 56,
+        "planks": 18,
+        "ore": 26,
+        "steel": 2,
+        "relics": 0,
+        "food": 62.0,
+        "eggs": 3,
+        "forage": 4,
+        "morale": 76.0,
+        "unlocked_floors": 1,
+        "furnace_tier": 1,
+        "clear_buildings": true,
+        "auto_spawn_delay_sec": 45.0
+      },
+      "rewards": {
+        "coal": 50,
+        "lumber": 35,
+        "planks": 16,
+        "steel": 8,
+        "relics": 1,
+        "label": "+50 Coal  •  +35 Lumber  •  +16 Planks  •  +8 Steel  •  +1 Relic"
+      },
+      "objectives": [
+        {
+          "id": "m2_build_smeltery",
+          "type": "building_count",
+          "building_id": "smeltery",
+          "target": 1,
+          "label": "Build Smeltery (3x2)",
+          "lyra_mood": "neutral",
+          "lyra_gather": "You start with 26 Iron Ore & 18 Planks — Drop Anchor near Cinder Ridge seams for more.",
+          "lyra_build": "Open Build Drawer -> Smeltery (3x2, 4P 10O) and place it on the deck.",
+          "lyra_reward": "Converts 6 Iron Ore + 4 Coal into 2 Steel Plates every 6 seconds.",
+          "highlight_key": "build_smeltery"
+        },
+        {
+          "id": "m2_smelt_steel",
+          "type": "resource_at_least",
+          "resource": "steel",
+          "target": 4,
+          "label": "Smelt Steel Plates",
+          "lyra_mood": "neutral",
+          "lyra_gather": "Mine Coal Seams & Iron Ore Veins if fuel or ore dip below recipe cost.",
+          "lyra_build": "Wait for your Smeltery to forge 4 Steel Plates (use 2x speed if desired).",
+          "lyra_reward": "Steel unlocks Deck Autocannons, Broadsides, Heavy Armories & Furnace upgrades.",
+          "highlight_key": "speed_toggle"
+        },
+        {
+          "id": "m2_build_walls",
+          "type": "building_count",
+          "building_id": "obsidian_wall",
+          "target": 4,
+          "label": "Place Obsidian Walls",
+          "lyra_mood": "alert",
+          "lyra_gather": "Each 1x1 Obsidian Wall costs only 5 Lumber + 1 Plank.",
+          "lyra_build": "Select Obsidian Wall 1x1 and drag-place 4+ walls shielding your Heart Furnace!",
+          "lyra_reward": "Blocks enemy boarders and gives nearby defenders +35% cover armor.",
+          "highlight_key": "build_wall"
+        },
+        {
+          "id": "m2_repel_raid",
+          "type": "defeat_enemy_titan",
+          "target": 1,
+          "label": "Repel Edge-Spawning Raid",
+          "lyra_mood": "alert",
+          "lyra_gather": "Recruit Bulwarks, Rangers & Vanguards — use Rally Order behind your Obsidian Walls.",
+          "lyra_build": "Tap Next Day Raid (or wait for the Scout Alert) and shatter the approaching Rival Titan!",
+          "lyra_reward": "Grants battle salvage plus +8 Steel & +1 Relic mission bounty!",
+          "highlight_key": "summon_rival"
+        }
+      ]
+    },
+    {
+      "id": "mission_3",
+      "code": "M3",
+      "title": "Mission 3 — Siege of Timber Keep",
+      "short_title": "Siege of Timber Keep",
+      "category": "Tactical Assault",
+      "sector_index": 0,
+      "description": "Mount side weapon sponsons, assemble a tactical boarding squad, cross Mud/Highland terrain to Timber Keep, and breach its palisade gatehouse.",
+      "starting_state": {
+        "coal": 120.0,
+        "lumber": 75,
+        "planks": 24,
+        "ore": 14,
+        "steel": 8,
+        "relics": 1,
+        "food": 72.0,
+        "eggs": 3,
+        "forage": 4,
+        "morale": 80.0,
+        "unlocked_floors": 1,
+        "furnace_tier": 1,
+        "clear_buildings": true,
+        "auto_spawn_delay_sec": 60.0
+      },
+      "rewards": {
+        "coal": 60,
+        "lumber": 40,
+        "planks": 20,
+        "steel": 10,
+        "relics": 2,
+        "label": "+60 Coal  •  +40 Lumber  •  +20 Planks  •  +10 Steel  •  +2 Relics"
+      },
+      "objectives": [
+        {
+          "id": "m3_mount_sponson",
+          "type": "sponson_count",
+          "target": 1,
+          "label": "Mount Weapon Sponson",
+          "lyra_mood": "neutral",
+          "lyra_gather": "You have 24 Planks & 8 Steel ready for immediate turret fabrication.",
+          "lyra_build": "Open Build Drawer -> Autocannon Sp or Broadside Sp and tap a glowing hull rail slot!",
+          "lyra_reward": "Sponsons bombard enemy watchtowers without using interior deck tiles.",
+          "highlight_key": "build_autocannon"
+        },
+        {
+          "id": "m3_recruit_squad",
+          "type": "squad_count",
+          "target": 2,
+          "label": "Muster Assault Squad",
+          "lyra_mood": "happy",
+          "lyra_gather": "Rangers gain +25% range on Highland Ridges; Breachers deal 3x damage to Gates.",
+          "lyra_build": "Recruit at least 2 soldiers from the bottom-center Squad Dock.",
+          "lyra_reward": "Prepares your strike team to storm Timber Keep once the Siege Ramp drops.",
+          "highlight_key": "squad_dock"
+        },
+        {
+          "id": "m3_deploy_siege",
+          "type": "fortress_siege_or_conquered",
+          "fortress_id": "timber_keep",
+          "target": 1,
+          "label": "Deploy Siege Ramp at Keep",
+          "lyra_mood": "alert",
+          "lyra_gather": "Use Stone Roads (+15% speed) and avoid deep Mud Bogs (-30% speed) heading east.",
+          "lyra_build": "March into Timber Keep's rose-gold siege ring and tap Drop Anchor & Siege!",
+          "lyra_reward": "Locks your Siege Ramp onto the gatehouse so troops can breach the courtyard.",
+          "highlight_key": "siege_ramp"
+        },
+        {
+          "id": "m3_conquer_keep",
+          "type": "fortress_conquered",
+          "fortress_id": "timber_keep",
+          "target": 1,
+          "label": "Breach Timber Keep",
+          "lyra_mood": "alert",
+          "lyra_gather": "Use Rally Order to focus enemy archers or send Breachers straight at the Keep.",
+          "lyra_build": "Destroy Timber Keep's gatehouse & Keep while sponsons suppress watchtowers!",
+          "lyra_reward": "Unlocks Bastion Plating Blueprint plus +10 Steel & +2 Relics!",
+          "highlight_key": "rally_order"
+        }
+      ]
+    },
+    {
+      "id": "mission_4",
+      "code": "M4",
+      "title": "Mission 4 — Bastion of Ash",
+      "short_title": "Bastion of Ash",
+      "category": "Multi-Floor Expansion",
+      "sector_index": 1,
+      "description": "Unlock your F2 Upper Bridge Deck, build Crew Quarters and a Granary Stockpile, then storm the volcanic walls and twin mortars of Obsidian Bastion.",
+      "starting_state": {
+        "coal": 130.0,
+        "lumber": 90,
+        "planks": 32,
+        "ore": 24,
+        "steel": 14,
+        "relics": 1,
+        "food": 76.0,
+        "eggs": 4,
+        "forage": 5,
+        "morale": 82.0,
+        "unlocked_floors": 1,
+        "furnace_tier": 1,
+        "clear_buildings": true,
+        "auto_spawn_delay_sec": 55.0
+      },
+      "rewards": {
+        "coal": 80,
+        "lumber": 45,
+        "planks": 24,
+        "steel": 14,
+        "relics": 2,
+        "label": "+80 Coal  •  +45 Lumber  •  +24 Planks  •  +14 Steel  •  +2 Relics"
+      },
+      "objectives": [
+        {
+          "id": "m4_unlock_f2",
+          "type": "unlocked_floors",
+          "target": 2,
+          "label": "Unlock Floor F2",
+          "lyra_mood": "happy",
+          "lyra_gather": "Expanding to F2 costs 8 Planks & 3 Steel (already in your hold!).",
+          "lyra_build": "Tap F2 in the bottom-left Floor Selector to raise your Upper Bridge Deck.",
+          "lyra_reward": "Adds an entire second buildable deck floor and +18t balance tolerance.",
+          "highlight_key": "floor2"
+        },
+        {
+          "id": "m4_build_quarters",
+          "type": "building_count",
+          "building_id": "crew_quarters",
+          "target": 1,
+          "label": "Build Crew Quarters (2x2)",
+          "lyra_mood": "neutral",
+          "lyra_gather": "Costs 16 Lumber + 4 Planks — place on F1 or F2.",
+          "lyra_build": "Open Build Drawer -> Quarters 2x2 to expand your Worker & Squad caps!",
+          "lyra_reward": "Grants +2 max Workers and +3 max boarding Soldiers per Quarters.",
+          "highlight_key": "build_quarters"
+        },
+        {
+          "id": "m4_build_granary",
+          "type": "building_count",
+          "building_id": "granary_stockpile",
+          "target": 1,
+          "label": "Build Granary (3x2)",
+          "lyra_mood": "neutral",
+          "lyra_gather": "Costs 20 Lumber + 6 Planks; displays live physical cargo stacks.",
+          "lyra_build": "Open Build Drawer -> Granary 3x2 to expand Food, Timber & Steel stockpiles.",
+          "lyra_reward": "Raises global storage caps so siege loot is never wasted.",
+          "highlight_key": "build_granary"
+        },
+        {
+          "id": "m4_conquer_bastion",
+          "type": "fortress_conquered",
+          "fortress_id": "obsidian_bastion",
+          "target": 1,
+          "label": "Storm Obsidian Bastion",
+          "lyra_mood": "alert",
+          "lyra_gather": "Watch for glowing volcanic mortar telegraph rings — mount sponsons & bring Breachers!",
+          "lyra_build": "March east to Obsidian Bastion, Drop Anchor & Siege, and shatter the volcanic Keep!",
+          "lyra_reward": "Unlocks Cinder Shells Blueprint plus +14 Steel & +2 Relics!",
+          "highlight_key": "siege_ramp"
+        }
+      ]
+    },
+    {
+      "id": "mission_5",
+      "code": "M5",
+      "title": "Mission 5 — The Iron Crown",
+      "short_title": "The Iron Crown",
+      "category": "Grand Siege",
+      "sector_index": 2,
+      "description": "Raise the F3 Citadel Superstructure, upgrade your Heart Furnace to Tier 3, defeat the Adaptive AI Director's Iron Wastes warband, and conquer Iron Citadel.",
+      "starting_state": {
+        "coal": 140.0,
+        "lumber": 110,
+        "planks": 42,
+        "ore": 36,
+        "steel": 24,
+        "relics": 3,
+        "food": 86.0,
+        "eggs": 4,
+        "forage": 6,
+        "morale": 85.0,
+        "unlocked_floors": 2,
+        "furnace_tier": 2,
+        "clear_buildings": true,
+        "auto_spawn_delay_sec": 45.0
+      },
+      "rewards": {
+        "coal": 100,
+        "lumber": 60,
+        "planks": 35,
+        "steel": 20,
+        "relics": 4,
+        "label": "+100 Coal  •  +60 Lumber  •  +35 Planks  •  +20 Steel  •  +4 Relics"
+      },
+      "objectives": [
+        {
+          "id": "m5_unlock_f3",
+          "type": "unlocked_floors",
+          "target": 3,
+          "label": "Unlock Floor F3",
+          "lyra_mood": "happy",
+          "lyra_gather": "Expanding to F3 costs 12 Planks, 6 Steel & 1 Relic (already stocked!).",
+          "lyra_build": "Tap F3 in the bottom-left Floor Selector to raise the Citadel Superstructure.",
+          "lyra_reward": "Unlocks maximum 3-floor deck space and +32t balance tolerance.",
+          "highlight_key": "floor3"
+        },
+        {
+          "id": "m5_furnace_t3",
+          "type": "furnace_tier",
+          "target": 3,
+          "label": "Upgrade Furnace to Tier 3",
+          "lyra_mood": "happy",
+          "lyra_gather": "Tier 3 Leviathan Super-Furnace needs 10 Steel, 50 Coal & 2 Relics.",
+          "lyra_build": "Tap Core Upgrade below (or hail Ironclad Outpost -> Heart Furnace tab) to reach Tier 3!",
+          "lyra_reward": "Boosts Furnace HP to 1300, cuts Coal burn by 40%, and stabilizes heavy layouts.",
+          "highlight_key": "hail_outpost"
+        },
+        {
+          "id": "m5_defeat_director",
+          "type": "defeat_enemy_titan",
+          "target": 1,
+          "label": "Defeat AI Director Warband",
+          "lyra_mood": "alert",
+          "lyra_gather": "Mount balanced Port & Starboard Broadsides so Flank Doctrine cannot exploit weak sides!",
+          "lyra_build": "Tap Next Day Raid (or wait for Scout Alert) and crush the Iron Wastes Rival Titan.",
+          "lyra_reward": "Clears the wastes for your final assault on Iron Citadel!",
+          "highlight_key": "summon_rival"
+        },
+        {
+          "id": "m5_conquer_citadel",
+          "type": "fortress_conquered",
+          "fortress_id": "iron_citadel",
+          "target": 1,
+          "label": "Conquer Iron Citadel",
+          "lyra_mood": "alert",
+          "lyra_gather": "Bring Bulwarks, Harpooners & Breachers; counter Iron Citadel's 4 triple-barrel cannons.",
+          "lyra_build": "March east, Drop Anchor & Siege on Iron Citadel, and shatter its Keep!",
+          "lyra_reward": "Completes the Campaign & unlocks the Iron Crown Blueprint + Forward Chapters!",
+          "highlight_key": "siege_ramp"
+        }
+      ]
+    },
+    {
+      "id": "free_expedition",
+      "code": "FREE",
+      "title": "Free Expedition Mode",
+      "short_title": "Free Expedition",
+      "category": "Endless Sandbox",
+      "sector_index": 0,
+      "description": "Unrestricted multi-sector sandbox with full Forward Campaign Chapter carryover (CH I -> CH III), dynamic AI Director escalation, diplomacy, and endless fortification.",
+      "starting_state": {
+        "preserve_current_if_possible": false,
+        "coal": 100.0,
+        "lumber": 25,
+        "planks": 8,
+        "ore": 10,
+        "steel": 2,
+        "relics": 0,
+        "food": 55.0,
+        "eggs": 3,
+        "forage": 5,
+        "morale": 78.0,
+        "unlocked_floors": 1,
+        "furnace_tier": 1,
+        "clear_buildings": true,
+        "auto_spawn_delay_sec": 30.0
+      },
+      "rewards": {
+        "coal": 0,
+        "lumber": 0,
+        "planks": 0,
+        "steel": 0,
+        "relics": 0,
+        "label": "Endless Multi-Chapter Sandbox Carryover"
+      },
+      "objectives": [
+        {
+          "id": "free_explore",
+          "type": "sandbox_endless",
+          "target": 1,
+          "label": "Forge Your Leviathan Empire",
+          "lyra_mood": "happy",
+          "lyra_gather": "Harvest Timber, Coal & Iron Ore across Timber Forest, Cinder Ridge & Iron Wastes.",
+          "lyra_build": "Expand F1-F3, fortify with Obsidian Walls & Broadsides, and conquer all 3 Citadels.",
+          "lyra_reward": "Carry your full veteran Titan forward across Chapters I, II, and III!",
+          "highlight_key": "radar_toggle"
+        }
+      ]
+    }
+  ],
+  "codex": {
+    "resources": [
+      {
+        "name": "Coal Fuel",
+        "recipe": "Mined from Coal Seams (Sector 2/3), Market trades, or Victory salvage",
+        "unlock": "Available from start (burn reduced by Heart Furnace T2/T3)",
+        "role": "Powers Titan marching, Smeltery smelting, and Deck Turret ammo."
+      },
+      {
+        "name": "Lumber & Forage",
+        "recipe": "Drop Anchor near Timber Forest groves so Workers chop & haul",
+        "unlock": "Available from start (use Drop Anchor)",
+        "role": "Core building timber; Forage feeds Poultry Coops & Mess Kitchens."
+      },
+      {
+        "name": "Milled Planks",
+        "recipe": "Sawmill (3x2): 6 Lumber -> 2 Planks every 5s",
+        "unlock": "Place a Sawmill on deck",
+        "role": "Required for Kitchens, Quarters, Walls, Sponsons, and advanced troops."
+      },
+      {
+        "name": "Iron Ore & Steel Plates",
+        "recipe": "Mine Iron Veins -> Smeltery (3x2): 6 Ore + 4 Coal -> 2 Steel",
+        "unlock": "Build Smeltery (4 Planks, 10 Ore)",
+        "role": "Forges Autocannons, Broadsides, F2/F3 decks & Heart Furnace Tiers."
+      },
+      {
+        "name": "Food, Eggs & Morale",
+        "recipe": "Poultry Coop -> Eggs; Mess Kitchen (Eggs + Forage) -> Hot Rations",
+        "unlock": "Build Poultry Coop & Mess Kitchen",
+        "role": "Prevents starvation penalties; 80%+ Morale boosts Worker speed +15%."
+      },
+      {
+        "name": "Ancient Relics",
+        "recipe": "Conquer Enemy Castles, trade/gift at Cultural Outposts, or complete Missions",
+        "unlock": "Sector Outposts, Castles & Mission rewards",
+        "role": "Unlocks Heart Furnace Tier 2 & Tier 3 and F3 Citadel Superstructure."
+      }
+    ],
+    "buildings": [
+      {
+        "name": "Sawmill (3x2)",
+        "recipe": "Cost: 20 Lumber  |  Output: 6 Lumber -> 2 Planks",
+        "unlock": "Starter building (Build Drawer)",
+        "role": "Backbone deck refinery; balance Port & Starboard weight to avoid tilt."
+      },
+      {
+        "name": "Poultry Coop (2x2) & Mess Kitchen (L3)",
+        "recipe": "Coop: 12L 2P -> Eggs  |  Kitchen: 15L 2P -> Hot Rations",
+        "unlock": "Starter buildings (Build Drawer)",
+        "role": "Sustains crew Food & drives Morale above 80% for speed bonuses."
+      },
+      {
+        "name": "Smeltery (3x2) & Heavy Armory (L4)",
+        "recipe": "Smeltery: 4P 10O -> Steel  |  Armory: 18L 4P 2S -> Planks & Steel",
+        "unlock": "Mine Iron Ore in Sector 1/2/3",
+        "role": "Heavy industrial metalworks for mid-to-late-game armaments."
+      },
+      {
+        "name": "Autocannon & Broadside Sponsons",
+        "recipe": "Autocannon: 3P 2S  |  Broadside: 4P 4S (Hull Side Rails)",
+        "unlock": "Requires Steel Plates (Smeltery)",
+        "role": "Mounts outside interior grid; shreds rival hulls, boarders & Castle towers."
+      },
+      {
+        "name": "Obsidian Wall (1x1 Drag-Paint)",
+        "recipe": "Cost: 5 Lumber, 1 Plank per segment",
+        "unlock": "Starter fortification (drag across deck tiles)",
+        "role": "Blocks enemy boarders and grants nearby player soldiers +35% cover."
+      },
+      {
+        "name": "Crew Quarters (2x2), Granary (3x2) & Market (L3)",
+        "recipe": "Quarters: 16L 4P | Granary: 20L 6P | Market: 18L 6P 1S",
+        "unlock": "Starter logistics buildings",
+        "role": "Quarters raise Worker/Squad caps; Granary raises storage; Market trades anywhere."
+      }
+    ],
+    "squad": [
+      {
+        "name": "Deckhand Vanguard",
+        "recipe": "Cost: 10 Lumber  |  HP 120  |  Melee 18 dmg",
+        "unlock": "Squad Dock (Base Cap 4, +3 per Quarters)",
+        "role": "Fast frontline brawler ideal for intercepting enemy boarders."
+      },
+      {
+        "name": "Ironclad Bulwark",
+        "recipe": "Cost: 12 Lumber, 2 Planks  |  HP 230  |  Guard 55% ally dmg",
+        "unlock": "Squad Dock",
+        "role": "Heavy tower-shield tank that intercepts incoming hits for nearby allies."
+      },
+      {
+        "name": "Grapple Ranger",
+        "recipe": "Cost: 10 Lumber, 2 Planks  |  Range 270px  |  Highland +25%",
+        "unlock": "Squad Dock",
+        "role": "Long-range marksman; thrives behind Obsidian Walls & on Highland Ridges."
+      },
+      {
+        "name": "Boiler Breacher",
+        "recipe": "Cost: 15 Lumber, 4 Planks  |  HP 195  |  3.0x Wall/Gate dmg",
+        "unlock": "Squad Dock",
+        "role": "Heavy demolisher built to smash Castle Gates & Rival Heart Furnaces."
+      },
+      {
+        "name": "Siege Harpooner",
+        "recipe": "Cost: 12 Lumber, 3 Planks  |  Pull 95px + 1.35s Stun",
+        "unlock": "Squad Dock",
+        "role": "Fires barbed lines to yank enemy gunners out of cover and stun them."
+      },
+      {
+        "name": "Deck Artisans (Blacksmith/Baker/Carrier)",
+        "recipe": "Cost: 8 Lumber (Cap 8, does not use Squad Cap)",
+        "unlock": "Squad Dock (+Artisan button)",
+        "role": "Non-combat crew walking between buildings hauling goods & hammering repairs."
+      }
+    ]
+  }
+}
