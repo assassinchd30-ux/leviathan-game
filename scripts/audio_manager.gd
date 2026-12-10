@@ -82,6 +82,18 @@ func play_sfx(sfx_name: String) -> void:
 	player.play()
 
 
+func play_storage_sfx(resource_type: String) -> void:
+	match resource_type.to_lower():
+		"ore", "steel":
+			play_sfx("store_metal")
+		"lumber", "planks":
+			play_sfx("store_timber")
+		"food", "rations", "eggs", "forage":
+			play_sfx("store_grain")
+		_:
+			play_sfx("deposit_chime")
+
+
 func _process(delta: float) -> void:
 	if _boiler_player == null:
 		return
@@ -180,6 +192,9 @@ func _build_all_streams() -> void:
 	_streams["victory_fanfare"] = _synth_victory_fanfare()
 	_streams["defeat_chord"] = _synth_defeat_chord()
 	_streams["ui_click"] = _synth_ui_click()
+	_streams["store_metal"] = _synth_store_metal()
+	_streams["store_timber"] = _synth_store_timber()
+	_streams["store_grain"] = _synth_store_grain()
 
 
 func _make_wav(samples: PackedFloat32Array, loop: bool = false) -> AudioStreamWAV:
@@ -536,6 +551,90 @@ func _synth_ui_click() -> AudioStreamWAV:
 		var freq: float = 420.0 + 240.0 * exp(-t * 55.0)
 		phase += TAU * freq / float(_sample_rate)
 		samples[i] = sin(phase) * env * 0.65
+	return _make_wav(samples)
+
+
+func _synth_store_metal() -> AudioStreamWAV:
+	# Heavy resonant iron/steel ingot clang with inharmonic metallic partials
+	var duration: float = 0.36
+	var n: int = int(duration * _sample_rate)
+	var samples := PackedFloat32Array()
+	samples.resize(n)
+	for i in range(n):
+		var t: float = float(i) / float(_sample_rate)
+		var attack: float = minf(1.0, t / 0.0025)
+		var ring_main: float = (
+			sin(TAU * 312.0 * t) * 0.42 * exp(-t * 9.5)
+			+ sin(TAU * 548.0 * t) * 0.34 * exp(-t * 11.5)
+			+ sin(TAU * 886.0 * t) * 0.24 * exp(-t * 14.0)
+			+ sin(TAU * 1365.0 * t) * 0.16 * exp(-t * 19.0)
+			+ sin(TAU * 1980.0 * t) * 0.10 * exp(-t * 25.0)
+		)
+		var impact: float = (sin(TAU * 118.0 * t) * 0.55 + _rng.randf_range(-0.35, 0.35)) * exp(-t * 48.0)
+		var t2: float = t - 0.055
+		var clink2: float = 0.0
+		if t2 >= 0.0:
+			clink2 = (
+				sin(TAU * 424.0 * t2) * 0.22 * exp(-t2 * 13.0)
+				+ sin(TAU * 736.0 * t2) * 0.16 * exp(-t2 * 16.0)
+			) * minf(1.0, t2 / 0.002)
+		samples[i] = (ring_main + impact + clink2) * attack * 0.78
+	return _make_wav(samples)
+
+
+func _synth_store_timber() -> AudioStreamWAV:
+	# Hollow dry wood knock / stacked plank double-thud
+	var duration: float = 0.25
+	var n: int = int(duration * _sample_rate)
+	var samples := PackedFloat32Array()
+	samples.resize(n)
+	var lp: float = 0.0
+	for i in range(n):
+		var t: float = float(i) / float(_sample_rate)
+		lp = lerpf(lp, _rng.randf_range(-1.0, 1.0), 0.38)
+		var env1: float = minf(1.0, t / 0.003) * exp(-t * 28.0)
+		var wood1: float = (
+			sin(TAU * 148.0 * t) * 0.55
+			+ sin(TAU * 296.0 * t) * 0.32
+			+ sin(TAU * 472.0 * t) * 0.16
+			+ lp * 0.28 * exp(-t * 40.0)
+		) * env1
+		var t2: float = t - 0.068
+		var wood2: float = 0.0
+		if t2 >= 0.0:
+			var env2: float = minf(1.0, t2 / 0.003) * exp(-t2 * 32.0)
+			wood2 = (
+				sin(TAU * 172.0 * t2) * 0.45
+				+ sin(TAU * 344.0 * t2) * 0.26
+				+ sin(TAU * 535.0 * t2) * 0.14
+			) * env2
+		samples[i] = (wood1 + wood2 * 0.75) * 0.85
+	return _make_wav(samples)
+
+
+func _synth_store_grain() -> AudioStreamWAV:
+	# Crisp burlap sack settle & dry grain rustle
+	var duration: float = 0.28
+	var n: int = int(duration * _sample_rate)
+	var samples := PackedFloat32Array()
+	samples.resize(n)
+	var prev: float = 0.0
+	var bp: float = 0.0
+	for i in range(n):
+		var t: float = float(i) / float(_sample_rate)
+		var white: float = _rng.randf_range(-1.0, 1.0)
+		# Simple high-pass then low-pass for crisp dry burlap/grain band
+		var hp: float = white - prev * 0.72
+		prev = white
+		bp = lerpf(bp, hp, 0.42)
+		var env1: float = minf(1.0, t / 0.015) * exp(-t * 16.0)
+		var t2: float = t - 0.085
+		var env2: float = 0.0
+		if t2 >= 0.0:
+			env2 = minf(1.0, t2 / 0.012) * exp(-t2 * 18.0) * 0.72
+		var grain_mod: float = 0.72 + 0.28 * sin(TAU * 58.0 * t)
+		var sack_thump: float = sin(TAU * 96.0 * t) * exp(-t * 36.0) * 0.22
+		samples[i] = (bp * (env1 + env2) * grain_mod * 0.88 + sack_thump) * 0.9
 	return _make_wav(samples)
 
 

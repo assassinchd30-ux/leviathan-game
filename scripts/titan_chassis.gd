@@ -17,6 +17,7 @@ signal steel_changed(total_steel: int)
 signal relics_changed(total_relics: int)
 signal furnace_upgraded(new_tier: int, tier_name: String)
 signal deck_floors_changed(unlocked_count: int, active_idx: int)
+signal logistics_changed
 signal worker_promoted(slot_index: int, new_title: String)
 signal crew_economy_changed(current_food: float, max_food_val: float, total_eggs: int, total_forage: int, current_morale: float, max_morale_val: float)
 signal crew_speech_event(event_key: String)
@@ -39,6 +40,7 @@ const CREW_ECONOMY_CONFIG_PATH: String = "res://data/crew_economy_config.json"
 const INDUSTRY_CREW_CONFIG_PATH: String = "res://data/industry_crew_config.json"
 const DIPLOMACY_CONFIG_PATH: String = "res://data/diplomacy_upgrades_config.json"
 const DECK_EXPANSION_CONFIG_PATH: String = "res://data/deck_expansion_config.json"
+const LOGISTICS_HOUSING_CONFIG_PATH: String = "res://data/logistics_housing_config.json"
 
 var deck_elevation_y: float = -52.0
 var hull_padding: float = 48.0
@@ -54,6 +56,22 @@ var planks: int = 0
 var ore: int = 0
 var steel: int = 0
 var relics: int = 0
+var base_max_lumber: int = 120
+var base_max_planks: int = 60
+var base_max_ore: int = 80
+var base_max_steel: int = 40
+var base_max_food: float = 100.0
+var max_lumber: int = 120
+var max_planks: int = 60
+var max_ore: int = 80
+var max_steel: int = 40
+var base_worker_cap: int = 3
+var max_workers: int = 3
+var base_squad_cap: int = 4
+var max_squad: int = 4
+var worker_induct_lumber_cost: int = 12
+var worker_induct_food_cost: float = 15.0
+var has_marketplace: bool = false
 var furnace_tier: int = 1
 var furnace_coal_burn_multiplier: float = 1.0
 var _furnace_tiers: Array[Dictionary] = []
@@ -420,6 +438,33 @@ func load_config() -> void:
 			if eb_entry is Dictionary:
 				_building_configs[str(eb_key)] = (eb_entry as Dictionary).duplicate(true)
 
+	# Crew Quarters, Granary Stockpiles & Deck Marketplace config
+	var log_cfg: Dictionary = _read_json_dict(LOGISTICS_HOUSING_CONFIG_PATH)
+	var housing_raw: Variant = log_cfg.get("housing", {})
+	var housing: Dictionary = housing_raw if housing_raw is Dictionary else {}
+	base_worker_cap = maxi(1, int(housing.get("base_worker_cap", base_worker_cap)))
+	worker_count = clampi(int(housing.get("starting_workers", worker_count)), 1, base_worker_cap)
+	base_squad_cap = maxi(1, int(housing.get("base_squad_cap", base_squad_cap)))
+	worker_induct_lumber_cost = maxi(0, int(housing.get("worker_induct_lumber_cost", worker_induct_lumber_cost)))
+	worker_induct_food_cost = maxf(0.0, float(housing.get("worker_induct_food_cost", worker_induct_food_cost)))
+
+	var storage_raw: Variant = log_cfg.get("storage", {})
+	var storage: Dictionary = storage_raw if storage_raw is Dictionary else {}
+	base_max_lumber = maxi(20, int(storage.get("base_max_lumber", base_max_lumber)))
+	base_max_planks = maxi(10, int(storage.get("base_max_planks", base_max_planks)))
+	base_max_ore = maxi(20, int(storage.get("base_max_ore", base_max_ore)))
+	base_max_steel = maxi(10, int(storage.get("base_max_steel", base_max_steel)))
+	base_max_food = maxf(40.0, float(storage.get("base_max_food", max_food)))
+
+	var log_bldgs_raw: Variant = log_cfg.get("buildings", {})
+	if log_bldgs_raw is Dictionary:
+		for lb_key in (log_bldgs_raw as Dictionary).keys():
+			var lb_entry: Variant = (log_bldgs_raw as Dictionary)[lb_key]
+			if lb_entry is Dictionary:
+				_building_configs[str(lb_key)] = (lb_entry as Dictionary).duplicate(true)
+
+	_recalculate_logistics_and_housing()
+	_ensure_worker_roster()
 	apply_furnace_tier(1, false)
 
 
@@ -707,6 +752,8 @@ func try_place_building(building_id: String, origin: Vector2i, rot_steps: int = 
 	_placed_buildings.append(bldg)
 	_refresh_building_floor_visuals()
 	_recalculate_balance()
+	_recalculate_logistics_and_housing()
+	_update_granary_visuals()
 	_kick_idle_buildings()
 
 	return { "ok": true, "building": bldg }
@@ -776,21 +823,24 @@ func _demolish_building_instance(bldg: DeckBuilding) -> Dictionary:
 	_placed_buildings.erase(bldg)
 	bldg.queue_free()
 
+	_recalculate_logistics_and_housing()
+
 	if refund_lumber > 0:
-		lumber += refund_lumber
+		lumber = mini(max_lumber, lumber + refund_lumber)
 		lumber_changed.emit(lumber)
 	if refund_planks > 0:
-		planks += refund_planks
+		planks = mini(max_planks, planks + refund_planks)
 		planks_changed.emit(planks)
 	if refund_ore > 0:
-		ore += refund_ore
+		ore = mini(max_ore, ore + refund_ore)
 		ore_changed.emit(ore)
 	if refund_steel > 0:
-		steel += refund_steel
+		steel = mini(max_steel, steel + refund_steel)
 		steel_changed.emit(steel)
 	if refund_lumber > 0 or refund_planks > 0 or refund_ore > 0 or refund_steel > 0:
 		_kick_idle_buildings()
 
+	_update_granary_visuals()
 	_recalculate_balance()
 	return {
 		"ok": true,
@@ -800,6 +850,98 @@ func _demolish_building_instance(bldg: DeckBuilding) -> Dictionary:
 		"refund_ore": refund_ore,
 		"refund_steel": refund_steel,
 	}
+
+
+func _recalculate_logistics_and_housing() -> void:
+	var w_bonus: int = 0
+	var s_bonus: int = 0
+	var f_bonus: float = 0.0
+	var l_bonus: int = 0
+	var p_bonus: int = 0
+	var o_bonus: int = 0
+	var st_bonus: int = 0
+	var market_present: bool = false
+
+	for bldg in _placed_buildings:
+		if not is_instance_valid(bldg):
+			continue
+		w_bonus += bldg.worker_cap_bonus
+		s_bonus += bldg.squad_cap_bonus
+		f_bonus += bldg.max_food_bonus
+		l_bonus += bldg.max_lumber_bonus
+		p_bonus += bldg.max_planks_bonus
+		o_bonus += bldg.max_ore_bonus
+		st_bonus += bldg.max_steel_bonus
+		if bldg.unlocks_market:
+			market_present = true
+
+	max_workers = maxi(1, base_worker_cap + w_bonus)
+	max_squad = maxi(1, base_squad_cap + s_bonus)
+	max_food = maxf(20.0, base_max_food + f_bonus)
+	max_lumber = maxi(20, base_max_lumber + l_bonus)
+	max_planks = maxi(10, base_max_planks + p_bonus)
+	max_ore = maxi(20, base_max_ore + o_bonus)
+	max_steel = maxi(10, base_max_steel + st_bonus)
+	has_marketplace = market_present
+
+	# Clamp current food to updated max_food cleanly without destroying existing overflow cargo harshly
+	food = minf(food, max_food)
+	lumber = mini(lumber, max_lumber)
+	planks = mini(planks, max_planks)
+	ore = mini(ore, max_ore)
+	steel = mini(steel, max_steel)
+
+	lumber_changed.emit(lumber)
+	planks_changed.emit(planks)
+	ore_changed.emit(ore)
+	steel_changed.emit(steel)
+	_emit_crew_economy()
+	logistics_changed.emit()
+
+
+func _update_granary_visuals() -> void:
+	var food_ratio: float = clampf(food / maxf(1.0, max_food), 0.0, 1.0)
+	var wood_ratio: float = clampf(
+		float(lumber + planks * 2) / maxf(1.0, float(max_lumber + max_planks * 2)),
+		0.0,
+		1.0
+	)
+	var metal_ratio: float = clampf(
+		float(ore + steel * 2) / maxf(1.0, float(max_ore + max_steel * 2)),
+		0.0,
+		1.0
+	)
+	for bldg in _placed_buildings:
+		if is_instance_valid(bldg) and bldg.building_id == "granary_stockpile":
+			bldg.set_granary_fill(food_ratio, wood_ratio, metal_ratio)
+
+
+func try_induct_worker() -> Dictionary:
+	if worker_count >= max_workers:
+		return {
+			"ok": false,
+			"reason": "Worker cap full (%d/%d) — build Crew Quarters!" % [worker_count, max_workers],
+		}
+	if lumber < worker_induct_lumber_cost or food < worker_induct_food_cost:
+		return {
+			"ok": false,
+			"reason": "Induct Worker needs %dL & %d Food" % [worker_induct_lumber_cost, int(round(worker_induct_food_cost))],
+		}
+
+	if worker_induct_lumber_cost > 0:
+		lumber = maxi(0, lumber - worker_induct_lumber_cost)
+		lumber_changed.emit(lumber)
+	if worker_induct_food_cost > 0.0:
+		food = maxf(0.0, food - worker_induct_food_cost)
+		_emit_crew_economy()
+
+	worker_count += 1
+	_ensure_worker_roster()
+	if anchor_state == AnchorState.ANCHORED:
+		_pending_worker_spawns += 1
+	_update_granary_visuals()
+	logistics_changed.emit()
+	return { "ok": true, "worker_count": worker_count, "max_workers": max_workers }
 
 
 func tick_turrets(
@@ -1033,38 +1175,54 @@ func spend_resource_amount(res_type: String, amount: float) -> bool:
 			_emit_crew_economy()
 		_:
 			return false
+	_update_granary_visuals()
 	return true
 
 
-func add_resource_amount(res_type: String, amount: float) -> void:
+func add_resource_amount(res_type: String, amount: float, play_sfx: bool = true) -> void:
 	if amount <= 0.0:
 		return
 	match res_type:
 		"coal":
 			coal = minf(max_coal, coal + amount)
 			coal_changed.emit(coal, max_coal)
+			if play_sfx:
+				AudioManager.play_storage_sfx("coal")
 			_kick_idle_buildings()
 		"lumber":
-			lumber += int(round(amount))
+			lumber = mini(max_lumber, lumber + int(round(amount)))
 			lumber_changed.emit(lumber)
+			if play_sfx:
+				AudioManager.play_storage_sfx("lumber")
 			_kick_idle_buildings()
 		"planks":
-			planks += int(round(amount))
+			planks = mini(max_planks, planks + int(round(amount)))
 			planks_changed.emit(planks)
+			if play_sfx:
+				AudioManager.play_storage_sfx("planks")
 		"ore":
-			ore += int(round(amount))
+			ore = mini(max_ore, ore + int(round(amount)))
 			ore_changed.emit(ore)
+			if play_sfx:
+				AudioManager.play_storage_sfx("ore")
 			_kick_idle_buildings()
 		"steel":
-			steel += int(round(amount))
+			steel = mini(max_steel, steel + int(round(amount)))
 			steel_changed.emit(steel)
+			if play_sfx:
+				AudioManager.play_storage_sfx("steel")
 		"relics":
 			relics += int(round(amount))
 			relics_changed.emit(relics)
+			if play_sfx:
+				AudioManager.play_storage_sfx("relics")
 		"food":
 			food = minf(max_food, food + amount)
 			_hungry_notified = false
 			_emit_crew_economy()
+			if play_sfx:
+				AudioManager.play_storage_sfx("food")
+	_update_granary_visuals()
 
 
 func get_worker_speed_multiplier() -> float:
@@ -1097,11 +1255,11 @@ func _emit_crew_economy() -> void:
 
 func _kick_idle_buildings() -> void:
 	for bldg in _placed_buildings:
-		if not is_instance_valid(bldg) or bldg.is_producing or bldg.is_turret:
+		if not is_instance_valid(bldg) or bldg.is_producing or bldg.is_turret or bldg.is_utility:
 			continue
 
 		if bldg.building_id == "sawmill":
-			if lumber >= bldg.input_lumber:
+			if lumber >= bldg.input_lumber and planks < max_planks:
 				lumber -= bldg.input_lumber
 				lumber_changed.emit(lumber)
 				bldg.start_cycle()
@@ -1121,14 +1279,14 @@ func _kick_idle_buildings() -> void:
 				_emit_crew_economy()
 				bldg.start_cycle()
 		elif bldg.building_id == "smeltery":
-			if ore >= bldg.input_ore and coal >= bldg.input_coal:
+			if ore >= bldg.input_ore and coal >= bldg.input_coal and steel < max_steel:
 				ore -= bldg.input_ore
 				coal = maxf(0.0, coal - bldg.input_coal)
 				ore_changed.emit(ore)
 				coal_changed.emit(coal, max_coal)
 				bldg.start_cycle()
 		elif bldg.building_id == "heavy_armory":
-			if lumber >= bldg.input_lumber and ore >= bldg.input_ore:
+			if lumber >= bldg.input_lumber and ore >= bldg.input_ore and (steel < max_steel or planks < max_planks):
 				lumber -= bldg.input_lumber
 				ore -= bldg.input_ore
 				lumber_changed.emit(lumber)
@@ -1155,14 +1313,14 @@ func _on_building_production_completed(building: DeckBuilding) -> void:
 		return
 
 	if building.output_planks > 0:
-		planks += building.output_planks + story_production_bonus
+		planks = mini(max_planks, planks + building.output_planks + story_production_bonus)
 		planks_changed.emit(planks)
-		AudioManager.play_sfx("deposit_chime")
+		AudioManager.play_storage_sfx("planks")
 
 	if building.output_eggs > 0:
 		eggs += building.output_eggs + story_production_bonus
 		_emit_crew_economy()
-		AudioManager.play_sfx("deposit_chime")
+		AudioManager.play_storage_sfx("eggs")
 
 	if building.output_rations > 0:
 		var ration_count: int = building.output_rations + story_production_bonus
@@ -1170,14 +1328,15 @@ func _on_building_production_completed(building: DeckBuilding) -> void:
 		morale = minf(max_morale, morale + ration_morale_bonus * float(ration_count))
 		_hungry_notified = false
 		_emit_crew_economy()
-		AudioManager.play_sfx("deposit_chime")
+		AudioManager.play_storage_sfx("food")
 		crew_speech_event.emit("rations_served")
 
 	if building.output_steel > 0:
-		steel += building.output_steel + story_production_bonus
+		steel = mini(max_steel, steel + building.output_steel + story_production_bonus)
 		steel_changed.emit(steel)
-		AudioManager.play_sfx("deposit_chime")
+		AudioManager.play_storage_sfx("steel")
 
+	_update_granary_visuals()
 	_kick_idle_buildings()
 
 
@@ -1283,6 +1442,7 @@ func spend_resources(lumber_cost: int, planks_cost: int) -> bool:
 	if planks_cost > 0:
 		planks -= planks_cost
 		planks_changed.emit(planks)
+	_update_granary_visuals()
 	return true
 
 
@@ -1291,21 +1451,25 @@ func award_salvage(add_coal: float, add_lumber: int, add_planks: int) -> void:
 		coal = minf(max_coal, coal + add_coal)
 		coal_changed.emit(coal, max_coal)
 	if add_lumber > 0:
-		lumber += add_lumber
+		lumber = mini(max_lumber, lumber + add_lumber)
 		lumber_changed.emit(lumber)
+		AudioManager.play_storage_sfx("lumber")
 		_kick_idle_buildings()
 	if add_planks > 0:
-		planks += add_planks
+		planks = mini(max_planks, planks + add_planks)
 		planks_changed.emit(planks)
+		AudioManager.play_storage_sfx("planks")
+	_update_granary_visuals()
 
 
 func restore_checkpoint_resources(cp_coal: float, cp_lumber: int, cp_planks: int) -> void:
 	coal = clampf(cp_coal, 0.0, max_coal)
-	lumber = maxi(0, cp_lumber)
-	planks = maxi(0, cp_planks)
+	lumber = clampi(cp_lumber, 0, max_lumber)
+	planks = clampi(cp_planks, 0, max_planks)
 	coal_changed.emit(coal, max_coal)
 	lumber_changed.emit(lumber)
 	planks_changed.emit(planks)
+	_update_granary_visuals()
 	_kick_idle_buildings()
 
 
@@ -1376,6 +1540,14 @@ func serialize_state() -> Dictionary:
 		"furnace_tier": furnace_tier,
 		"unlocked_floors": unlocked_floors,
 		"active_floor": active_floor,
+		"worker_count": worker_count,
+		"storage_caps": {
+			"lumber": max_lumber,
+			"planks": max_planks,
+			"ore": max_ore,
+			"steel": max_steel,
+			"food": max_food,
+		},
 		"sector_coal_burn_multiplier": sector_coal_burn_multiplier,
 		"food": food,
 		"max_food": max_food,
@@ -1426,8 +1598,9 @@ func restore_state(data: Dictionary) -> void:
 	ore = maxi(0, int(data.get("ore", 0)))
 	steel = maxi(0, int(data.get("steel", 0)))
 	relics = maxi(0, int(data.get("relics", 0)))
+	worker_count = maxi(1, int(data.get("worker_count", base_worker_cap)))
 	sector_coal_burn_multiplier = maxf(0.25, float(data.get("sector_coal_burn_multiplier", 1.0)))
-	max_food = maxf(10.0, float(data.get("max_food", max_food)))
+	max_food = maxf(10.0, float(data.get("max_food", base_max_food)))
 	food = clampf(float(data.get("food", 40.0)), 0.0, max_food)
 	eggs = maxi(0, int(data.get("eggs", 2)))
 	forage = maxi(0, int(data.get("forage", 4)))
@@ -1558,6 +1731,10 @@ func restore_state(data: Dictionary) -> void:
 	deck_floors_changed.emit(unlocked_floors, active_floor)
 	_heavy_tilt_notified = true
 	_recalculate_balance()
+	_recalculate_logistics_and_housing()
+	worker_count = clampi(worker_count, 1, max_workers)
+	_ensure_worker_roster()
+	_update_granary_visuals()
 	rotation = float(data.get("rotation", _target_tilt_rad))
 
 	# Restore active Workers
@@ -1919,21 +2096,22 @@ func _credit_harvested_resource(resource_type: String, amount: int) -> void:
 	if resource_type == "coal":
 		coal = minf(max_coal, coal + float(amount))
 		coal_changed.emit(coal, max_coal)
-		AudioManager.play_sfx("deposit_chime")
+		AudioManager.play_storage_sfx("coal")
 		_kick_idle_buildings()
 	elif resource_type == "ore":
-		ore += amount
+		ore = mini(max_ore, ore + amount)
 		ore_changed.emit(ore)
-		AudioManager.play_sfx("deposit_chime")
+		AudioManager.play_storage_sfx("ore")
 		_kick_idle_buildings()
 	else:
-		lumber += amount
+		lumber = mini(max_lumber, lumber + amount)
 		lumber_changed.emit(lumber)
 		if forage_per_timber_trip > 0:
 			forage += forage_per_timber_trip
 			_emit_crew_economy()
-		AudioManager.play_sfx("deposit_chime")
+		AudioManager.play_storage_sfx("lumber")
 		_kick_idle_buildings()
+	_update_granary_visuals()
 
 
 func _on_worker_resource_deposited(worker: DeckWorker, resource_type: String, amount: int) -> void:

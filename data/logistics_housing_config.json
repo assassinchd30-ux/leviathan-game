@@ -1,0 +1,146 @@
+{
+  "housing": {
+    "base_worker_cap": 3,
+    "starting_workers": 3,
+    "base_squad_cap": 4,
+    "worker_induct_lumber_cost": 12,
+    "worker_induct_food_cost": 15.0
+  },
+  "storage": {
+    "base_max_lumber": 120,
+    "base_max_planks": 60,
+    "base_max_ore": 80,
+    "base_max_steel": 40,
+    "base_max_food": 100.0
+  },
+  "market": {
+    "rate_refresh_interval_sec": 35.0,
+    "min_rate_multiplier": 0.75,
+    "max_rate_multiplier": 1.35,
+    "sell_return_ratio": 0.78,
+    "commodities": [
+      {
+        "id": "coal",
+        "label": "Coal Fuel",
+        "resource_type": "coal",
+        "batch_amount": 18,
+        "currency_type": "planks",
+        "base_buy_cost": 4
+      },
+      {
+        "id": "lumber",
+        "label": "Timber Lumber",
+        "resource_type": "lumber",
+        "batch_amount": 20,
+        "currency_type": "coal",
+        "base_buy_cost": 9
+      },
+      {
+        "id": "planks",
+        "label": "Milled Planks",
+        "resource_type": "planks",
+        "batch_amount": 6,
+        "currency_type": "coal",
+        "base_buy_cost": 10
+      },
+      {
+        "id": "ore",
+        "label": "Iron Ore",
+        "resource_type": "ore",
+        "batch_amount": 12,
+        "currency_type": "coal",
+        "base_buy_cost": 11
+      },
+      {
+        "id": "steel",
+        "label": "Steel Plates",
+        "resource_type": "steel",
+        "batch_amount": 3,
+        "currency_type": "coal",
+        "base_buy_cost": 15
+      },
+      {
+        "id": "food",
+        "label": "Hot Rations",
+        "resource_type": "food",
+        "batch_amount": 24,
+        "currency_type": "coal",
+        "base_buy_cost": 8
+      }
+    ]
+  },
+  "buildings": {
+    "crew_quarters": {
+      "display_name": "Crew Quarters",
+      "shape_label": "2x2",
+      "footprint_x": 2,
+      "footprint_y": 2,
+      "cells": [[0, 0], [1, 0], [0, 1], [1, 1]],
+      "rotatable": false,
+      "lumber_cost": 16,
+      "planks_cost": 4,
+      "ore_cost": 0,
+      "steel_cost": 0,
+      "weight_tons": 9.0,
+      "is_utility": true,
+      "worker_cap_bonus": 2,
+      "squad_cap_bonus": 3,
+      "colors": {
+        "roof": "#2E2B2A",
+        "wall_left": "#222021",
+        "wall_right": "#19181A",
+        "outline": "#F4EFE6",
+        "accent": "#C88A6B",
+        "furnace_glow": "#F2C38B"
+      }
+    },
+    "granary_stockpile": {
+      "display_name": "Granary Stockpile",
+      "shape_label": "3x2",
+      "footprint_x": 3,
+      "footprint_y": 2,
+      "cells": [[0, 0], [1, 0], [2, 0], [0, 1], [1, 1], [2, 1]],
+      "rotatable": true,
+      "lumber_cost": 20,
+      "planks_cost": 6,
+      "ore_cost": 0,
+      "steel_cost": 0,
+      "weight_tons": 14.0,
+      "is_utility": true,
+      "max_food_bonus": 60.0,
+      "max_lumber_bonus": 100,
+      "max_planks_bonus": 50,
+      "max_ore_bonus": 70,
+      "max_steel_bonus": 35,
+      "colors": {
+        "roof": "#2A2B26",
+        "wall_left": "#20221E",
+        "wall_right": "#171917",
+        "outline": "#F4EFE6",
+        "accent": "#C88A6B"
+      }
+    },
+    "deck_marketplace": {
+      "display_name": "Deck Marketplace",
+      "shape_label": "L3",
+      "footprint_x": 2,
+      "footprint_y": 2,
+      "cells": [[0, 0], [1, 0], [0, 1]],
+      "rotatable": true,
+      "lumber_cost": 18,
+      "planks_cost": 6,
+      "ore_cost": 0,
+      "steel_cost": 1,
+      "weight_tons": 10.0,
+      "is_utility": true,
+      "unlocks_market": true,
+      "colors": {
+        "roof": "#332926",
+        "wall_left": "#261F1E",
+        "wall_right": "#1B1718",
+        "outline": "#F4EFE6",
+        "accent": "#C88A6B"
+      }
+    }
+  }
+}

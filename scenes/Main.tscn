@@ -308,11 +308,11 @@ text = "LUMBER"
 layout_mode = 2
 mouse_filter = 2
 theme_override_colors/font_color = Color(0.956863, 0.937255, 0.901961, 1)
-theme_override_font_sizes/font_size = 19
-text = "0"
+theme_override_font_sizes/font_size = 15
+text = "0/120"
 
 [node name="PlanksPanel" type="PanelContainer" parent="HudLayer/SafeAreaMargin/TopLeftHud/TopRow1"]
-custom_minimum_size = Vector2(76, 0)
+custom_minimum_size = Vector2(78, 0)
 layout_mode = 2
 size_flags_vertical = 0
 mouse_filter = 2
@@ -334,11 +334,11 @@ text = "PLANKS"
 layout_mode = 2
 mouse_filter = 2
 theme_override_colors/font_color = Color(0.956863, 0.937255, 0.901961, 1)
-theme_override_font_sizes/font_size = 19
-text = "0"
+theme_override_font_sizes/font_size = 15
+text = "0/60"
 
 [node name="OrePanel" type="PanelContainer" parent="HudLayer/SafeAreaMargin/TopLeftHud/TopRow1"]
-custom_minimum_size = Vector2(72, 0)
+custom_minimum_size = Vector2(74, 0)
 layout_mode = 2
 size_flags_vertical = 0
 mouse_filter = 2
@@ -360,11 +360,11 @@ text = "ORE"
 layout_mode = 2
 mouse_filter = 2
 theme_override_colors/font_color = Color(0.956863, 0.937255, 0.901961, 1)
-theme_override_font_sizes/font_size = 19
-text = "0"
+theme_override_font_sizes/font_size = 15
+text = "0/80"
 
 [node name="SteelPanel" type="PanelContainer" parent="HudLayer/SafeAreaMargin/TopLeftHud/TopRow1"]
-custom_minimum_size = Vector2(76, 0)
+custom_minimum_size = Vector2(74, 0)
 layout_mode = 2
 size_flags_vertical = 0
 mouse_filter = 2
@@ -386,8 +386,8 @@ text = "STEEL"
 layout_mode = 2
 mouse_filter = 2
 theme_override_colors/font_color = Color(0.956863, 0.937255, 0.901961, 1)
-theme_override_font_sizes/font_size = 19
-text = "0"
+theme_override_font_sizes/font_size = 15
+text = "0/40"
 
 [node name="TopRow2" type="HBoxContainer" parent="HudLayer/SafeAreaMargin/TopLeftHud"]
 layout_mode = 2
@@ -434,7 +434,7 @@ theme_override_font_sizes/font_size = 12
 text = "Eggs 2  |  Forage 4"
 
 [node name="MoralePanel" type="PanelContainer" parent="HudLayer/SafeAreaMargin/TopLeftHud/TopRow2"]
-custom_minimum_size = Vector2(92, 0)
+custom_minimum_size = Vector2(84, 0)
 layout_mode = 2
 size_flags_vertical = 0
 mouse_filter = 2
@@ -456,11 +456,11 @@ text = "MORALE"
 layout_mode = 2
 mouse_filter = 2
 theme_override_colors/font_color = Color(0.956863, 0.937255, 0.901961, 1)
-theme_override_font_sizes/font_size = 19
+theme_override_font_sizes/font_size = 17
 text = "75%"
 
 [node name="RelicsPanel" type="PanelContainer" parent="HudLayer/SafeAreaMargin/TopLeftHud/TopRow2"]
-custom_minimum_size = Vector2(74, 0)
+custom_minimum_size = Vector2(64, 0)
 layout_mode = 2
 size_flags_vertical = 0
 mouse_filter = 2
@@ -482,11 +482,11 @@ text = "RELICS"
 layout_mode = 2
 mouse_filter = 2
 theme_override_colors/font_color = Color(0.956863, 0.937255, 0.901961, 1)
-theme_override_font_sizes/font_size = 19
+theme_override_font_sizes/font_size = 17
 text = "0"
 
 [node name="FurnacePanel" type="PanelContainer" parent="HudLayer/SafeAreaMargin/TopLeftHud/TopRow2"]
-custom_minimum_size = Vector2(72, 0)
+custom_minimum_size = Vector2(62, 0)
 layout_mode = 2
 size_flags_vertical = 0
 mouse_filter = 2
@@ -508,11 +508,37 @@ text = "CORE"
 layout_mode = 2
 mouse_filter = 2
 theme_override_colors/font_color = Color(0.956863, 0.937255, 0.901961, 1)
-theme_override_font_sizes/font_size = 19
+theme_override_font_sizes/font_size = 17
 text = "T1"
 
+[node name="CrewCapPanel" type="PanelContainer" parent="HudLayer/SafeAreaMargin/TopLeftHud/TopRow2"]
+custom_minimum_size = Vector2(126, 0)
+layout_mode = 2
+size_flags_vertical = 0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_badge")
+
+[node name="CrewCapVBox" type="VBoxContainer" parent="HudLayer/SafeAreaMargin/TopLeftHud/TopRow2/CrewCapPanel"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 2
+
+[node name="CrewCapTitleLabel" type="Label" parent="HudLayer/SafeAreaMargin/TopLeftHud/TopRow2/CrewCapPanel/CrewCapVBox"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.784314, 0.541176, 0.419608, 1)
+theme_override_font_sizes/font_size = 13
+text = "CREW / SQUAD"
+
+[node name="CrewCapValueLabel" type="Label" parent="HudLayer/SafeAreaMargin/TopLeftHud/TopRow2/CrewCapPanel/CrewCapVBox"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.956863, 0.937255, 0.901961, 1)
+theme_override_font_sizes/font_size = 15
+text = "W 3/3  •  S 0/4"
+
 [node name="TileCoordPanel" type="PanelContainer" parent="HudLayer/SafeAreaMargin/TopLeftHud/TopRow2"]
-custom_minimum_size = Vector2(96, 0)
+custom_minimum_size = Vector2(88, 0)
 layout_mode = 2
 size_flags_vertical = 0
 mouse_filter = 2
@@ -522,8 +548,8 @@ theme_override_styles/panel = SubResource("StyleBoxFlat_badge")
 layout_mode = 2
 mouse_filter = 2
 theme_override_colors/font_color = Color(0.956863, 0.937255, 0.901961, 1)
-theme_override_font_sizes/font_size = 18
-text = "Tile: --"
+theme_override_font_sizes/font_size = 16
+text = "F1: --"
 
 [node name="StatusAlertPanel" type="PanelContainer" parent="HudLayer/SafeAreaMargin/TopLeftHud"]
 visible = false
@@ -617,6 +643,20 @@ layout_mode = 2
 size_flags_horizontal = 8
 mouse_filter = 2
 theme_override_constants/separation = 6
+
+[node name="MarketButton" type="Button" parent="HudLayer/SafeAreaMargin/TopRightHud/TopRightRow"]
+custom_minimum_size = Vector2(102, 54)
+layout_mode = 2
+focus_mode = 0
+theme_override_colors/font_color = Color(0.956863, 0.937255, 0.901961, 1)
+theme_override_colors/font_hover_color = Color(0.956863, 0.937255, 0.901961, 1)
+theme_override_colors/font_pressed_color = Color(0.0784314, 0.0823529, 0.0941176, 1)
+theme_override_font_sizes/font_size = 17
+theme_override_styles/normal = SubResource("StyleBoxFlat_btn_normal")
+theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_pressed")
+theme_override_styles/disabled = SubResource("StyleBoxFlat_btn_disabled")
+text = "Market"
 
 [node name="CommsToggleButton" type="Button" parent="HudLayer/SafeAreaMargin/TopRightHud/TopRightRow"]
 custom_minimum_size = Vector2(118, 54)
@@ -825,7 +865,7 @@ theme_override_styles/disabled = SubResource("StyleBoxFlat_btn_disabled")
 text = "Autocannon Sp (3P 2S)"
 
 [node name="BuildBroadsideButton" type="Button" parent="HudLayer/SafeAreaMargin/BottomLeftHud/BuildDrawerPanel/BuildDrawerGrid"]
-custom_minimum_size = Vector2(224, 44)
+custom_minimum_size = Vector2(224, 40)
 layout_mode = 2
 focus_mode = 0
 toggle_mode = true
@@ -833,15 +873,15 @@ theme_override_colors/font_color = Color(0.956863, 0.937255, 0.901961, 1)
 theme_override_colors/font_hover_color = Color(0.956863, 0.937255, 0.901961, 1)
 theme_override_colors/font_pressed_color = Color(0.0784314, 0.0823529, 0.0941176, 1)
 theme_override_colors/font_hover_pressed_color = Color(0.0784314, 0.0823529, 0.0941176, 1)
-theme_override_font_sizes/font_size = 15
+theme_override_font_sizes/font_size = 14
 theme_override_styles/normal = SubResource("StyleBoxFlat_squad_btn")
 theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
 theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_pressed")
 theme_override_styles/disabled = SubResource("StyleBoxFlat_btn_disabled")
 text = "Broadside Sp (4P 4S)"
 
-[node name="DemolishButton" type="Button" parent="HudLayer/SafeAreaMargin/BottomLeftHud/BuildDrawerPanel/BuildDrawerGrid"]
-custom_minimum_size = Vector2(224, 44)
+[node name="BuildQuartersButton" type="Button" parent="HudLayer/SafeAreaMargin/BottomLeftHud/BuildDrawerPanel/BuildDrawerGrid"]
+custom_minimum_size = Vector2(224, 40)
 layout_mode = 2
 focus_mode = 0
 toggle_mode = true
@@ -849,7 +889,55 @@ theme_override_colors/font_color = Color(0.956863, 0.937255, 0.901961, 1)
 theme_override_colors/font_hover_color = Color(0.956863, 0.937255, 0.901961, 1)
 theme_override_colors/font_pressed_color = Color(0.0784314, 0.0823529, 0.0941176, 1)
 theme_override_colors/font_hover_pressed_color = Color(0.0784314, 0.0823529, 0.0941176, 1)
-theme_override_font_sizes/font_size = 15
+theme_override_font_sizes/font_size = 14
+theme_override_styles/normal = SubResource("StyleBoxFlat_squad_btn")
+theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_pressed")
+theme_override_styles/disabled = SubResource("StyleBoxFlat_btn_disabled")
+text = "Quarters 2x2 (16L 4P)"
+
+[node name="BuildGranaryButton" type="Button" parent="HudLayer/SafeAreaMargin/BottomLeftHud/BuildDrawerPanel/BuildDrawerGrid"]
+custom_minimum_size = Vector2(224, 40)
+layout_mode = 2
+focus_mode = 0
+toggle_mode = true
+theme_override_colors/font_color = Color(0.956863, 0.937255, 0.901961, 1)
+theme_override_colors/font_hover_color = Color(0.956863, 0.937255, 0.901961, 1)
+theme_override_colors/font_pressed_color = Color(0.0784314, 0.0823529, 0.0941176, 1)
+theme_override_colors/font_hover_pressed_color = Color(0.0784314, 0.0823529, 0.0941176, 1)
+theme_override_font_sizes/font_size = 14
+theme_override_styles/normal = SubResource("StyleBoxFlat_squad_btn")
+theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_pressed")
+theme_override_styles/disabled = SubResource("StyleBoxFlat_btn_disabled")
+text = "Granary 3x2 (20L 6P)"
+
+[node name="BuildMarketButton" type="Button" parent="HudLayer/SafeAreaMargin/BottomLeftHud/BuildDrawerPanel/BuildDrawerGrid"]
+custom_minimum_size = Vector2(224, 40)
+layout_mode = 2
+focus_mode = 0
+toggle_mode = true
+theme_override_colors/font_color = Color(0.956863, 0.937255, 0.901961, 1)
+theme_override_colors/font_hover_color = Color(0.956863, 0.937255, 0.901961, 1)
+theme_override_colors/font_pressed_color = Color(0.0784314, 0.0823529, 0.0941176, 1)
+theme_override_colors/font_hover_pressed_color = Color(0.0784314, 0.0823529, 0.0941176, 1)
+theme_override_font_sizes/font_size = 14
+theme_override_styles/normal = SubResource("StyleBoxFlat_squad_btn")
+theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_pressed")
+theme_override_styles/disabled = SubResource("StyleBoxFlat_btn_disabled")
+text = "Market L3 (18L 6P 1S)"
+
+[node name="DemolishButton" type="Button" parent="HudLayer/SafeAreaMargin/BottomLeftHud/BuildDrawerPanel/BuildDrawerGrid"]
+custom_minimum_size = Vector2(224, 40)
+layout_mode = 2
+focus_mode = 0
+toggle_mode = true
+theme_override_colors/font_color = Color(0.956863, 0.937255, 0.901961, 1)
+theme_override_colors/font_hover_color = Color(0.956863, 0.937255, 0.901961, 1)
+theme_override_colors/font_pressed_color = Color(0.0784314, 0.0823529, 0.0941176, 1)
+theme_override_colors/font_hover_pressed_color = Color(0.0784314, 0.0823529, 0.0941176, 1)
+theme_override_font_sizes/font_size = 14
 theme_override_styles/normal = SubResource("StyleBoxFlat_squad_btn")
 theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
 theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_pressed")
@@ -956,16 +1044,30 @@ theme_override_constants/separation = 6
 
 [node name="SquadHeader" type="HBoxContainer" parent="HudLayer/SafeAreaMargin/SquadDockPanel/SquadVBox"]
 layout_mode = 2
-theme_override_constants/separation = 12
+theme_override_constants/separation = 8
 
 [node name="SquadTitleLabel" type="Label" parent="HudLayer/SafeAreaMargin/SquadDockPanel/SquadVBox/SquadHeader"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.784314, 0.541176, 0.419608, 1)
-theme_override_font_sizes/font_size = 16
-text = "SQUAD DOCK"
+theme_override_font_sizes/font_size = 15
+text = "SQUAD 0/4"
+
+[node name="InductWorkerButton" type="Button" parent="HudLayer/SafeAreaMargin/SquadDockPanel/SquadVBox/SquadHeader"]
+custom_minimum_size = Vector2(182, 36)
+layout_mode = 2
+focus_mode = 0
+theme_override_colors/font_color = Color(0.956863, 0.937255, 0.901961, 1)
+theme_override_colors/font_hover_color = Color(0.956863, 0.937255, 0.901961, 1)
+theme_override_colors/font_pressed_color = Color(0.0784314, 0.0823529, 0.0941176, 1)
+theme_override_font_sizes/font_size = 14
+theme_override_styles/normal = SubResource("StyleBoxFlat_squad_btn")
+theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_pressed")
+theme_override_styles/disabled = SubResource("StyleBoxFlat_btn_disabled")
+text = "+Worker 3/3 (12L 15F)"
 
 [node name="TargetModeButton" type="Button" parent="HudLayer/SafeAreaMargin/SquadDockPanel/SquadVBox/SquadHeader"]
-custom_minimum_size = Vector2(236, 36)
+custom_minimum_size = Vector2(204, 36)
 layout_mode = 2
 size_flags_horizontal = 10
 focus_mode = 0
@@ -974,7 +1076,7 @@ theme_override_colors/font_color = Color(0.956863, 0.937255, 0.901961, 1)
 theme_override_colors/font_hover_color = Color(0.956863, 0.937255, 0.901961, 1)
 theme_override_colors/font_pressed_color = Color(0.0784314, 0.0823529, 0.0941176, 1)
 theme_override_colors/font_hover_pressed_color = Color(0.0784314, 0.0823529, 0.0941176, 1)
-theme_override_font_sizes/font_size = 16
+theme_override_font_sizes/font_size = 15
 theme_override_styles/normal = SubResource("StyleBoxFlat_squad_btn")
 theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
 theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_pressed")
@@ -1564,5 +1666,84 @@ layout_mode = 2
 theme_override_colors/font_color = Color(0.784314, 0.541176, 0.419608, 1)
 theme_override_font_sizes/font_size = 15
 horizontal_alignment = 1
+
+[node name="MarketModalOverlay" type="ColorRect" parent="HudLayer"]
+process_mode = 3
+visible = false
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.05, 0.055, 0.065, 0.78)
+
+[node name="MarketCenter" type="CenterContainer" parent="HudLayer/MarketModalOverlay"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="MarketCard" type="PanelContainer" parent="HudLayer/MarketModalOverlay/MarketCenter"]
+custom_minimum_size = Vector2(790, 0)
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_modal")
+
+[node name="MarketVBox" type="VBoxContainer" parent="HudLayer/MarketModalOverlay/MarketCenter/MarketCard"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="MarketHeader" type="HBoxContainer" parent="HudLayer/MarketModalOverlay/MarketCenter/MarketCard/MarketVBox"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="MarketHeaderLeft" type="VBoxContainer" parent="HudLayer/MarketModalOverlay/MarketCenter/MarketCard/MarketVBox/MarketHeader"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 2
+
+[node name="MarketTitleLabel" type="Label" parent="HudLayer/MarketModalOverlay/MarketCenter/MarketCard/MarketVBox/MarketHeader/MarketHeaderLeft"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.784314, 0.541176, 0.419608, 1)
+theme_override_font_sizes/font_size = 24
+text = "DECK MARKETPLACE — EXPEDITION EXCHANGE"
+
+[node name="MarketSubtitleLabel" type="Label" parent="HudLayer/MarketModalOverlay/MarketCenter/MarketCard/MarketVBox/MarketHeader/MarketHeaderLeft"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.956863, 0.937255, 0.901961, 0.78)
+theme_override_font_sizes/font_size = 14
+text = "Fluctuating trade rates — shifts in 35s"
+
+[node name="MarketCloseButton" type="Button" parent="HudLayer/MarketModalOverlay/MarketCenter/MarketCard/MarketVBox/MarketHeader"]
+custom_minimum_size = Vector2(110, 44)
+layout_mode = 2
+size_flags_vertical = 4
+focus_mode = 0
+theme_override_colors/font_color = Color(0.956863, 0.937255, 0.901961, 1)
+theme_override_colors/font_hover_color = Color(0.956863, 0.937255, 0.901961, 1)
+theme_override_colors/font_pressed_color = Color(0.0784314, 0.0823529, 0.0941176, 1)
+theme_override_font_sizes/font_size = 18
+theme_override_styles/normal = SubResource("StyleBoxFlat_squad_btn")
+theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_pressed")
+text = "Close"
+
+[node name="MarketScroll" type="ScrollContainer" parent="HudLayer/MarketModalOverlay/MarketCenter/MarketCard/MarketVBox"]
+custom_minimum_size = Vector2(0, 385)
+layout_mode = 2
+horizontal_scroll_mode = 0
+
+[node name="MarketContentVBox" type="VBoxContainer" parent="HudLayer/MarketModalOverlay/MarketCenter/MarketCard/MarketVBox/MarketScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 7
+
+[node name="MarketFeedbackLabel" type="Label" parent="HudLayer/MarketModalOverlay/MarketCenter/MarketCard/MarketVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.784314, 0.541176, 0.419608, 1)
+theme_override_font_sizes/font_size = 15
+horizontal_alignment = 1
+
 
 

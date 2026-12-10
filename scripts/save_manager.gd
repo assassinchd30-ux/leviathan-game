@@ -85,6 +85,14 @@ func get_default_state() -> Dictionary:
 			"furnace_tier": 1,
 			"unlocked_floors": 1,
 			"active_floor": 0,
+			"worker_count": 3,
+			"storage_caps": {
+				"lumber": 120,
+				"planks": 60,
+				"ore": 80,
+				"steel": 40,
+				"food": 100.0,
+			},
 			"sector_coal_burn_multiplier": 1.0,
 			"food": 40.0,
 			"max_food": 100.0,
@@ -105,6 +113,10 @@ func get_default_state() -> Dictionary:
 			"buildings": [],
 			"workers": [],
 			"worker_roster": [],
+		},
+		"market": {
+			"rates": {},
+			"refresh_timer": 35.0,
 		},
 		"diplomacy": {
 			"reputations": {},
@@ -266,6 +278,7 @@ func get_slot_summary(slot_id: String) -> Dictionary:
 		"relics": int(titan.get("relics", 0)),
 		"furnace_tier": clampi(int(titan.get("furnace_tier", 1)), 1, 3),
 		"unlocked_floors": clampi(int(titan.get("unlocked_floors", 1)), 1, 3),
+		"worker_count": maxi(1, int(titan.get("worker_count", 3))),
 		"food": ceili(float(titan.get("food", 40.0))),
 		"morale": int(round(float(titan.get("morale", 75.0)))),
 		"unlocked_ending": str(story.get("unlocked_ending", "")),

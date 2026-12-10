@@ -5,6 +5,7 @@ const COMBAT_CONFIG_PATH: String = "res://data/combat_config.json"
 const CREW_ECONOMY_CONFIG_PATH: String = "res://data/crew_economy_config.json"
 const DIPLOMACY_CONFIG_PATH: String = "res://data/diplomacy_upgrades_config.json"
 const STORY_CONFIG_PATH: String = "res://data/campaign_story_config.json"
+const LOGISTICS_CONFIG_PATH: String = "res://data/logistics_housing_config.json"
 
 @onready var _background: ColorRect = $BackgroundLayer/Background
 @onready var _forest_ground: TimberForestGround = $World/TimberForestGround
@@ -30,6 +31,7 @@ const STORY_CONFIG_PATH: String = "res://data/campaign_story_config.json"
 @onready var _morale_value_label: Label = $HudLayer/SafeAreaMargin/TopLeftHud/TopRow2/MoralePanel/MoraleVBox/MoraleValueLabel
 @onready var _relics_value_label: Label = $HudLayer/SafeAreaMargin/TopLeftHud/TopRow2/RelicsPanel/RelicsVBox/RelicsValueLabel
 @onready var _furnace_tier_label: Label = $HudLayer/SafeAreaMargin/TopLeftHud/TopRow2/FurnacePanel/FurnaceVBox/FurnaceTierLabel
+@onready var _crew_cap_value_label: Label = $HudLayer/SafeAreaMargin/TopLeftHud/TopRow2/CrewCapPanel/CrewCapVBox/CrewCapValueLabel
 @onready var _tile_coord_label: Label = $HudLayer/SafeAreaMargin/TopLeftHud/TopRow2/TileCoordPanel/TileCoordLabel
 @onready var _status_alert_panel: PanelContainer = $HudLayer/SafeAreaMargin/TopLeftHud/StatusAlertPanel
 @onready var _status_alert_label: Label = $HudLayer/SafeAreaMargin/TopLeftHud/StatusAlertPanel/StatusAlertLabel
@@ -38,6 +40,7 @@ const STORY_CONFIG_PATH: String = "res://data/campaign_story_config.json"
 @onready var _starboard_weight_label: Label = $HudLayer/SafeAreaMargin/TopCenterHud/BalancePanel/BalanceVBox/BalanceHeader/StarboardWeightLabel
 @onready var _balance_meter_bar: BalanceMeterBar = $HudLayer/SafeAreaMargin/TopCenterHud/BalancePanel/BalanceVBox/BalanceMeterBar
 @onready var _sector_banner_label: Label = $HudLayer/SafeAreaMargin/TopCenterHud/SectorBannerPanel/SectorBannerLabel
+@onready var _market_button: Button = $HudLayer/SafeAreaMargin/TopRightHud/TopRightRow/MarketButton
 @onready var _comms_toggle_button: Button = $HudLayer/SafeAreaMargin/TopRightHud/TopRightRow/CommsToggleButton
 @onready var _radar_toggle_button: Button = $HudLayer/SafeAreaMargin/TopRightHud/TopRightRow/RadarToggleButton
 @onready var _summon_rival_button: Button = $HudLayer/SafeAreaMargin/TopRightHud/TopRightRow/SummonRivalButton
@@ -53,6 +56,9 @@ const STORY_CONFIG_PATH: String = "res://data/campaign_story_config.json"
 @onready var _build_armory_button: Button = $HudLayer/SafeAreaMargin/BottomLeftHud/BuildDrawerPanel/BuildDrawerGrid/BuildArmoryButton
 @onready var _build_autocannon_button: Button = $HudLayer/SafeAreaMargin/BottomLeftHud/BuildDrawerPanel/BuildDrawerGrid/BuildAutocannonButton
 @onready var _build_broadside_button: Button = $HudLayer/SafeAreaMargin/BottomLeftHud/BuildDrawerPanel/BuildDrawerGrid/BuildBroadsideButton
+@onready var _build_quarters_button: Button = $HudLayer/SafeAreaMargin/BottomLeftHud/BuildDrawerPanel/BuildDrawerGrid/BuildQuartersButton
+@onready var _build_granary_button: Button = $HudLayer/SafeAreaMargin/BottomLeftHud/BuildDrawerPanel/BuildDrawerGrid/BuildGranaryButton
+@onready var _build_market_button: Button = $HudLayer/SafeAreaMargin/BottomLeftHud/BuildDrawerPanel/BuildDrawerGrid/BuildMarketButton
 @onready var _demolish_button: Button = $HudLayer/SafeAreaMargin/BottomLeftHud/BuildDrawerPanel/BuildDrawerGrid/DemolishButton
 @onready var _floor1_button: Button = $HudLayer/SafeAreaMargin/BottomLeftHud/FloorSelectorRow/Floor1Button
 @onready var _floor2_button: Button = $HudLayer/SafeAreaMargin/BottomLeftHud/FloorSelectorRow/Floor2Button
@@ -60,6 +66,8 @@ const STORY_CONFIG_PATH: String = "res://data/campaign_story_config.json"
 @onready var _rotate_shape_button: Button = $HudLayer/SafeAreaMargin/BottomLeftHud/FloorSelectorRow/RotateShapeButton
 @onready var _build_drawer_toggle_button: Button = $HudLayer/SafeAreaMargin/BottomLeftHud/BuildDrawerToggleButton
 @onready var _squad_dock_panel: PanelContainer = $HudLayer/SafeAreaMargin/SquadDockPanel
+@onready var _squad_title_label: Label = $HudLayer/SafeAreaMargin/SquadDockPanel/SquadVBox/SquadHeader/SquadTitleLabel
+@onready var _induct_worker_button: Button = $HudLayer/SafeAreaMargin/SquadDockPanel/SquadVBox/SquadHeader/InductWorkerButton
 @onready var _target_mode_button: Button = $HudLayer/SafeAreaMargin/SquadDockPanel/SquadVBox/SquadHeader/TargetModeButton
 @onready var _vanguard_button: Button = $HudLayer/SafeAreaMargin/SquadDockPanel/SquadVBox/SquadButtons/VanguardButton
 @onready var _rifleman_button: Button = $HudLayer/SafeAreaMargin/SquadDockPanel/SquadVBox/SquadButtons/RiflemanButton
@@ -103,6 +111,11 @@ const STORY_CONFIG_PATH: String = "res://data/campaign_story_config.json"
 @onready var _comms_log_tab_button: Button = $HudLayer/CommsModalOverlay/CommsCard/CommsVBox/CommsTabs/CommsLogTabButton
 @onready var _comms_content_vbox: VBoxContainer = $HudLayer/CommsModalOverlay/CommsCard/CommsVBox/CommsScroll/CommsContentVBox
 @onready var _comms_feedback_label: Label = $HudLayer/CommsModalOverlay/CommsCard/CommsVBox/CommsFeedbackLabel
+@onready var _market_overlay: ColorRect = $HudLayer/MarketModalOverlay
+@onready var _market_subtitle_label: Label = $HudLayer/MarketModalOverlay/MarketCenter/MarketCard/MarketVBox/MarketHeader/MarketHeaderLeft/MarketSubtitleLabel
+@onready var _market_close_button: Button = $HudLayer/MarketModalOverlay/MarketCenter/MarketCard/MarketVBox/MarketHeader/MarketCloseButton
+@onready var _market_content_vbox: VBoxContainer = $HudLayer/MarketModalOverlay/MarketCenter/MarketCard/MarketVBox/MarketScroll/MarketContentVBox
+@onready var _market_feedback_label: Label = $HudLayer/MarketModalOverlay/MarketCenter/MarketCard/MarketVBox/MarketFeedbackLabel
 
 var _alert_tween: Tween = null
 var _selected_build_id: String = ""
@@ -113,6 +126,14 @@ var _outpost_tab_mode: String = "outpost"
 var _comms_tab_mode: String = "dispatch"
 var _gateway_prompt_dismissed: bool = false
 var _sector_reinforce_mult: float = 1.0
+
+var _market_commodities: Array[Dictionary] = []
+var _market_rates: Dictionary = {}
+var _market_refresh_interval: float = 35.0
+var _market_refresh_timer: float = 35.0
+var _market_min_mult: float = 0.75
+var _market_max_mult: float = 1.35
+var _market_sell_ratio: float = 0.78
 
 var _diplomacy_config: Dictionary = {}
 var _rep_tiers: Array[Dictionary] = []
@@ -182,6 +203,7 @@ func _ready() -> void:
 	_load_crew_economy_config()
 	_load_diplomacy_config()
 	_load_story_config()
+	_load_market_config()
 
 	_background.color = _deck_grid.background_color
 	_tile_coord_label.add_theme_color_override("font_color", _deck_grid.label_text_color)
@@ -208,6 +230,7 @@ func _ready() -> void:
 	_camera.register_ui_blocker(_anchor_button)
 	_camera.register_ui_blocker(_hail_outpost_button)
 	_camera.register_ui_blocker(_fire_harpoons_button)
+	_camera.register_ui_blocker(_market_button)
 	_camera.register_ui_blocker(_comms_toggle_button)
 	_camera.register_ui_blocker(_comms_card)
 	_camera.register_ui_blocker(_radar_toggle_button)
@@ -226,6 +249,7 @@ func _ready() -> void:
 	_camera.register_ui_blocker(_sector_gateway_overlay)
 	_camera.register_ui_blocker(_pause_overlay)
 	_camera.register_ui_blocker(_outpost_overlay)
+	_camera.register_ui_blocker(_market_overlay)
 	_camera.short_tap.connect(_on_camera_short_tap)
 	_camera.pointer_hover.connect(_on_camera_pointer_hover)
 
@@ -238,6 +262,7 @@ func _ready() -> void:
 	_titan_chassis.relics_changed.connect(_on_relics_changed)
 	_titan_chassis.furnace_upgraded.connect(_on_furnace_upgraded)
 	_titan_chassis.deck_floors_changed.connect(_on_deck_floors_changed)
+	_titan_chassis.logistics_changed.connect(_on_logistics_changed)
 	_titan_chassis.worker_promoted.connect(_on_worker_promoted)
 	_titan_chassis.crew_economy_changed.connect(_on_crew_economy_changed)
 	_titan_chassis.crew_speech_event.connect(_on_crew_speech_event)
@@ -255,6 +280,8 @@ func _ready() -> void:
 	_anchor_button.pressed.connect(_on_anchor_button_pressed)
 	_hail_outpost_button.pressed.connect(_on_hail_outpost_pressed)
 	_fire_harpoons_button.pressed.connect(_on_fire_harpoons_pressed)
+	_market_button.pressed.connect(_on_market_button_pressed)
+	_market_close_button.pressed.connect(_close_market_modal)
 	_comms_toggle_button.toggled.connect(_on_comms_toggled)
 	_comms_close_button.pressed.connect(_close_comms_modal)
 	_comms_dispatch_tab_button.pressed.connect(func() -> void: _set_comms_tab("dispatch"))
@@ -278,11 +305,15 @@ func _ready() -> void:
 	_build_armory_button.toggled.connect(func(on: bool) -> void: _on_build_option_toggled("heavy_armory", on))
 	_build_autocannon_button.toggled.connect(func(on: bool) -> void: _on_build_option_toggled("autocannon", on))
 	_build_broadside_button.toggled.connect(func(on: bool) -> void: _on_build_option_toggled("broadside_cannon", on))
+	_build_quarters_button.toggled.connect(func(on: bool) -> void: _on_build_option_toggled("crew_quarters", on))
+	_build_granary_button.toggled.connect(func(on: bool) -> void: _on_build_option_toggled("granary_stockpile", on))
+	_build_market_button.toggled.connect(func(on: bool) -> void: _on_build_option_toggled("deck_marketplace", on))
 	_demolish_button.toggled.connect(_on_demolish_toggled)
 	_floor1_button.pressed.connect(func() -> void: _on_floor_button_pressed(0))
 	_floor2_button.pressed.connect(func() -> void: _on_floor_button_pressed(1))
 	_floor3_button.pressed.connect(func() -> void: _on_floor_button_pressed(2))
 	_rotate_shape_button.pressed.connect(_on_rotate_shape_pressed)
+	_induct_worker_button.pressed.connect(_on_induct_worker_pressed)
 	_target_mode_button.toggled.connect(_on_target_mode_toggled)
 	_vanguard_button.pressed.connect(func() -> void: _on_recruit_pressed("vanguard"))
 	_rifleman_button.pressed.connect(func() -> void: _on_recruit_pressed("rifleman"))
@@ -303,12 +334,15 @@ func _ready() -> void:
 	_pause_overlay.visible = false
 	_outpost_overlay.visible = false
 	_comms_overlay.visible = false
+	_market_overlay.visible = false
 	_pause_feedback_label.text = ""
 	_outpost_feedback_label.text = ""
 	_comms_feedback_label.text = ""
+	_market_feedback_label.text = ""
 	_update_build_button_labels()
 	_refresh_floor_selector()
 	_update_squad_dock_labels()
+	_update_logistics_hud()
 	_on_active_tile_changed(_deck_grid.active_tile)
 	_on_coal_changed(_titan_chassis.coal, _titan_chassis.max_coal)
 	_on_lumber_changed(_titan_chassis.lumber)
@@ -1545,8 +1579,248 @@ func _on_advance_sector_pressed() -> void:
 		_gateway_prompt_dismissed = true
 
 
+func _load_market_config() -> void:
+	var cfg: Dictionary = _read_json_dict(LOGISTICS_CONFIG_PATH)
+	var m_raw: Variant = cfg.get("market", {})
+	var m_cfg: Dictionary = m_raw if m_raw is Dictionary else {}
+	_market_refresh_interval = maxf(8.0, float(m_cfg.get("rate_refresh_interval_sec", _market_refresh_interval)))
+	_market_refresh_timer = _market_refresh_interval
+	_market_min_mult = clampf(float(m_cfg.get("min_rate_multiplier", _market_min_mult)), 0.4, 1.0)
+	_market_max_mult = clampf(float(m_cfg.get("max_rate_multiplier", _market_max_mult)), 1.0, 2.5)
+	_market_sell_ratio = clampf(float(m_cfg.get("sell_return_ratio", _market_sell_ratio)), 0.35, 0.95)
+
+	_market_commodities.clear()
+	var comm_raw: Variant = m_cfg.get("commodities", [])
+	if comm_raw is Array:
+		for item in comm_raw as Array:
+			if item is Dictionary:
+				_market_commodities.append((item as Dictionary).duplicate(true))
+	if _market_commodities.is_empty():
+		_market_commodities = [
+			{ "id": "coal", "label": "Coal Fuel", "resource_type": "coal", "batch_amount": 18, "currency_type": "planks", "base_buy_cost": 4 },
+			{ "id": "lumber", "label": "Timber Lumber", "resource_type": "lumber", "batch_amount": 20, "currency_type": "coal", "base_buy_cost": 9 },
+			{ "id": "planks", "label": "Milled Planks", "resource_type": "planks", "batch_amount": 6, "currency_type": "coal", "base_buy_cost": 10 },
+			{ "id": "ore", "label": "Iron Ore", "resource_type": "ore", "batch_amount": 12, "currency_type": "coal", "base_buy_cost": 11 },
+			{ "id": "steel", "label": "Steel Plates", "resource_type": "steel", "batch_amount": 3, "currency_type": "coal", "base_buy_cost": 15 },
+			{ "id": "food", "label": "Hot Rations", "resource_type": "food", "batch_amount": 24, "currency_type": "coal", "base_buy_cost": 8 },
+		]
+	_roll_market_rates()
+
+
+func _roll_market_rates() -> void:
+	for comm in _market_commodities:
+		var cid: String = str(comm.get("id", ""))
+		if not cid.is_empty():
+			var r: float = snappedf(randf_range(_market_min_mult, _market_max_mult), 0.02)
+			_market_rates[cid] = r
+	if _market_overlay.visible:
+		_refresh_market_modal()
+
+
+func _tick_market_rates(delta: float) -> void:
+	_market_refresh_timer -= delta
+	if _market_refresh_timer <= 0.0:
+		_market_refresh_timer = _market_refresh_interval
+		_roll_market_rates()
+
+
+func _get_resource_amount_and_cap(res_type: String) -> Vector2i:
+	match res_type:
+		"coal":
+			return Vector2i(ceili(_titan_chassis.coal), int(round(_titan_chassis.max_coal)))
+		"lumber":
+			return Vector2i(_titan_chassis.lumber, _titan_chassis.max_lumber)
+		"planks":
+			return Vector2i(_titan_chassis.planks, _titan_chassis.max_planks)
+		"ore":
+			return Vector2i(_titan_chassis.ore, _titan_chassis.max_ore)
+		"steel":
+			return Vector2i(_titan_chassis.steel, _titan_chassis.max_steel)
+		"food":
+			return Vector2i(ceili(_titan_chassis.food), int(round(_titan_chassis.max_food)))
+	return Vector2i(0, 100)
+
+
+func _on_market_button_pressed() -> void:
+	if _pause_overlay.visible or _battle_result_overlay.visible or _sector_gateway_overlay.visible or _outpost_overlay.visible:
+		return
+	AudioManager.play_sfx("ui_click")
+	if _market_overlay.visible:
+		_close_market_modal()
+		return
+	if not _titan_chassis.has_marketplace:
+		_show_status_alert("Build a Deck Marketplace (L3) on deck to trade anywhere!")
+		return
+	_open_market_modal()
+
+
+func _open_market_modal() -> void:
+	_comms_overlay.visible = false
+	_comms_toggle_button.set_pressed_no_signal(false)
+	get_tree().paused = true
+	_market_feedback_label.text = ""
+	_market_overlay.visible = true
+	_refresh_market_modal()
+
+
+func _close_market_modal() -> void:
+	AudioManager.play_sfx("ui_click")
+	_market_overlay.visible = false
+	get_tree().paused = false
+
+
+func _refresh_market_modal() -> void:
+	_market_subtitle_label.text = "Expedition Exchange — live rates shift in %ds" % maxi(1, ceili(_market_refresh_timer))
+	for child in _market_content_vbox.get_children():
+		child.queue_free()
+
+	for comm in _market_commodities:
+		var cid: String = str(comm.get("id", ""))
+		var res_type: String = str(comm.get("resource_type", cid))
+		var cur_type: String = str(comm.get("currency_type", "coal"))
+		var batch_amt: int = maxi(1, int(comm.get("batch_amount", 10)))
+		var base_cost: float = maxf(1.0, float(comm.get("base_buy_cost", 8)))
+		var rate: float = clampf(float(_market_rates.get(cid, 1.0)), _market_min_mult, _market_max_mult)
+		var buy_cost: int = maxi(1, int(round(base_cost * rate)))
+		var sell_payout: int = maxi(1, int(round(float(buy_cost) * _market_sell_ratio)))
+		var pct_delta: int = int(round((rate - 1.0) * 100.0))
+		var rate_tag: String = "PAR" if abs(pct_delta) <= 3 else (("+%d%% HIGH" % pct_delta) if pct_delta > 0 else ("%d%% LOW" % pct_delta))
+		var rate_col: Color = Color("#F4EFE6") if abs(pct_delta) <= 3 else (Color("#D98866") if pct_delta > 0 else Color("#8AC8A0"))
+
+		var stock_cap: Vector2i = _get_resource_amount_and_cap(res_type)
+		var cur_cap: Vector2i = _get_resource_amount_and_cap(cur_type)
+
+		var row: PanelContainer = _make_modal_row_panel()
+		var hbox := HBoxContainer.new()
+		hbox.add_theme_constant_override("separation", 10)
+		row.add_child(hbox)
+
+		var info := VBoxContainer.new()
+		info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		info.add_theme_constant_override("separation", 2)
+		hbox.add_child(info)
+
+		var title_row := HBoxContainer.new()
+		title_row.add_theme_constant_override("separation", 10)
+		info.add_child(title_row)
+
+		var title_lbl := Label.new()
+		title_lbl.text = "%s  (%d / %d)" % [str(comm.get("label", res_type.capitalize())), stock_cap.x, stock_cap.y]
+		title_lbl.add_theme_font_size_override("font_size", 17)
+		title_lbl.add_theme_color_override("font_color", Color("#F4EFE6"))
+		title_row.add_child(title_lbl)
+
+		var badge_lbl := Label.new()
+		badge_lbl.text = rate_tag
+		badge_lbl.add_theme_font_size_override("font_size", 14)
+		badge_lbl.add_theme_color_override("font_color", rate_col)
+		title_row.add_child(badge_lbl)
+
+		var sub_lbl := Label.new()
+		sub_lbl.text = "Batch: %d %s  •  Priced in %s (%d/%d)" % [
+			batch_amt,
+			_format_resource_name(res_type),
+			_format_resource_name(cur_type),
+			cur_cap.x,
+			cur_cap.y,
+		]
+		sub_lbl.add_theme_font_size_override("font_size", 13)
+		sub_lbl.add_theme_color_override("font_color", Color("#C88A6B"))
+		info.add_child(sub_lbl)
+
+		var buy_btn: Button = _make_modal_action_button("Buy +%d\n-%d %s" % [batch_amt, buy_cost, _format_resource_name(cur_type)], 136, 46)
+		buy_btn.disabled = (not _titan_chassis.has_resource_amount(cur_type, float(buy_cost))) or (stock_cap.x >= stock_cap.y)
+		buy_btn.pressed.connect(func() -> void:
+			_execute_market_buy(res_type, batch_amt, cur_type, buy_cost)
+		)
+		hbox.add_child(buy_btn)
+
+		var sell_btn: Button = _make_modal_action_button("Sell -%d\n+%d %s" % [batch_amt, sell_payout, _format_resource_name(cur_type)], 136, 46)
+		sell_btn.disabled = (not _titan_chassis.has_resource_amount(res_type, float(batch_amt))) or (cur_cap.x >= cur_cap.y)
+		sell_btn.pressed.connect(func() -> void:
+			_execute_market_sell(res_type, batch_amt, cur_type, sell_payout)
+		)
+		hbox.add_child(sell_btn)
+
+		_market_content_vbox.add_child(row)
+
+
+func _execute_market_buy(res_type: String, batch_amt: int, cur_type: String, buy_cost: int) -> void:
+	if not _titan_chassis.spend_resource_amount(cur_type, float(buy_cost)):
+		_market_feedback_label.text = "Not enough %s!" % _format_resource_name(cur_type)
+		return
+	_titan_chassis.add_resource_amount(res_type, float(batch_amt), true)
+	_market_feedback_label.text = "Purchased +%d %s for %d %s." % [
+		batch_amt,
+		_format_resource_name(res_type),
+		buy_cost,
+		_format_resource_name(cur_type),
+	]
+	_refresh_market_modal()
+
+
+func _execute_market_sell(res_type: String, batch_amt: int, cur_type: String, sell_payout: int) -> void:
+	if not _titan_chassis.spend_resource_amount(res_type, float(batch_amt)):
+		_market_feedback_label.text = "Not enough %s to sell!" % _format_resource_name(res_type)
+		return
+	_titan_chassis.add_resource_amount(cur_type, float(sell_payout), true)
+	_market_feedback_label.text = "Sold %d %s for +%d %s." % [
+		batch_amt,
+		_format_resource_name(res_type),
+		sell_payout,
+		_format_resource_name(cur_type),
+	]
+	_refresh_market_modal()
+
+
+func _on_induct_worker_pressed() -> void:
+	if _battle_result_overlay.visible or _pause_overlay.visible or _outpost_overlay.visible or _market_overlay.visible:
+		return
+	var res: Dictionary = _titan_chassis.try_induct_worker()
+	if bool(res.get("ok", false)):
+		AudioManager.play_sfx("ui_click")
+		_show_status_alert("Inducted Deck Worker (%d/%d)!" % [int(res["worker_count"]), int(res["max_workers"])])
+	else:
+		_show_status_alert(str(res.get("reason", "Cannot induct worker")))
+	_update_logistics_hud()
+
+
+func _on_logistics_changed() -> void:
+	_on_lumber_changed(_titan_chassis.lumber)
+	_on_planks_changed(_titan_chassis.planks)
+	_on_ore_changed(_titan_chassis.ore)
+	_on_steel_changed(_titan_chassis.steel)
+	_update_logistics_hud()
+
+
+func _update_logistics_hud() -> void:
+	var alive_squad: int = _get_alive_player_squad_count()
+	_crew_cap_value_label.text = "W %d/%d  •  S %d/%d" % [
+		_titan_chassis.worker_count,
+		_titan_chassis.max_workers,
+		alive_squad,
+		_titan_chassis.max_squad,
+	]
+	_squad_title_label.text = "SQUAD %d/%d" % [alive_squad, _titan_chassis.max_squad]
+	if _titan_chassis.worker_count >= _titan_chassis.max_workers:
+		_induct_worker_button.text = "Workers %d/%d (Max)" % [_titan_chassis.worker_count, _titan_chassis.max_workers]
+	else:
+		_induct_worker_button.text = "+Worker %d/%d (%dL %dF)" % [
+			_titan_chassis.worker_count,
+			_titan_chassis.max_workers,
+			_titan_chassis.worker_induct_lumber_cost,
+			int(round(_titan_chassis.worker_induct_food_cost)),
+		]
+	if _titan_chassis.has_marketplace:
+		_market_button.text = "Market"
+		_market_button.modulate = Color(1.0, 1.0, 1.0, 1.0)
+	else:
+		_market_button.text = "Market +"
+		_market_button.modulate = Color(0.82, 0.78, 0.74, 0.65)
+
+
 func _process(delta: float) -> void:
-	if get_tree().paused or _pause_overlay.visible or _outpost_overlay.visible:
+	if get_tree().paused or _pause_overlay.visible or _outpost_overlay.visible or _market_overlay.visible:
 		return
 
 	# Keep any pre-recruited staged soldiers riding cleanly with the player Titan before boarding
@@ -1563,6 +1837,7 @@ func _process(delta: float) -> void:
 	_check_sector_gateway()
 	_update_outpost_proximity()
 	_tick_allied_tribute(delta)
+	_tick_market_rates(delta)
 
 	if not _rival_spawned:
 		_auto_spawn_timer -= delta
@@ -1575,7 +1850,7 @@ func _process(delta: float) -> void:
 
 
 func _on_pause_button_pressed() -> void:
-	if _battle_result_overlay.visible or _sector_gateway_overlay.visible or _outpost_overlay.visible:
+	if _battle_result_overlay.visible or _sector_gateway_overlay.visible or _outpost_overlay.visible or _market_overlay.visible:
 		return
 	AudioManager.play_sfx("ui_click")
 	if _pause_overlay.visible:
@@ -1790,6 +2065,10 @@ func _serialize_game_state() -> Dictionary:
 		},
 		"camera": _camera.serialize_state(),
 		"titan": _titan_chassis.serialize_state(),
+		"market": {
+			"rates": _market_rates.duplicate(true),
+			"refresh_timer": _market_refresh_timer,
+		},
 		"diplomacy": {
 			"reputations": _outpost_reputations.duplicate(true),
 			"raided_outposts": raided_arr,
@@ -1836,6 +2115,7 @@ func _restore_game_state(data: Dictionary) -> void:
 	_outpost_overlay.visible = false
 	_comms_overlay.visible = false
 	_comms_toggle_button.set_pressed_no_signal(false)
+	_market_overlay.visible = false
 
 	# Clear active combat units, VFX, speech bubbles, bridge, and enemy Titan before restoring
 	_clear_all_combat_units()
@@ -1845,6 +2125,18 @@ func _restore_game_state(data: Dictionary) -> void:
 	if _enemy_titan != null and is_instance_valid(_enemy_titan):
 		_enemy_titan.queue_free()
 		_enemy_titan = null
+
+	# 0a. Restore Deck Marketplace exchange rates & refresh timer
+	_roll_market_rates()
+	_market_refresh_timer = _market_refresh_interval
+	var mkt_raw: Variant = data.get("market", {})
+	if mkt_raw is Dictionary:
+		var m_dict: Dictionary = mkt_raw as Dictionary
+		_market_refresh_timer = clampf(float(m_dict.get("refresh_timer", _market_refresh_interval)), 1.0, _market_refresh_interval)
+		var r_raw: Variant = m_dict.get("rates", {})
+		if r_raw is Dictionary:
+			for rk in (r_raw as Dictionary).keys():
+				_market_rates[str(rk)] = clampf(float((r_raw as Dictionary)[rk]), _market_min_mult, _market_max_mult)
 
 	# 0. Restore Rival Culture Outpost reputations, raided flags, and escort claims
 	_load_diplomacy_config()
@@ -2005,6 +2297,7 @@ func _restore_game_state(data: Dictionary) -> void:
 	_radar_toggle_button.set_pressed_no_signal(radar_open)
 	_radar_toggle_button.text = "Radar  ▲" if radar_open else "Radar  ▼"
 	_radar_minimap.set_active(radar_open)
+	_update_logistics_hud()
 
 
 func _restore_combat_unit(u_dict: Dictionary, team: CombatUnit.Team) -> void:
@@ -2198,7 +2491,12 @@ func _on_bridge_locked() -> void:
 
 
 func _on_recruit_pressed(unit_type: String) -> void:
-	if _battle_result_overlay.visible or _pause_overlay.visible or _outpost_overlay.visible:
+	if _battle_result_overlay.visible or _pause_overlay.visible or _outpost_overlay.visible or _market_overlay.visible:
+		return
+
+	var alive_squad: int = _get_alive_player_squad_count()
+	if alive_squad >= _titan_chassis.max_squad:
+		_show_status_alert("Squad cap full (%d/%d) — build Crew Quarters!" % [alive_squad, _titan_chassis.max_squad])
 		return
 
 	var cfg_raw: Variant = _combat_units_cfg.get(unit_type, {})
@@ -2236,6 +2534,7 @@ func _spawn_player_unit_free(unit_type: String) -> void:
 	unit.setup(unit_type, CombatUnit.Team.PLAYER, cfg, _combat_colors)
 	unit.died.connect(_on_combat_unit_died)
 	_player_units.append(unit)
+	_update_logistics_hud()
 
 
 func _spawn_enemy_unit(unit_type: String, slot_index: int) -> void:
@@ -2261,6 +2560,7 @@ func _on_combat_unit_died(unit: CombatUnit) -> void:
 	_enemy_units.erase(unit)
 	if is_instance_valid(unit):
 		unit.queue_free()
+	_update_logistics_hud()
 
 
 func _on_target_mode_toggled(toggled_on: bool) -> void:
@@ -2388,6 +2688,7 @@ func _clear_all_combat_units() -> void:
 			unit.queue_free()
 	_player_units.clear()
 	_clear_enemy_units()
+	_update_logistics_hud()
 
 
 static func _diamond_edge_distance(dir: Vector2, hw: float, hh: float) -> float:
@@ -2408,6 +2709,9 @@ func _clear_build_selection() -> void:
 	_build_armory_button.set_pressed_no_signal(false)
 	_build_autocannon_button.set_pressed_no_signal(false)
 	_build_broadside_button.set_pressed_no_signal(false)
+	_build_quarters_button.set_pressed_no_signal(false)
+	_build_granary_button.set_pressed_no_signal(false)
+	_build_market_button.set_pressed_no_signal(false)
 	_demolish_button.set_pressed_no_signal(false)
 	_rotate_shape_button.visible = false
 	_deck_grid.set_show_balance_spine(false)
@@ -2436,6 +2740,9 @@ func _on_build_option_toggled(building_id: String, toggled_on: bool) -> void:
 		_build_armory_button.set_pressed_no_signal(building_id == "heavy_armory")
 		_build_autocannon_button.set_pressed_no_signal(building_id == "autocannon")
 		_build_broadside_button.set_pressed_no_signal(building_id == "broadside_cannon")
+		_build_quarters_button.set_pressed_no_signal(building_id == "crew_quarters")
+		_build_granary_button.set_pressed_no_signal(building_id == "granary_stockpile")
+		_build_market_button.set_pressed_no_signal(building_id == "deck_marketplace")
 		_demolish_button.set_pressed_no_signal(false)
 		var is_sponson: bool = _titan_chassis.is_building_sponson_only(building_id)
 		var is_rotatable: bool = _titan_chassis.is_building_rotatable(building_id)
@@ -2469,6 +2776,9 @@ func _on_demolish_toggled(toggled_on: bool) -> void:
 		_build_armory_button.set_pressed_no_signal(false)
 		_build_autocannon_button.set_pressed_no_signal(false)
 		_build_broadside_button.set_pressed_no_signal(false)
+		_build_quarters_button.set_pressed_no_signal(false)
+		_build_granary_button.set_pressed_no_signal(false)
+		_build_market_button.set_pressed_no_signal(false)
 		_rotate_shape_button.visible = false
 		_deck_grid.clear_placement_preview()
 
@@ -2487,7 +2797,7 @@ func _on_rotate_shape_pressed() -> void:
 
 
 func _on_floor_button_pressed(floor_idx: int) -> void:
-	if _battle_result_overlay.visible or _pause_overlay.visible or _sector_gateway_overlay.visible or _outpost_overlay.visible:
+	if _battle_result_overlay.visible or _pause_overlay.visible or _sector_gateway_overlay.visible or _outpost_overlay.visible or _market_overlay.visible:
 		_refresh_floor_selector()
 		return
 	AudioManager.play_sfx("ui_click")
@@ -2536,6 +2846,9 @@ func _format_build_button_label(building_id: String) -> String:
 		"heavy_armory": "Armory",
 		"autocannon": "Autocannon",
 		"broadside_cannon": "Broadside",
+		"crew_quarters": "Quarters",
+		"granary_stockpile": "Granary",
+		"deck_marketplace": "Market",
 	}
 	var b_name: String = str(short_names.get(building_id, _titan_chassis.get_building_display_name(building_id)))
 	var shape_tag: String = _titan_chassis.get_building_shape_label(building_id)
@@ -2569,6 +2882,9 @@ func _update_build_button_labels() -> void:
 	_build_armory_button.text = _format_build_button_label("heavy_armory")
 	_build_autocannon_button.text = _format_build_button_label("autocannon")
 	_build_broadside_button.text = _format_build_button_label("broadside_cannon")
+	_build_quarters_button.text = _format_build_button_label("crew_quarters")
+	_build_granary_button.text = _format_build_button_label("granary_stockpile")
+	_build_market_button.text = _format_build_button_label("deck_marketplace")
 	_demolish_button.text = "Removing..." if _demolish_mode else "Remove Building"
 
 
@@ -2591,7 +2907,7 @@ func _show_demolish_feedback(dem_res: Dictionary) -> void:
 
 
 func _on_camera_short_tap(screen_pos: Vector2) -> void:
-	if _battle_result_overlay.visible or _pause_overlay.visible or _sector_gateway_overlay.visible or _outpost_overlay.visible:
+	if _battle_result_overlay.visible or _pause_overlay.visible or _sector_gateway_overlay.visible or _outpost_overlay.visible or _market_overlay.visible:
 		return
 
 	var tapped_tile: Vector2i = _deck_grid.screen_to_grid(screen_pos)
@@ -2659,7 +2975,7 @@ func _on_camera_short_tap(screen_pos: Vector2) -> void:
 
 
 func _on_camera_pointer_hover(screen_pos: Vector2) -> void:
-	if _battle_result_overlay.visible or _pause_overlay.visible or _sector_gateway_overlay.visible or _outpost_overlay.visible:
+	if _battle_result_overlay.visible or _pause_overlay.visible or _sector_gateway_overlay.visible or _outpost_overlay.visible or _market_overlay.visible:
 		return
 
 	if not _selected_build_id.is_empty():
@@ -2694,7 +3010,7 @@ func _on_camera_pointer_hover(screen_pos: Vector2) -> void:
 
 
 func _on_anchor_button_pressed() -> void:
-	if _pause_overlay.visible or _battle_result_overlay.visible or _sector_gateway_overlay.visible or _outpost_overlay.visible:
+	if _pause_overlay.visible or _battle_result_overlay.visible or _sector_gateway_overlay.visible or _outpost_overlay.visible or _market_overlay.visible:
 		return
 	if _titan_chassis.anchor_state == TitanChassis.AnchorState.RAISED:
 		_titan_chassis.drop_anchor()
@@ -2737,19 +3053,19 @@ func _on_coal_changed(current_coal: float, max_coal: float) -> void:
 
 
 func _on_lumber_changed(total_lumber: int) -> void:
-	_lumber_value_label.text = "%d" % total_lumber
+	_lumber_value_label.text = "%d/%d" % [total_lumber, _titan_chassis.max_lumber]
 
 
 func _on_planks_changed(total_planks: int) -> void:
-	_planks_value_label.text = "%d" % total_planks
+	_planks_value_label.text = "%d/%d" % [total_planks, _titan_chassis.max_planks]
 
 
 func _on_ore_changed(total_ore: int) -> void:
-	_ore_value_label.text = "%d" % total_ore
+	_ore_value_label.text = "%d/%d" % [total_ore, _titan_chassis.max_ore]
 
 
 func _on_steel_changed(total_steel: int) -> void:
-	_steel_value_label.text = "%d" % total_steel
+	_steel_value_label.text = "%d/%d" % [total_steel, _titan_chassis.max_steel]
 
 
 func _on_relics_changed(total_relics: int) -> void:

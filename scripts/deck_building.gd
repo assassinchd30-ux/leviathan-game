@@ -32,6 +32,19 @@ var output_steel: int = 0
 var cycle_duration_sec: float = 3.5
 
 var is_producing: bool = false
+var is_utility: bool = false
+var worker_cap_bonus: int = 0
+var squad_cap_bonus: int = 0
+var max_food_bonus: float = 0.0
+var max_lumber_bonus: int = 0
+var max_planks_bonus: int = 0
+var max_ore_bonus: int = 0
+var max_steel_bonus: int = 0
+var unlocks_market: bool = false
+
+var _granary_food_fill: float = 0.25
+var _granary_wood_fill: float = 0.25
+var _granary_metal_fill: float = 0.15
 
 # Turret & Heavy Broadside Cannon parameters
 var is_turret: bool = false
@@ -120,6 +133,16 @@ func setup(
 	output_steel = maxi(0, int(cfg.get("output_steel", 0)))
 	cycle_duration_sec = maxf(0.4, float(cfg.get("cycle_duration_sec", 3.5)))
 
+	is_utility = bool(cfg.get("is_utility", false))
+	worker_cap_bonus = maxi(0, int(cfg.get("worker_cap_bonus", 0)))
+	squad_cap_bonus = maxi(0, int(cfg.get("squad_cap_bonus", 0)))
+	max_food_bonus = maxf(0.0, float(cfg.get("max_food_bonus", 0.0)))
+	max_lumber_bonus = maxi(0, int(cfg.get("max_lumber_bonus", 0)))
+	max_planks_bonus = maxi(0, int(cfg.get("max_planks_bonus", 0)))
+	max_ore_bonus = maxi(0, int(cfg.get("max_ore_bonus", 0)))
+	max_steel_bonus = maxi(0, int(cfg.get("max_steel_bonus", 0)))
+	unlocks_market = bool(cfg.get("unlocks_market", false))
+
 	is_turret = bool(cfg.get("is_turret", false))
 	is_heavy_cannon = bool(cfg.get("is_heavy_cannon", false))
 	turret_range = maxf(240.0, float(cfg.get("range_px", turret_range)))
@@ -150,6 +173,17 @@ func setup(
 
 	set_process(false)
 	queue_redraw()
+
+
+func set_granary_fill(food_ratio: float, wood_ratio: float, metal_ratio: float) -> void:
+	var nf: float = clampf(food_ratio, 0.0, 1.0)
+	var nw: float = clampf(wood_ratio, 0.0, 1.0)
+	var nm: float = clampf(metal_ratio, 0.0, 1.0)
+	if absf(nf - _granary_food_fill) >= 0.03 or absf(nw - _granary_wood_fill) >= 0.03 or absf(nm - _granary_metal_fill) >= 0.03:
+		_granary_food_fill = nf
+		_granary_wood_fill = nw
+		_granary_metal_fill = nm
+		queue_redraw()
 
 
 func get_occupied_tiles() -> Array[Vector2i]:
@@ -407,25 +441,32 @@ func _draw() -> void:
 		_draw_smeltery_details(anchor_c, front_c, wall_h)
 	elif building_id == "heavy_armory":
 		_draw_armory_details(anchor_c, front_c, wall_h)
+	elif building_id == "crew_quarters":
+		_draw_quarters_details(anchor_c, front_c, wall_h)
+	elif building_id == "granary_stockpile":
+		_draw_granary_details(cell_locals, wall_h)
+	elif building_id == "deck_marketplace":
+		_draw_marketplace_details(anchor_c, front_c, wall_h)
 
-	# 4. Production cycle progress bar cleanly centered above roof apex
-	var bar_w: float = 78.0
-	var bar_h: float = 9.0
-	var bar_pos := Vector2(-bar_w * 0.5, top_y_min - 18.0)
-	draw_rect(Rect2(bar_pos, Vector2(bar_w, bar_h)), Color(_progress_bg, 0.92))
-	if is_producing:
-		var frac: float = clampf(_cycle_elapsed / cycle_duration_sec, 0.0, 1.0)
-		if frac > 0.01:
-			draw_rect(
-				Rect2(bar_pos + Vector2(1.0, 1.0), Vector2((bar_w - 2.0) * frac, bar_h - 2.0)),
-				_progress_fill
-			)
-	draw_rect(
-		Rect2(bar_pos, Vector2(bar_w, bar_h)),
-		Color(_outline_color, 0.85 if is_producing else 0.35),
-		false,
-		1.0
-	)
+	# 4. Production cycle progress bar cleanly centered above roof apex (production buildings only)
+	if not is_utility:
+		var bar_w: float = 78.0
+		var bar_h: float = 9.0
+		var bar_pos := Vector2(-bar_w * 0.5, top_y_min - 18.0)
+		draw_rect(Rect2(bar_pos, Vector2(bar_w, bar_h)), Color(_progress_bg, 0.92))
+		if is_producing:
+			var frac: float = clampf(_cycle_elapsed / cycle_duration_sec, 0.0, 1.0)
+			if frac > 0.01:
+				draw_rect(
+					Rect2(bar_pos + Vector2(1.0, 1.0), Vector2((bar_w - 2.0) * frac, bar_h - 2.0)),
+					_progress_fill
+				)
+		draw_rect(
+			Rect2(bar_pos, Vector2(bar_w, bar_h)),
+			Color(_outline_color, 0.85 if is_producing else 0.35),
+			false,
+			1.0
+		)
 
 
 func _draw_sponson_weapon(cell_locals: Array[Vector2]) -> void:
@@ -581,3 +622,82 @@ func _draw_armory_details(anchor_c: Vector2, front_c: Vector2, wall_h: float) ->
 	for ox in [-10.0, 0.0, 10.0]:
 		draw_rect(Rect2(rack.x + ox - 3.0, rack.y - 10.0, 6.0, 14.0), _accent_color)
 		draw_rect(Rect2(rack.x + ox - 3.0, rack.y - 10.0, 6.0, 14.0), _outline_color, false, 1.1)
+
+
+func _draw_quarters_details(anchor_c: Vector2, front_c: Vector2, wall_h: float) -> void:
+	# Raised bunkhouse gable ridge & warm lit porthole windows
+	var ridge_a: Vector2 = anchor_c + Vector2(0.0, -wall_h - 10.0)
+	var ridge_b: Vector2 = front_c + Vector2(0.0, -wall_h - 10.0)
+	draw_line(ridge_a, ridge_b, _accent_color, 4.0, true)
+	draw_circle(ridge_a, 4.0, _outline_color)
+	draw_circle(ridge_b, 4.0, _outline_color)
+
+	# Warm crew dorm windows on front-left & front-right faces
+	for sx in [-22.0, 22.0]:
+		var win_c: Vector2 = front_c + Vector2(sx, -wall_h * 0.42 + 4.0)
+		draw_circle(win_c, 6.5, Color(_furnace_glow, 0.28))
+		draw_rect(Rect2(win_c.x - 5.0, win_c.y - 4.0, 10.0, 8.0), _furnace_glow)
+		draw_rect(Rect2(win_c.x - 5.0, win_c.y - 4.0, 10.0, 8.0), _outline_color, false, 1.3)
+
+	# Roof lantern cupola in center
+	var lant := Vector2(0.0, -wall_h - 12.0)
+	draw_rect(Rect2(lant.x - 10.0, lant.y - 8.0, 20.0, 12.0), _wall_left)
+	draw_rect(Rect2(lant.x - 10.0, lant.y - 8.0, 20.0, 12.0), _outline_color, false, 1.4)
+	draw_circle(lant + Vector2(0.0, -2.0), 4.2, _furnace_glow)
+
+
+func _draw_granary_details(cell_locals: Array[Vector2], wall_h: float) -> void:
+	# Divide the 3x2 roof bays into visible physical cargo stacks that grow with stockpile levels
+	var count: int = cell_locals.size()
+	var grain_pos: Vector2 = cell_locals[0] + Vector2(0.0, -wall_h + 2.0)
+	var wood_pos: Vector2 = cell_locals[count / 2] + Vector2(0.0, -wall_h + 2.0)
+	var metal_pos: Vector2 = cell_locals[count - 1] + Vector2(0.0, -wall_h + 2.0)
+
+	# 1. Grain & Ration Burlap Sacks (1..4 layers based on food fill)
+	var grain_layers: int = clampi(int(ceil(_granary_food_fill * 4.0)), 0, 4)
+	for g_i in range(grain_layers):
+		var gy: float = grain_pos.y - float(g_i) * 5.5
+		var gx_off: float = -7.0 if (g_i % 2 == 0) else 7.0
+		draw_circle(Vector2(grain_pos.x + gx_off, gy), 7.5, Color("#E7DEC8"))
+		draw_arc(Vector2(grain_pos.x + gx_off, gy), 7.5, 0.0, TAU, 14, _accent_color, 1.5, true)
+		draw_circle(Vector2(grain_pos.x - gx_off * 0.5, gy - 2.0), 6.5, Color("#F4EFE6"))
+		draw_arc(Vector2(grain_pos.x - gx_off * 0.5, gy - 2.0), 6.5, 0.0, TAU, 14, _accent_color, 1.3, true)
+
+	# 2. Timber & Plank Bundles (1..4 layers based on lumber/planks fill)
+	var wood_layers: int = clampi(int(ceil(_granary_wood_fill * 4.0)), 0, 4)
+	for w_i in range(wood_layers):
+		var wy: float = wood_pos.y - 4.0 - float(w_i) * 5.0
+		var r := Rect2(wood_pos.x - 18.0, wy, 36.0, 5.0)
+		draw_rect(r, Color("#B97A57") if (w_i % 2 == 0) else _accent_color)
+		draw_rect(r, _outline_color, false, 1.1)
+	if wood_layers > 0:
+		draw_line(Vector2(wood_pos.x - 10.0, wood_pos.y + 1.0), Vector2(wood_pos.x - 10.0, wood_pos.y - 4.0 - float(wood_layers) * 5.0), _outline_color, 1.5, true)
+		draw_line(Vector2(wood_pos.x + 10.0, wood_pos.y + 1.0), Vector2(wood_pos.x + 10.0, wood_pos.y - 4.0 - float(wood_layers) * 5.0), _outline_color, 1.5, true)
+
+	# 3. Iron Ore & Steel Ingot Bars (1..4 layers based on ore/steel fill)
+	var metal_layers: int = clampi(int(ceil(_granary_metal_fill * 4.0)), 0, 4)
+	for m_i in range(metal_layers):
+		var my: float = metal_pos.y - 4.0 - float(m_i) * 5.2
+		var bar_w: float = 28.0 - float(m_i) * 3.0
+		var mr := Rect2(metal_pos.x - bar_w * 0.5, my, bar_w, 5.2)
+		draw_rect(mr, Color("#8D97A6") if (m_i % 2 == 0) else Color("#B5C0CE"))
+		draw_rect(mr, _outline_color, false, 1.2)
+
+
+func _draw_marketplace_details(anchor_c: Vector2, front_c: Vector2, wall_h: float) -> void:
+	# Striped rose-gold & warm-ivory merchant bazaar awning on the main roof wing
+	var awning_c: Vector2 = anchor_c.lerp(front_c, 0.35) + Vector2(0.0, -wall_h - 4.0)
+	for i in range(5):
+		var x0: float = awning_c.x - 25.0 + float(i) * 10.0
+		var stripe_col: Color = _accent_color if (i % 2 == 0) else _outline_color
+		draw_rect(Rect2(x0, awning_c.y - 8.0, 10.0, 16.0), stripe_col)
+	draw_rect(Rect2(awning_c.x - 25.0, awning_c.y - 8.0, 50.0, 16.0), Color("#141518", 0.9), false, 1.6)
+
+	# Brass merchant balance scale & trade crate on front L-wing
+	var post: Vector2 = front_c + Vector2(0.0, -wall_h + 2.0)
+	draw_line(post, post + Vector2(0.0, -24.0), _outline_color, 2.2, true)
+	draw_line(post + Vector2(-14.0, -22.0), post + Vector2(14.0, -22.0), _accent_color, 2.6, true)
+	draw_circle(post + Vector2(-14.0, -16.0), 4.0, _accent_color)
+	draw_circle(post + Vector2(14.0, -16.0), 4.0, _accent_color)
+	draw_circle(post + Vector2(0.0, -24.0), 3.0, _outline_color)
+
