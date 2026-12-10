@@ -1,4 +1,4 @@
-[gd_scene load_steps=8 format=3]
+[gd_scene load_steps=12 format=3]
 
 [ext_resource type="Script" path="res://scripts/main.gd" id="1_main"]
 [ext_resource type="Script" path="res://scripts/iso_deck_grid.gd" id="2_grid"]
@@ -6,18 +6,54 @@
 [ext_resource type="Script" path="res://scripts/timber_forest_ground.gd" id="4_forest"]
 [ext_resource type="Script" path="res://scripts/titan_chassis.gd" id="5_titan"]
 [ext_resource type="Script" path="res://scripts/camera_controller.gd" id="6_camera"]
+[ext_resource type="Script" path="res://scripts/destination_marker.gd" id="7_marker"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_badge"]
-content_margin_left = 18.0
+content_margin_left = 16.0
 content_margin_top = 10.0
-content_margin_right = 18.0
+content_margin_right = 16.0
 content_margin_bottom = 10.0
-bg_color = Color(0.113725, 0.121569, 0.141176, 0.9)
+bg_color = Color(0.0784314, 0.0823529, 0.0941176, 0.92)
 border_width_left = 1
 border_width_top = 1
 border_width_right = 1
 border_width_bottom = 1
 border_color = Color(0.784314, 0.541176, 0.419608, 0.65)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_bar_bg"]
+bg_color = Color(0.054902, 0.0588235, 0.0666667, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.956863, 0.937255, 0.901961, 0.22)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_bar_fill"]
+bg_color = Color(0.784314, 0.541176, 0.419608, 1)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_alert"]
+content_margin_left = 18.0
+content_margin_top = 10.0
+content_margin_right = 18.0
+content_margin_bottom = 10.0
+bg_color = Color(0.0784314, 0.0823529, 0.0941176, 0.96)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.784314, 0.541176, 0.419608, 1)
 corner_radius_top_left = 6
 corner_radius_top_right = 6
 corner_radius_bottom_right = 6
@@ -44,6 +80,10 @@ color = Color(0.0784314, 0.0823529, 0.0941176, 1)
 z_index = -10
 script = ExtResource("4_forest")
 
+[node name="DestinationMarker" type="Node2D" parent="World"]
+z_index = -5
+script = ExtResource("7_marker")
+
 [node name="YSortLayer" type="Node2D" parent="World"]
 y_sort_enabled = true
 
@@ -67,16 +107,81 @@ grow_vertical = 2
 mouse_filter = 2
 script = ExtResource("3_safe")
 
-[node name="TileCoordPanel" type="PanelContainer" parent="HudLayer/SafeAreaMargin"]
+[node name="TopLeftHud" type="VBoxContainer" parent="HudLayer/SafeAreaMargin"]
 layout_mode = 2
 size_flags_horizontal = 0
 size_flags_vertical = 0
 mouse_filter = 2
+theme_override_constants/separation = 10
+
+[node name="TopRow" type="HBoxContainer" parent="HudLayer/SafeAreaMargin/TopLeftHud"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 12
+
+[node name="CoalPanel" type="PanelContainer" parent="HudLayer/SafeAreaMargin/TopLeftHud/TopRow"]
+layout_mode = 2
+size_flags_vertical = 0
+mouse_filter = 2
 theme_override_styles/panel = SubResource("StyleBoxFlat_badge")
 
-[node name="TileCoordLabel" type="Label" parent="HudLayer/SafeAreaMargin/TileCoordPanel"]
+[node name="CoalVBox" type="VBoxContainer" parent="HudLayer/SafeAreaMargin/TopLeftHud/TopRow/CoalPanel"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 6
+
+[node name="CoalHeader" type="HBoxContainer" parent="HudLayer/SafeAreaMargin/TopLeftHud/TopRow/CoalPanel/CoalVBox"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 16
+
+[node name="CoalTitleLabel" type="Label" parent="HudLayer/SafeAreaMargin/TopLeftHud/TopRow/CoalPanel/CoalVBox/CoalHeader"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.784314, 0.541176, 0.419608, 1)
+theme_override_font_sizes/font_size = 20
+text = "COAL"
+
+[node name="CoalValueLabel" type="Label" parent="HudLayer/SafeAreaMargin/TopLeftHud/TopRow/CoalPanel/CoalVBox/CoalHeader"]
+layout_mode = 2
+size_flags_horizontal = 10
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.956863, 0.937255, 0.901961, 1)
+theme_override_font_sizes/font_size = 20
+text = "100 / 100"
+
+[node name="CoalBar" type="ProgressBar" parent="HudLayer/SafeAreaMargin/TopLeftHud/TopRow/CoalPanel/CoalVBox"]
+custom_minimum_size = Vector2(200, 10)
+layout_mode = 2
+mouse_filter = 2
+theme_override_styles/background = SubResource("StyleBoxFlat_bar_bg")
+theme_override_styles/fill = SubResource("StyleBoxFlat_bar_fill")
+value = 100.0
+show_percentage = false
+
+[node name="TileCoordPanel" type="PanelContainer" parent="HudLayer/SafeAreaMargin/TopLeftHud/TopRow"]
+layout_mode = 2
+size_flags_vertical = 0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_badge")
+
+[node name="TileCoordLabel" type="Label" parent="HudLayer/SafeAreaMargin/TopLeftHud/TopRow/TileCoordPanel"]
 layout_mode = 2
 mouse_filter = 2
 theme_override_colors/font_color = Color(0.956863, 0.937255, 0.901961, 1)
-theme_override_font_sizes/font_size = 28
+theme_override_font_sizes/font_size = 24
 text = "Tile: --"
+
+[node name="StatusAlertPanel" type="PanelContainer" parent="HudLayer/SafeAreaMargin/TopLeftHud"]
+visible = false
+layout_mode = 2
+size_flags_horizontal = 0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_alert")
+
+[node name="StatusAlertLabel" type="Label" parent="HudLayer/SafeAreaMargin/TopLeftHud/StatusAlertPanel"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.956863, 0.937255, 0.901961, 1)
+theme_override_font_sizes/font_size = 22
+text = "Out of Coal"

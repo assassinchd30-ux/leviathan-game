@@ -2,12 +2,19 @@ extends Node2D
 
 @onready var _background: ColorRect = $BackgroundLayer/Background
 @onready var _forest_ground: TimberForestGround = $World/TimberForestGround
+@onready var _destination_marker: DestinationMarker = $World/DestinationMarker
 @onready var _ysort_layer: Node2D = $World/YSortLayer
 @onready var _titan_chassis: TitanChassis = $World/YSortLayer/TitanChassis
 @onready var _deck_grid: IsoDeckGrid = $World/YSortLayer/TitanChassis/IsoDeckGrid
 @onready var _camera: CameraController = $Camera2D
 @onready var _safe_area_margin: SafeAreaMargin = $HudLayer/SafeAreaMargin
-@onready var _tile_coord_label: Label = $HudLayer/SafeAreaMargin/TileCoordPanel/TileCoordLabel
+@onready var _coal_value_label: Label = $HudLayer/SafeAreaMargin/TopLeftHud/TopRow/CoalPanel/CoalVBox/CoalHeader/CoalValueLabel
+@onready var _coal_bar: ProgressBar = $HudLayer/SafeAreaMargin/TopLeftHud/TopRow/CoalPanel/CoalVBox/CoalBar
+@onready var _tile_coord_label: Label = $HudLayer/SafeAreaMargin/TopLeftHud/TopRow/TileCoordPanel/TileCoordLabel
+@onready var _status_alert_panel: PanelContainer = $HudLayer/SafeAreaMargin/TopLeftHud/StatusAlertPanel
+@onready var _status_alert_label: Label = $HudLayer/SafeAreaMargin/TopLeftHud/StatusAlertPanel/StatusAlertLabel
+
+var _alert_tween: Tween = null
 
 
 func _ready() -> void:
@@ -23,11 +30,31 @@ func _ready() -> void:
 	_camera.pointer_hover.connect(_on_camera_pointer_hover)
 
 	_deck_grid.active_tile_changed.connect(_on_active_tile_changed)
+	_titan_chassis.coal_changed.connect(_on_coal_changed)
+	_titan_chassis.out_of_coal.connect(_on_out_of_coal)
+	_titan_chassis.destination_reached.connect(_on_destination_reached)
+
+	_status_alert_panel.visible = false
 	_on_active_tile_changed(_deck_grid.active_tile)
+	_on_coal_changed(_titan_chassis.coal, _titan_chassis.max_coal)
 
 
 func _on_camera_short_tap(screen_pos: Vector2) -> void:
+	var tapped_tile: Vector2i = _deck_grid.screen_to_grid(screen_pos)
+	if _deck_grid.is_in_bounds(tapped_tile):
+		_deck_grid.select_tile_at_screen_pos(screen_pos)
+		return
+
+	# Outside the 12x12 deck: clear deck highlight and check for open Timber Forest ground
 	_deck_grid.select_tile_at_screen_pos(screen_pos)
+	var world_pos: Vector2 = get_viewport().get_canvas_transform().affine_inverse() * screen_pos
+	var walk_target: Vector2 = _titan_chassis.clamp_walk_target(world_pos)
+
+	if not _forest_ground.is_open_ground(walk_target, _titan_chassis.tree_clearance_px):
+		return
+
+	if _titan_chassis.command_walk_to(walk_target):
+		_destination_marker.show_at(_titan_chassis.target_position)
 
 
 func _on_camera_pointer_hover(screen_pos: Vector2) -> void:
@@ -39,3 +66,33 @@ func _on_active_tile_changed(tile: Vector2i) -> void:
 		_tile_coord_label.text = "Tile: %d, %d" % [tile.x, tile.y]
 	else:
 		_tile_coord_label.text = "Tile: --"
+
+
+func _on_coal_changed(current_coal: float, max_coal: float) -> void:
+	_coal_bar.max_value = max_coal
+	_coal_bar.value = current_coal
+	_coal_value_label.text = "%d / %d" % [ceili(current_coal), int(round(max_coal))]
+
+
+func _on_destination_reached() -> void:
+	_destination_marker.hide_marker()
+
+
+func _on_out_of_coal() -> void:
+	_destination_marker.hide_marker()
+	_show_status_alert("Out of Coal")
+
+
+func _show_status_alert(message: String) -> void:
+	if _alert_tween != null and _alert_tween.is_valid():
+		_alert_tween.kill()
+
+	_status_alert_label.text = message
+	_status_alert_panel.modulate = Color(1.0, 1.0, 1.0, 1.0)
+	_status_alert_panel.visible = true
+
+	var hold_time: float = maxf(0.4, _titan_chassis.alert_duration_sec - 0.5)
+	_alert_tween = create_tween()
+	_alert_tween.tween_interval(hold_time)
+	_alert_tween.tween_property(_status_alert_panel, "modulate:a", 0.0, 0.5)
+	_alert_tween.tween_callback(func() -> void: _status_alert_panel.visible = false)

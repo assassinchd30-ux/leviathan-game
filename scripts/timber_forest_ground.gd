@@ -68,6 +68,30 @@ func spawn_tree_clusters(ysort_parent: Node2D) -> void:
 		cluster.setup(spawn_info["trees"], _forest_colors)
 
 
+func is_open_ground(world_pos: Vector2, tree_clearance: float = 68.0) -> bool:
+	var local_pos: Vector2 = to_local(world_pos)
+	var half_w: float = map_width * 0.5
+	var half_h: float = map_height * 0.5
+	if absf(local_pos.x) > half_w or absf(local_pos.y) > half_h:
+		return false
+
+	for spawn_info in _tree_spawns:
+		var cluster_pos: Vector2 = spawn_info["position"]
+		if local_pos.distance_squared_to(cluster_pos) > 220.0 * 220.0:
+			continue
+		var trees: Array = spawn_info["trees"]
+		for tree in trees:
+			var tree_pos: Vector2 = cluster_pos + (tree["offset"] as Vector2)
+			var scale_f: float = float(tree["scale"])
+			var hit_rx: float = tree_clearance * scale_f
+			var hit_ry: float = hit_rx * 0.6
+			var dx: float = (local_pos.x - tree_pos.x) / hit_rx
+			var dy: float = (local_pos.y - tree_pos.y) / hit_ry
+			if (dx * dx + dy * dy) <= 1.0:
+				return false
+	return true
+
+
 func _generate_layout() -> void:
 	_landmarks.clear()
 	_tree_spawns.clear()

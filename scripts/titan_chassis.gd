@@ -1,7 +1,12 @@
 class_name TitanChassis
 extends Node2D
 
-const CONFIG_PATH: String = "res://data/world_config.json"
+signal coal_changed(current_coal: float, max_coal: float)
+signal out_of_coal
+signal destination_reached
+
+const WORLD_CONFIG_PATH: String = "res://data/world_config.json"
+const TITAN_CONFIG_PATH: String = "res://data/titan_config.json"
 
 var deck_elevation_y: float = -52.0
 var hull_padding: float = 48.0
@@ -9,6 +14,26 @@ var hull_thickness: float = 68.0
 var leg_spread_x: float = 140.0
 var leg_drop_y: float = 155.0
 var leg_width: float = 40.0
+
+var coal: float = 100.0
+var max_coal: float = 100.0
+var move_speed: float = 180.0
+var coal_burn_per_sec: float = 5.0
+var arrival_threshold_px: float = 10.0
+var leg_cycle_speed: float = 4.2
+var leg_stride_x: float = 38.0
+var leg_lift_y: float = 24.0
+var hull_bob_amplitude: float = 5.0
+var alert_duration_sec: float = 2.6
+var tree_clearance_px: float = 68.0
+
+var walk_bounds_left: float = -1550.0
+var walk_bounds_top: float = -1000.0
+var walk_bounds_right: float = 1550.0
+var walk_bounds_bottom: float = 1000.0
+
+var is_marching: bool = false
+var target_position: Vector2 = Vector2.ZERO
 
 var _shadow_color: Color = Color("#0B0C0E", 0.5)
 var _hull_top: Color = Color("#1F2228")
@@ -22,14 +47,21 @@ var _leg_joint: Color = Color("#C88A6B")
 
 var _deck_half_w: float = 768.0
 var _deck_half_h: float = 384.0
+var _mounted_deck: IsoDeckGrid = null
+var _deck_base_local_pos: Vector2 = Vector2.ZERO
+
+var _walk_phase: float = 0.0
+var _walk_blend: float = 0.0
+var _move_dir: Vector2 = Vector2.RIGHT
 
 
 func _ready() -> void:
 	load_config()
+	target_position = position
 
 
 func load_config() -> void:
-	var root: Dictionary = _read_json_dict(CONFIG_PATH)
+	var root: Dictionary = _read_json_dict(WORLD_CONFIG_PATH)
 	var titan_raw: Variant = root.get("titan", {})
 	var titan: Dictionary = titan_raw if titan_raw is Dictionary else {}
 
@@ -61,42 +93,149 @@ func load_config() -> void:
 	_leg_dark = Color(str(colors.get("leg_dark", "#171A20")))
 	_leg_joint = Color(str(colors.get("leg_joint", "#C88A6B")))
 
+	# Movement & Coal fuel config
+	var fuel_cfg: Dictionary = _read_json_dict(TITAN_CONFIG_PATH)
+	max_coal = maxf(1.0, float(fuel_cfg.get("max_coal", max_coal)))
+	coal = clampf(float(fuel_cfg.get("starting_coal", max_coal)), 0.0, max_coal)
+	move_speed = maxf(10.0, float(fuel_cfg.get("move_speed", move_speed)))
+	coal_burn_per_sec = maxf(0.0, float(fuel_cfg.get("coal_burn_per_sec", coal_burn_per_sec)))
+	arrival_threshold_px = maxf(2.0, float(fuel_cfg.get("arrival_threshold_px", arrival_threshold_px)))
+	leg_cycle_speed = maxf(0.5, float(fuel_cfg.get("leg_cycle_speed", leg_cycle_speed)))
+	leg_stride_x = maxf(4.0, float(fuel_cfg.get("leg_stride_x", leg_stride_x)))
+	leg_lift_y = maxf(2.0, float(fuel_cfg.get("leg_lift_y", leg_lift_y)))
+	hull_bob_amplitude = maxf(0.0, float(fuel_cfg.get("hull_bob_amplitude", hull_bob_amplitude)))
+	alert_duration_sec = maxf(0.5, float(fuel_cfg.get("alert_duration_sec", alert_duration_sec)))
+	tree_clearance_px = maxf(16.0, float(fuel_cfg.get("tree_clearance_px", tree_clearance_px)))
+
+	var bounds_raw: Variant = fuel_cfg.get("walk_bounds", {})
+	var bounds: Dictionary = bounds_raw if bounds_raw is Dictionary else {}
+	walk_bounds_left = float(bounds.get("left", walk_bounds_left))
+	walk_bounds_top = float(bounds.get("top", walk_bounds_top))
+	walk_bounds_right = float(bounds.get("right", walk_bounds_right))
+	walk_bounds_bottom = float(bounds.get("bottom", walk_bounds_bottom))
+
 
 func mount_deck(deck_grid: IsoDeckGrid) -> void:
+	_mounted_deck = deck_grid
 	var half_extents: Vector2 = deck_grid.get_deck_half_extents()
 	_deck_half_w = half_extents.x
 	_deck_half_h = half_extents.y
 
 	var deck_center_local: Vector2 = deck_grid.get_grid_center_local()
-	deck_grid.position = Vector2(0.0, deck_elevation_y) - deck_center_local
+	_deck_base_local_pos = Vector2(0.0, deck_elevation_y) - deck_center_local
+	deck_grid.position = _deck_base_local_pos
 	queue_redraw()
+
+
+func clamp_walk_target(world_pos: Vector2) -> Vector2:
+	return Vector2(
+		clampf(world_pos.x, walk_bounds_left, walk_bounds_right),
+		clampf(world_pos.y, walk_bounds_top, walk_bounds_bottom)
+	)
+
+
+func command_walk_to(world_pos: Vector2) -> bool:
+	if coal <= 0.0:
+		is_marching = false
+		out_of_coal.emit()
+		return false
+
+	var clamped: Vector2 = clamp_walk_target(world_pos)
+	if clamped.distance_to(position) <= arrival_threshold_px:
+		return false
+
+	target_position = clamped
+	is_marching = true
+	return true
+
+
+func _process(delta: float) -> void:
+	var needs_redraw: bool = false
+
+	if is_marching:
+		var to_target: Vector2 = target_position - position
+		var dist: float = to_target.length()
+
+		if dist <= arrival_threshold_px:
+			position = target_position
+			is_marching = false
+			destination_reached.emit()
+			needs_redraw = true
+		elif coal <= 0.0:
+			coal = 0.0
+			is_marching = false
+			coal_changed.emit(coal, max_coal)
+			out_of_coal.emit()
+			needs_redraw = true
+		else:
+			_move_dir = to_target / dist
+			var step_dist: float = move_speed * delta
+			var actual_dt: float = delta
+
+			if step_dist >= dist:
+				actual_dt = dist / move_speed
+				position = target_position
+				is_marching = false
+				destination_reached.emit()
+			else:
+				position += _move_dir * step_dist
+
+			var burned: float = coal_burn_per_sec * actual_dt
+			if burned > 0.0:
+				coal = maxf(0.0, coal - burned)
+				coal_changed.emit(coal, max_coal)
+				if coal <= 0.0:
+					is_marching = false
+					out_of_coal.emit()
+
+			_walk_phase = fmod(_walk_phase + leg_cycle_speed * delta, TAU)
+			_walk_blend = minf(1.0, _walk_blend + delta * 6.0)
+			needs_redraw = true
+	elif _walk_blend > 0.0:
+		_walk_blend = maxf(0.0, _walk_blend - delta * 6.0)
+		needs_redraw = true
+
+	if needs_redraw:
+		if _mounted_deck != null:
+			_mounted_deck.position = _deck_base_local_pos + Vector2(0.0, -_get_hull_bob())
+		queue_redraw()
+
+
+func _get_hull_bob() -> float:
+	return absf(sin(_walk_phase)) * hull_bob_amplitude * _walk_blend
 
 
 func _draw() -> void:
 	var hull_hw: float = _deck_half_w + hull_padding
 	var hull_hh: float = _deck_half_h + hull_padding * 0.5
+	var bob_y: float = -_get_hull_bob()
+	var hull_y: float = deck_elevation_y + bob_y
 
-	var top_pt := Vector2(0.0, deck_elevation_y - hull_hh)
-	var right_pt := Vector2(hull_hw, deck_elevation_y)
-	var bottom_pt := Vector2(0.0, deck_elevation_y + hull_hh)
-	var left_pt := Vector2(-hull_hw, deck_elevation_y)
+	var top_pt := Vector2(0.0, hull_y - hull_hh)
+	var right_pt := Vector2(hull_hw, hull_y)
+	var bottom_pt := Vector2(0.0, hull_y + hull_hh)
+	var left_pt := Vector2(-hull_hw, hull_y)
 	var drop := Vector2(0.0, hull_thickness)
 
-	# Ground shadow beneath hull
+	# Ground shadow beneath hull (anchored to ground, unaffected by hull bob)
 	var shadow_offset := Vector2(0.0, hull_thickness + 56.0)
+	var base_top := Vector2(0.0, deck_elevation_y - hull_hh)
+	var base_right := Vector2(hull_hw, deck_elevation_y)
+	var base_bottom := Vector2(0.0, deck_elevation_y + hull_hh)
+	var base_left := Vector2(-hull_hw, deck_elevation_y)
 	var shadow_poly := PackedVector2Array([
-		top_pt + shadow_offset * 0.65,
-		right_pt + Vector2(36.0, shadow_offset.y * 0.85),
-		bottom_pt + shadow_offset,
-		left_pt + Vector2(-36.0, shadow_offset.y * 0.85),
+		base_top + shadow_offset * 0.65,
+		base_right + Vector2(36.0, shadow_offset.y * 0.85),
+		base_bottom + shadow_offset,
+		base_left + Vector2(-36.0, shadow_offset.y * 0.85),
 	])
 	draw_colored_polygon(shadow_poly, _shadow_color)
 
 	# 2 Rear placeholder legs (NW & NE) drawn behind the armored hull
 	var nw_hip: Vector2 = top_pt.lerp(left_pt, 0.56) + Vector2(0.0, 24.0)
 	var ne_hip: Vector2 = top_pt.lerp(right_pt, 0.56) + Vector2(0.0, 24.0)
-	_draw_leg(nw_hip, -1.0, false)
-	_draw_leg(ne_hip, 1.0, false)
+	_draw_leg(nw_hip, -1.0, false, _walk_phase)
+	_draw_leg(ne_hip, 1.0, false, _walk_phase + PI)
 
 	# Armored hull left & right extruded flanks
 	var left_flank := PackedVector2Array([
@@ -136,20 +275,28 @@ func _draw() -> void:
 	# 2 Front placeholder legs (SW & SE) anchored under the lower hull flanks
 	var sw_hip: Vector2 = left_pt.lerp(bottom_pt, 0.48) + Vector2(0.0, hull_thickness * 0.72)
 	var se_hip: Vector2 = right_pt.lerp(bottom_pt, 0.48) + Vector2(0.0, hull_thickness * 0.72)
-	_draw_leg(sw_hip, -1.0, true)
-	_draw_leg(se_hip, 1.0, true)
+	_draw_leg(sw_hip, -1.0, true, _walk_phase + PI)
+	_draw_leg(se_hip, 1.0, true, _walk_phase)
 
 
-func _draw_leg(hip: Vector2, side_dir: float, is_front: bool) -> void:
-	var knee: Vector2 = hip + Vector2(side_dir * leg_spread_x * 0.78, -14.0 if not is_front else 24.0)
-	var foot: Vector2 = knee + Vector2(side_dir * leg_spread_x * 0.42, leg_drop_y * (0.78 if not is_front else 0.92))
+func _draw_leg(hip: Vector2, side_dir: float, is_front: bool, phase: float) -> void:
+	var stride_offset: Vector2 = _move_dir * (sin(phase) * leg_stride_x * _walk_blend)
+	var lift_y: float = maxf(0.0, cos(phase)) * leg_lift_y * _walk_blend
 
-	# Foot shadow
+	var base_knee: Vector2 = hip + Vector2(side_dir * leg_spread_x * 0.78, -14.0 if not is_front else 24.0)
+	var base_foot: Vector2 = base_knee + Vector2(side_dir * leg_spread_x * 0.42, leg_drop_y * (0.78 if not is_front else 0.92))
+
+	var ground_foot: Vector2 = base_foot + stride_offset
+	var foot: Vector2 = ground_foot + Vector2(0.0, -lift_y)
+	var knee: Vector2 = base_knee + stride_offset * 0.55 + Vector2(0.0, -lift_y * 0.55)
+
+	# Grounded foot shadow (stays on the forest floor beneath the lifted foot)
+	var shadow_scale: float = lerpf(1.0, 0.78, lift_y / maxf(1.0, leg_lift_y))
 	var foot_shadow := PackedVector2Array([
-		foot + Vector2(0.0, -14.0),
-		foot + Vector2(54.0, 12.0),
-		foot + Vector2(0.0, 32.0),
-		foot + Vector2(-54.0, 12.0),
+		ground_foot + Vector2(0.0, -14.0 * shadow_scale),
+		ground_foot + Vector2(54.0 * shadow_scale, 12.0 * shadow_scale),
+		ground_foot + Vector2(0.0, 32.0 * shadow_scale),
+		ground_foot + Vector2(-54.0 * shadow_scale, 12.0 * shadow_scale),
 	])
 	draw_colored_polygon(foot_shadow, _shadow_color)
 
@@ -158,7 +305,7 @@ func _draw_leg(hip: Vector2, side_dir: float, is_front: bool) -> void:
 	_draw_thick_strut(hip, knee, leg_width * 0.9, fill)
 	_draw_thick_strut(knee, foot, leg_width * 0.72, fill)
 
-	# Grounded armored footpad
+	# Armored footpad
 	var pad := PackedVector2Array([
 		foot + Vector2(0.0, -16.0),
 		foot + Vector2(46.0, 4.0),

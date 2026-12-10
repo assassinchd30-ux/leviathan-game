@@ -1,0 +1,19 @@
+{
+  "starting_coal": 100.0,
+  "max_coal": 100.0,
+  "move_speed": 180.0,
+  "coal_burn_per_sec": 5.0,
+  "arrival_threshold_px": 10.0,
+  "leg_cycle_speed": 4.2,
+  "leg_stride_x": 38.0,
+  "leg_lift_y": 24.0,
+  "hull_bob_amplitude": 5.0,
+  "alert_duration_sec": 2.6,
+  "tree_clearance_px": 68.0,
+  "walk_bounds": {
+    "left": -1550.0,
+    "top": -1000.0,
+    "right": 1550.0,
+    "bottom": 1000.0
+  }
+}
