@@ -2,7 +2,7 @@ class_name DeckWorker
 extends Node2D
 
 signal ready_for_task(worker: DeckWorker)
-signal lumber_deposited(worker: DeckWorker, amount: int)
+signal resource_deposited(worker: DeckWorker, resource_type: String, amount: int)
 signal returned_to_deck(worker: DeckWorker)
 
 enum WorkerState {
@@ -23,7 +23,8 @@ var chop_interact_distance: float = 40.0
 var speed_multiplier: float = 1.0
 
 var state: WorkerState = WorkerState.EXITING_RAMP
-var carried_lumber: int = 0
+var carried_amount: int = 0
+var carried_resource_type: String = "lumber"
 
 var _waypoints: Array[Vector2] = []
 var _step_phase: float = 0.0
@@ -31,10 +32,15 @@ var _chop_elapsed: float = 0.0
 var _chop_swing_phase: float = 0.0
 var _facing_dir: float = 1.0
 
+var _target_kind: String = "tree"
 var _target_cluster: ForestTreeCluster = null
 var _target_tree_index: int = -1
-var _target_tree_pos: Vector2 = Vector2.ZERO
-var _is_actively_chopping_tree: bool = false
+var _target_vein: ResourceVeinNode = null
+var _target_pos: Vector2 = Vector2.ZERO
+var _active_harvest_duration: float = 2.0
+var _active_payout: int = 10
+var _active_resource_type: String = "lumber"
+var _is_actively_working_node: bool = false
 
 var _ramp_foot_world: Vector2 = Vector2.ZERO
 var _ramp_top_world: Vector2 = Vector2.ZERO
@@ -69,6 +75,8 @@ func setup(
 	carry_capacity = maxi(1, int(harvest_cfg.get("worker_carry_capacity", carry_capacity)))
 	lumber_payout_per_trip = maxi(1, int(harvest_cfg.get("lumber_payout_per_trip", lumber_payout_per_trip)))
 	chop_interact_distance = maxf(16.0, float(harvest_cfg.get("chop_interact_distance", chop_interact_distance)))
+	_active_harvest_duration = chop_duration_sec
+	_active_payout = mini(carry_capacity, lumber_payout_per_trip)
 
 	_shadow_color = Color(str(colors.get("worker_shadow", "#0B0C0E")), 0.55)
 	_coat_color = Color(str(colors.get("worker_coat", "#252932")))
@@ -87,7 +95,7 @@ func setup(
 
 
 func start_exit_ramp() -> void:
-	_clear_tree_assignment()
+	_clear_harvest_assignment()
 	state = WorkerState.EXITING_RAMP
 	_waypoints = [_ramp_top_world, _ramp_foot_world]
 	set_process(true)
@@ -95,27 +103,53 @@ func start_exit_ramp() -> void:
 
 
 func assign_tree_target(cluster: ForestTreeCluster, tree_index: int, tree_world_pos: Vector2) -> void:
-	_clear_tree_assignment()
+	_clear_harvest_assignment()
+	_target_kind = "tree"
 	_target_cluster = cluster
 	_target_tree_index = tree_index
-	_target_tree_pos = tree_world_pos
+	_target_pos = tree_world_pos
+	_active_resource_type = "lumber"
+	_active_harvest_duration = chop_duration_sec
+	_active_payout = mini(carry_capacity, lumber_payout_per_trip)
 	_target_cluster.claim_tree(tree_index, get_instance_id())
 
-	var approach_dir: Vector2 = (global_position - tree_world_pos)
+	_begin_approach_to(tree_world_pos)
+
+
+func assign_vein_target(
+	vein: ResourceVeinNode,
+	resource_type: String,
+	mine_duration: float,
+	payout: int
+) -> void:
+	_clear_harvest_assignment()
+	_target_kind = "vein"
+	_target_vein = vein
+	_target_pos = vein.global_position
+	_active_resource_type = resource_type
+	_active_harvest_duration = maxf(0.4, mine_duration)
+	_active_payout = maxi(1, payout)
+	_target_vein.claim(get_instance_id())
+
+	_begin_approach_to(vein.global_position)
+
+
+func _begin_approach_to(node_world_pos: Vector2) -> void:
+	var approach_dir: Vector2 = (global_position - node_world_pos)
 	if approach_dir.length_squared() < 1.0:
 		approach_dir = Vector2(-1.0, 0.4)
 	approach_dir = approach_dir.normalized()
-	var chop_spot: Vector2 = tree_world_pos + Vector2(approach_dir.x * chop_interact_distance, approach_dir.y * chop_interact_distance * 0.65)
-	_facing_dir = 1.0 if tree_world_pos.x >= chop_spot.x else -1.0
+	var work_spot: Vector2 = node_world_pos + Vector2(approach_dir.x * chop_interact_distance, approach_dir.y * chop_interact_distance * 0.65)
+	_facing_dir = 1.0 if node_world_pos.x >= work_spot.x else -1.0
 
 	state = WorkerState.WALKING_TO_TREE
-	_waypoints = [chop_spot]
+	_waypoints = [work_spot]
 	set_process(true)
 	queue_redraw()
 
 
 func return_idle_to_ramp(idle_offset: Vector2) -> void:
-	_clear_tree_assignment()
+	_clear_harvest_assignment()
 	state = WorkerState.RETURNING_TO_RAMP_IDLE
 	var staging_spot: Vector2 = _ramp_foot_world + idle_offset
 	if global_position.distance_to(staging_spot) <= 8.0:
@@ -135,7 +169,7 @@ func return_idle_to_ramp(idle_offset: Vector2) -> void:
 
 
 func cancel_and_recall() -> void:
-	_clear_tree_assignment()
+	_clear_harvest_assignment()
 	state = WorkerState.RECALLING
 	_waypoints.clear()
 
@@ -155,16 +189,23 @@ func cancel_and_recall() -> void:
 
 func serialize_state(forest_ground: TimberForestGround) -> Dictionary:
 	var cluster_idx: int = -1
-	if _target_cluster != null and is_instance_valid(_target_cluster) and forest_ground != null:
+	if _target_kind == "tree" and _target_cluster != null and is_instance_valid(_target_cluster) and forest_ground != null:
 		cluster_idx = forest_ground.get_cluster_index(_target_cluster)
+	var vein_idx: int = -1
+	if _target_kind == "vein" and _target_vein != null and is_instance_valid(_target_vein) and forest_ground != null:
+		vein_idx = forest_ground.get_vein_index(_target_vein)
 	return {
 		"position": [global_position.x, global_position.y],
 		"slot_index": int(get_meta("slot_index", 0)),
 		"state": int(state),
-		"carried_lumber": carried_lumber,
+		"carried_amount": carried_amount,
+		"carried_lumber": carried_amount if carried_resource_type == "lumber" else 0,
+		"carried_resource_type": carried_resource_type,
 		"chop_elapsed": _chop_elapsed,
+		"target_kind": _target_kind,
 		"target_cluster_index": cluster_idx,
 		"target_tree_index": _target_tree_index,
+		"target_vein_index": vein_idx,
 	}
 
 
@@ -173,13 +214,18 @@ func restore_state(
 	forest_ground: TimberForestGround,
 	idle_offset: Vector2
 ) -> void:
-	_clear_tree_assignment()
+	_clear_harvest_assignment()
 	var pos_raw: Variant = data.get("position", [global_position.x, global_position.y])
 	if pos_raw is Array and (pos_raw as Array).size() >= 2:
 		var arr: Array = pos_raw as Array
 		global_position = Vector2(float(arr[0]), float(arr[1]))
 
-	carried_lumber = maxi(0, int(data.get("carried_lumber", 0)))
+	carried_resource_type = str(data.get("carried_resource_type", "lumber"))
+	if data.has("carried_amount"):
+		carried_amount = maxi(0, int(data.get("carried_amount", 0)))
+	else:
+		carried_amount = maxi(0, int(data.get("carried_lumber", 0)))
+
 	var saved_state: int = int(data.get("state", int(WorkerState.EXITING_RAMP)))
 
 	match saved_state:
@@ -200,26 +246,55 @@ func restore_state(
 			set_process(true)
 			queue_redraw()
 		WorkerState.CHOPPING, WorkerState.WALKING_TO_TREE:
-			var c_idx: int = int(data.get("target_cluster_index", -1))
-			var t_idx: int = int(data.get("target_tree_index", -1))
-			var cluster: ForestTreeCluster = forest_ground.get_cluster_by_index(c_idx) if forest_ground != null else null
-			if cluster != null and cluster.is_tree_harvestable(t_idx):
-				if saved_state == WorkerState.CHOPPING:
-					_target_cluster = cluster
-					_target_tree_index = t_idx
-					_target_tree_pos = cluster.get_tree_world_pos(t_idx)
-					_target_cluster.claim_tree(t_idx, get_instance_id())
-					_target_cluster.set_tree_chopping(t_idx, true)
-					_is_actively_chopping_tree = true
-					state = WorkerState.CHOPPING
-					_chop_elapsed = clampf(float(data.get("chop_elapsed", 0.0)), 0.0, chop_duration_sec)
-					_facing_dir = 1.0 if _target_tree_pos.x >= global_position.x else -1.0
-					set_process(true)
-					queue_redraw()
+			var kind: String = str(data.get("target_kind", "tree"))
+			if kind == "vein":
+				var v_idx: int = int(data.get("target_vein_index", -1))
+				var vein: ResourceVeinNode = forest_ground.get_vein_by_index(v_idx) if forest_ground != null else null
+				if vein != null and vein.is_harvestable():
+					if saved_state == WorkerState.CHOPPING:
+						_target_kind = "vein"
+						_target_vein = vein
+						_target_pos = vein.global_position
+						_active_resource_type = vein.node_type
+						_active_harvest_duration = vein.mine_duration_sec
+						_active_payout = vein.payout_per_trip
+						_target_vein.claim(get_instance_id())
+						_target_vein.set_mining(true)
+						_is_actively_working_node = true
+						state = WorkerState.CHOPPING
+						_chop_elapsed = clampf(float(data.get("chop_elapsed", 0.0)), 0.0, _active_harvest_duration)
+						_facing_dir = 1.0 if _target_pos.x >= global_position.x else -1.0
+						set_process(true)
+						queue_redraw()
+					else:
+						assign_vein_target(vein, vein.node_type, vein.mine_duration_sec, vein.payout_per_trip)
 				else:
-					assign_tree_target(cluster, t_idx, cluster.get_tree_world_pos(t_idx))
+					ready_for_task.emit(self)
 			else:
-				ready_for_task.emit(self)
+				var c_idx: int = int(data.get("target_cluster_index", -1))
+				var t_idx: int = int(data.get("target_tree_index", -1))
+				var cluster: ForestTreeCluster = forest_ground.get_cluster_by_index(c_idx) if forest_ground != null else null
+				if cluster != null and cluster.is_tree_harvestable(t_idx):
+					if saved_state == WorkerState.CHOPPING:
+						_target_kind = "tree"
+						_target_cluster = cluster
+						_target_tree_index = t_idx
+						_target_pos = cluster.get_tree_world_pos(t_idx)
+						_active_resource_type = "lumber"
+						_active_harvest_duration = chop_duration_sec
+						_active_payout = mini(carry_capacity, lumber_payout_per_trip)
+						_target_cluster.claim_tree(t_idx, get_instance_id())
+						_target_cluster.set_tree_chopping(t_idx, true)
+						_is_actively_working_node = true
+						state = WorkerState.CHOPPING
+						_chop_elapsed = clampf(float(data.get("chop_elapsed", 0.0)), 0.0, _active_harvest_duration)
+						_facing_dir = 1.0 if _target_pos.x >= global_position.x else -1.0
+						set_process(true)
+						queue_redraw()
+					else:
+						assign_tree_target(cluster, t_idx, cluster.get_tree_world_pos(t_idx))
+				else:
+					ready_for_task.emit(self)
 		WorkerState.WAITING_AT_RAMP, WorkerState.RETURNING_TO_RAMP_IDLE:
 			return_idle_to_ramp(idle_offset)
 		_:
@@ -227,17 +302,23 @@ func restore_state(
 
 
 func _exit_tree() -> void:
-	_clear_tree_assignment()
+	_clear_harvest_assignment()
 
 
-func _clear_tree_assignment() -> void:
-	if _target_cluster != null and is_instance_valid(_target_cluster) and _target_tree_index >= 0:
-		if _is_actively_chopping_tree:
+func _clear_harvest_assignment() -> void:
+	if _target_kind == "tree" and _target_cluster != null and is_instance_valid(_target_cluster) and _target_tree_index >= 0:
+		if _is_actively_working_node:
 			_target_cluster.set_tree_chopping(_target_tree_index, false)
 		_target_cluster.release_claim(_target_tree_index, get_instance_id())
-	_is_actively_chopping_tree = false
+	elif _target_kind == "vein" and _target_vein != null and is_instance_valid(_target_vein):
+		if _is_actively_working_node:
+			_target_vein.set_mining(false)
+		_target_vein.release_claim(get_instance_id())
+
+	_is_actively_working_node = false
 	_target_cluster = null
 	_target_tree_index = -1
+	_target_vein = null
 	_chop_elapsed = 0.0
 	_chop_swing_phase = 0.0
 
@@ -246,9 +327,15 @@ func set_speed_multiplier(mult: float) -> void:
 	speed_multiplier = clampf(mult, 0.25, 2.0)
 
 
+func _is_current_target_valid() -> bool:
+	if _target_kind == "vein":
+		return _target_vein != null and is_instance_valid(_target_vein) and _target_vein.is_harvestable()
+	return _target_cluster != null and is_instance_valid(_target_cluster) and _target_cluster.is_tree_harvestable(_target_tree_index)
+
+
 func _process(delta: float) -> void:
 	if state == WorkerState.CHOPPING:
-		_process_chopping(delta)
+		_process_harvesting(delta)
 		return
 
 	if _waypoints.is_empty():
@@ -276,9 +363,9 @@ func _process(delta: float) -> void:
 	queue_redraw()
 
 
-func _process_chopping(delta: float) -> void:
-	if _target_cluster == null or not is_instance_valid(_target_cluster) or not _target_cluster.is_tree_harvestable(_target_tree_index):
-		_clear_tree_assignment()
+func _process_harvesting(delta: float) -> void:
+	if not _is_current_target_valid():
+		_clear_harvest_assignment()
 		ready_for_task.emit(self)
 		return
 
@@ -289,13 +376,18 @@ func _process_chopping(delta: float) -> void:
 		AudioManager.play_sfx("axe_chop")
 	queue_redraw()
 
-	if _chop_elapsed >= chop_duration_sec:
-		var trip_amount: int = mini(carry_capacity, lumber_payout_per_trip)
-		var harvested: int = _target_cluster.harvest_tree(_target_tree_index, trip_amount)
-		_clear_tree_assignment()
+	if _chop_elapsed >= _active_harvest_duration:
+		var res_type: String = _active_resource_type
+		var harvested: int = 0
+		if _target_kind == "vein" and _target_vein != null:
+			harvested = _target_vein.harvest(_active_payout)
+		elif _target_cluster != null:
+			harvested = _target_cluster.harvest_tree(_target_tree_index, _active_payout)
+		_clear_harvest_assignment()
 
 		if harvested > 0:
-			carried_lumber = harvested
+			carried_amount = harvested
+			carried_resource_type = res_type
 			state = WorkerState.HAULING_TO_DECK
 			_waypoints = [_ramp_foot_world, _ramp_top_world, _deck_spawn_world]
 			set_process(true)
@@ -312,25 +404,29 @@ func _on_path_finished() -> void:
 			queue_redraw()
 			ready_for_task.emit(self)
 		WorkerState.WALKING_TO_TREE:
-			if _target_cluster != null and is_instance_valid(_target_cluster) and _target_cluster.is_tree_harvestable(_target_tree_index):
+			if _is_current_target_valid():
 				state = WorkerState.CHOPPING
 				_chop_elapsed = 0.0
 				_chop_swing_phase = 0.0
-				_facing_dir = 1.0 if _target_tree_pos.x >= global_position.x else -1.0
-				_target_cluster.set_tree_chopping(_target_tree_index, true)
-				_is_actively_chopping_tree = true
+				_facing_dir = 1.0 if _target_pos.x >= global_position.x else -1.0
+				if _target_kind == "vein":
+					_target_vein.set_mining(true)
+				else:
+					_target_cluster.set_tree_chopping(_target_tree_index, true)
+				_is_actively_working_node = true
 				set_process(true)
 				queue_redraw()
 			else:
-				_clear_tree_assignment()
+				_clear_harvest_assignment()
 				ready_for_task.emit(self)
 		WorkerState.HAULING_TO_DECK:
-			var deposited: int = carried_lumber
-			carried_lumber = 0
+			var deposited: int = carried_amount
+			var dep_type: String = carried_resource_type
+			carried_amount = 0
 			set_process(false)
 			queue_redraw()
 			if deposited > 0:
-				lumber_deposited.emit(self, deposited)
+				resource_deposited.emit(self, dep_type, deposited)
 			else:
 				start_exit_ramp()
 		WorkerState.RETURNING_TO_RAMP_IDLE:
@@ -338,12 +434,13 @@ func _on_path_finished() -> void:
 			set_process(false)
 			queue_redraw()
 		WorkerState.RECALLING:
-			var recalled_lumber: int = carried_lumber
-			carried_lumber = 0
+			var recalled_amt: int = carried_amount
+			var recalled_type: String = carried_resource_type
+			carried_amount = 0
 			set_process(false)
 			queue_redraw()
-			if recalled_lumber > 0:
-				lumber_deposited.emit(self, recalled_lumber)
+			if recalled_amt > 0:
+				resource_deposited.emit(self, recalled_type, recalled_amt)
 			returned_to_deck.emit(self)
 		_:
 			set_process(false)
@@ -401,39 +498,50 @@ func _draw() -> void:
 	draw_circle(head_pos, 6.2, _head_color)
 	draw_arc(head_pos, 6.2, 0.0, TAU, 16, _accent_color, 1.5, true)
 
-	# Chopping tool swing & progress bar
+	# Chopping / Mining tool swing & progress bar
 	if state == WorkerState.CHOPPING:
 		var swing: float = sin(_chop_swing_phase)
 		var hand_pos := Vector2(lean_x + _facing_dir * 6.0, -16.0)
-		var axe_tip := hand_pos + Vector2(_facing_dir * (12.0 + swing * 5.0), -10.0 + swing * 11.0)
-		draw_line(hand_pos, axe_tip, _head_color, 2.5, true)
-		draw_circle(axe_tip, 3.2, _accent_color)
+		var tool_tip := hand_pos + Vector2(_facing_dir * (12.0 + swing * 5.0), -10.0 + swing * 11.0)
+		draw_line(hand_pos, tool_tip, _head_color, 2.5, true)
+		var tip_col: Color = _accent_color
+		if _target_kind == "vein":
+			tip_col = Color("#D97A4A") if _active_resource_type == "coal" else Color("#9AA8BA")
+		draw_circle(tool_tip, 3.2, tip_col)
 
-		# Compact progress indicator bar above worker
-		var progress: float = clampf(_chop_elapsed / chop_duration_sec, 0.0, 1.0)
+		var progress: float = clampf(_chop_elapsed / maxf(0.1, _active_harvest_duration), 0.0, 1.0)
 		var bar_w: float = 34.0
 		var bar_h: float = 6.0
 		var bar_pos := Vector2(-bar_w * 0.5, -45.0)
 		draw_rect(Rect2(bar_pos, Vector2(bar_w, bar_h)), _progress_bg)
 		if progress > 0.01:
-			draw_rect(Rect2(bar_pos + Vector2(1.0, 1.0), Vector2((bar_w - 2.0) * progress, bar_h - 2.0)), _progress_fill)
+			draw_rect(Rect2(bar_pos + Vector2(1.0, 1.0), Vector2((bar_w - 2.0) * progress, bar_h - 2.0)), tip_col)
 		draw_rect(Rect2(bar_pos, Vector2(bar_w, bar_h)), Color(_progress_outline, 0.8), false, 1.0)
 
-	# Visible carried Lumber crate when hauling back to the Titan deck
-	if carried_lumber > 0:
+	# Visible carried resource crate (Lumber, Coal, or Iron Ore)
+	if carried_amount > 0:
+		var fill_c: Color = _crate_fill
+		var strap_c: Color = _crate_strap
+		if carried_resource_type == "coal":
+			fill_c = Color("#242830")
+			strap_c = Color("#D97A4A")
+		elif carried_resource_type == "ore":
+			fill_c = Color("#7C8A9C")
+			strap_c = Color("#C88A6B")
+
 		var crate_rect := Rect2(-9.5, -43.0 - bob, 19.0, 12.0)
-		draw_rect(crate_rect, _crate_fill)
+		draw_rect(crate_rect, fill_c)
 		draw_line(
 			Vector2(crate_rect.position.x + 1.0, crate_rect.position.y + 6.0),
 			Vector2(crate_rect.end.x - 1.0, crate_rect.position.y + 6.0),
-			_crate_strap,
+			strap_c,
 			2.0,
 			true
 		)
 		draw_line(
 			Vector2(0.0, crate_rect.position.y + 1.0),
 			Vector2(0.0, crate_rect.end.y - 1.0),
-			_crate_strap,
+			strap_c,
 			2.0,
 			true
 		)

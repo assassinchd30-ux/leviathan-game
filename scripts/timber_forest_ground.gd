@@ -3,6 +3,7 @@ extends Node2D
 
 const CONFIG_PATH: String = "res://data/world_config.json"
 const HARVEST_CONFIG_PATH: String = "res://data/harvest_config.json"
+const SECTORS_CONFIG_PATH: String = "res://data/expedition_sectors_config.json"
 
 var map_width: float = 8000.0
 var map_height: float = 5400.0
@@ -14,11 +15,26 @@ var tree_cluster_count: int = 84
 var trees_per_cluster_min: int = 2
 var trees_per_cluster_max: int = 5
 var landmark_count: int = 36
+var scrap_count: int = 0
+var coal_node_count: int = 7
+var ore_node_count: int = 2
 
 var lumber_per_tree: int = 20
+var starting_ore: int = 0
+var current_sector_index: int = 0
+var sector_spawn_pos: Vector2 = Vector2(-420.0, 0.0)
+var gateway_local_pos: Vector2 = Vector2(1360.0, 0.0)
+var gateway_trigger_radius: float = 265.0
+var gateway_clearing_radius: float = 340.0
 
+var _sectors_root: Dictionary = {}
+var _sectors: Array[Dictionary] = []
+var _node_types_cfg: Dictionary = {}
+var _radar_cfg: Dictionary = {}
+var _default_forest_colors: Dictionary = {}
 var _forest_colors: Dictionary = {}
 var _harvest_colors: Dictionary = {}
+
 var _ground_base: Color = Color("#171C19")
 var _ground_clearing: Color = Color("#1C211D")
 var _ground_grid: Color = Color("#F4EFE6", 0.06)
@@ -26,14 +42,15 @@ var _landmark_fill: Color = Color("#222823")
 var _landmark_outline: Color = Color("#C88A6B", 0.18)
 
 var _landmarks: Array[Dictionary] = []
+var _scrap_landmarks: Array[Dictionary] = []
 var _tree_spawns: Array[Dictionary] = []
+var _vein_spawns: Array[Dictionary] = []
 var _tree_clusters: Array[ForestTreeCluster] = []
+var _vein_nodes: Array[ResourceVeinNode] = []
 
 
 func _ready() -> void:
 	load_config()
-	_generate_layout()
-	queue_redraw()
 
 
 func load_config() -> void:
@@ -53,31 +70,145 @@ func load_config() -> void:
 	landmark_count = maxi(0, int(forest.get("landmark_count", landmark_count)))
 
 	var colors_raw: Variant = forest.get("colors", {})
-	_forest_colors = colors_raw if colors_raw is Dictionary else {}
-	_ground_base = Color(str(_forest_colors.get("ground_base", "#171C19")))
-	_ground_clearing = Color(str(_forest_colors.get("ground_clearing", "#1C211D")))
-
-	var grid_alpha: float = clampf(float(_forest_colors.get("ground_grid_alpha", 0.06)), 0.0, 1.0)
-	_ground_grid = Color(str(_forest_colors.get("ground_grid", "#F4EFE6")), grid_alpha)
-	_landmark_fill = Color(str(_forest_colors.get("landmark_fill", "#222823")))
-
-	var lm_alpha: float = clampf(float(_forest_colors.get("landmark_outline_alpha", 0.18)), 0.0, 1.0)
-	_landmark_outline = Color(str(_forest_colors.get("landmark_outline", "#C88A6B")), lm_alpha)
+	_default_forest_colors = colors_raw if colors_raw is Dictionary else {}
+	_apply_palette(_default_forest_colors)
 
 	var harvest_cfg: Dictionary = _read_json_dict(HARVEST_CONFIG_PATH)
 	lumber_per_tree = maxi(1, int(harvest_cfg.get("lumber_per_tree", lumber_per_tree)))
 	var h_colors_raw: Variant = harvest_cfg.get("colors", {})
 	_harvest_colors = h_colors_raw if h_colors_raw is Dictionary else {}
 
+	_sectors_root = _read_json_dict(SECTORS_CONFIG_PATH)
+	starting_ore = maxi(0, int(_sectors_root.get("starting_ore", starting_ore)))
+	current_sector_index = maxi(0, int(_sectors_root.get("starting_sector_index", 0)))
 
-func spawn_tree_clusters(ysort_parent: Node2D) -> void:
+	var sp_raw: Variant = _sectors_root.get("sector_spawn_pos", [-420.0, 0.0])
+	if sp_raw is Array and (sp_raw as Array).size() >= 2:
+		var sp_arr: Array = sp_raw as Array
+		sector_spawn_pos = Vector2(float(sp_arr[0]), float(sp_arr[1]))
+
+	var gw_raw: Variant = _sectors_root.get("gateway", {})
+	if gw_raw is Dictionary:
+		var gw: Dictionary = gw_raw as Dictionary
+		var gw_pos_raw: Variant = gw.get("position", [1360.0, 0.0])
+		if gw_pos_raw is Array and (gw_pos_raw as Array).size() >= 2:
+			var gp_arr: Array = gw_pos_raw as Array
+			gateway_local_pos = Vector2(float(gp_arr[0]), float(gp_arr[1]))
+		gateway_trigger_radius = maxf(120.0, float(gw.get("trigger_radius", gateway_trigger_radius)))
+		gateway_clearing_radius = maxf(gateway_trigger_radius + 40.0, float(gw.get("clearing_radius", gateway_clearing_radius)))
+
+	var nt_raw: Variant = _sectors_root.get("node_types", {})
+	_node_types_cfg = nt_raw if nt_raw is Dictionary else {}
+
+	var rad_raw: Variant = _sectors_root.get("radar", {})
+	_radar_cfg = rad_raw if rad_raw is Dictionary else {}
+
+	_sectors.clear()
+	var sec_raw: Variant = _sectors_root.get("sectors", [])
+	if sec_raw is Array:
+		for item in sec_raw as Array:
+			if item is Dictionary:
+				_sectors.append(item as Dictionary)
+
+
+func load_sector(sector_index: int, ysort_parent: Node2D) -> Dictionary:
+	# Remove existing Y-sorted trees and veins cleanly
+	for cluster in _tree_clusters:
+		if is_instance_valid(cluster):
+			cluster.queue_free()
 	_tree_clusters.clear()
+
+	for vein in _vein_nodes:
+		if is_instance_valid(vein):
+			vein.queue_free()
+	_vein_nodes.clear()
+
+	if _sectors.is_empty():
+		current_sector_index = 0
+		_apply_palette(_default_forest_colors)
+		_generate_layout({})
+	else:
+		current_sector_index = clampi(sector_index, 0, _sectors.size() - 1)
+		var sec_cfg: Dictionary = _sectors[current_sector_index]
+		rng_seed = int(sec_cfg.get("seed", rng_seed))
+		tree_cluster_count = maxi(0, int(sec_cfg.get("tree_cluster_count", tree_cluster_count)))
+		trees_per_cluster_min = maxi(1, int(sec_cfg.get("trees_per_cluster_min", 2)))
+		trees_per_cluster_max = maxi(trees_per_cluster_min, int(sec_cfg.get("trees_per_cluster_max", 4)))
+		coal_node_count = maxi(0, int(sec_cfg.get("coal_node_count", 6)))
+		ore_node_count = maxi(0, int(sec_cfg.get("ore_node_count", 4)))
+		landmark_count = maxi(0, int(sec_cfg.get("landmark_count", 28)))
+		scrap_count = maxi(0, int(sec_cfg.get("scrap_count", 0)))
+
+		var sec_colors_raw: Variant = sec_cfg.get("colors", _default_forest_colors)
+		var sec_colors: Dictionary = sec_colors_raw if sec_colors_raw is Dictionary else _default_forest_colors
+		_apply_palette(sec_colors)
+		_generate_layout(sec_cfg)
+
+	_spawn_sector_nodes(ysort_parent)
+	queue_redraw()
+	return get_current_sector_config()
+
+
+func _spawn_sector_nodes(ysort_parent: Node2D) -> void:
+	if ysort_parent == null:
+		return
+
 	for spawn_info in _tree_spawns:
 		var cluster := ForestTreeCluster.new()
 		cluster.position = spawn_info["position"]
 		ysort_parent.add_child(cluster)
 		cluster.setup(spawn_info["trees"], _forest_colors, lumber_per_tree, _harvest_colors)
 		_tree_clusters.append(cluster)
+
+	for v_info in _vein_spawns:
+		var v_type: String = str(v_info["type"])
+		var cfg_raw: Variant = _node_types_cfg.get(v_type, {})
+		var cfg: Dictionary = cfg_raw if cfg_raw is Dictionary else {}
+		var vein := ResourceVeinNode.new()
+		vein.position = v_info["position"]
+		ysort_parent.add_child(vein)
+		vein.setup(v_type, cfg)
+		_vein_nodes.append(vein)
+
+
+func get_sector_count() -> int:
+	return maxi(1, _sectors.size())
+
+
+func has_next_sector() -> bool:
+	return current_sector_index + 1 < _sectors.size()
+
+
+func get_current_sector_config() -> Dictionary:
+	if current_sector_index >= 0 and current_sector_index < _sectors.size():
+		return _sectors[current_sector_index]
+	return {
+		"id": "timber_forest",
+		"name": "Sector 1 — Timber Forest",
+		"short_name": "Timber Forest",
+		"hazard_label": "Low Hazard",
+		"coal_burn_multiplier": 1.0,
+		"rival_auto_spawn_delay_sec": 18.0,
+		"enemy_reinforce_multiplier": 1.0,
+	}
+
+
+func get_sector_config(index: int) -> Dictionary:
+	if index >= 0 and index < _sectors.size():
+		return _sectors[index]
+	return get_current_sector_config()
+
+
+func get_radar_config() -> Dictionary:
+	return _radar_cfg
+
+
+func get_gateway_world_pos() -> Vector2:
+	return to_global(gateway_local_pos)
+
+
+func is_at_gateway(world_pos: Vector2) -> bool:
+	return world_pos.distance_to(get_gateway_world_pos()) <= gateway_trigger_radius
 
 
 func get_cluster_index(cluster: ForestTreeCluster) -> int:
@@ -90,6 +221,27 @@ func get_cluster_by_index(index: int) -> ForestTreeCluster:
 	return _tree_clusters[index]
 
 
+func get_vein_index(vein: ResourceVeinNode) -> int:
+	return _vein_nodes.find(vein)
+
+
+func get_vein_by_index(index: int) -> ResourceVeinNode:
+	if index < 0 or index >= _vein_nodes.size():
+		return null
+	return _vein_nodes[index]
+
+
+func get_radar_nodes() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for cluster in _tree_clusters:
+		if is_instance_valid(cluster) and cluster.has_harvestable_trees():
+			out.append({ "pos": cluster.global_position, "type": "tree" })
+	for vein in _vein_nodes:
+		if is_instance_valid(vein) and vein.is_harvestable():
+			out.append({ "pos": vein.global_position, "type": vein.node_type })
+	return out
+
+
 func serialize_state() -> Dictionary:
 	var clusters_data: Array = []
 	for cluster in _tree_clusters:
@@ -97,10 +249,25 @@ func serialize_state() -> Dictionary:
 			clusters_data.append(cluster.serialize_lumber())
 		else:
 			clusters_data.append([])
-	return { "clusters": clusters_data }
+
+	var veins_data: Array = []
+	for vein in _vein_nodes:
+		if is_instance_valid(vein):
+			veins_data.append(vein.serialize_yield())
+		else:
+			veins_data.append(0)
+
+	return {
+		"sector_index": current_sector_index,
+		"clusters": clusters_data,
+		"veins": veins_data,
+	}
 
 
-func restore_state(data: Dictionary) -> void:
+func restore_state(data: Dictionary, ysort_parent: Node2D) -> Dictionary:
+	var saved_sector: int = int(data.get("sector_index", 0))
+	var sec_cfg: Dictionary = load_sector(saved_sector, ysort_parent)
+
 	var clusters_raw: Variant = data.get("clusters", [])
 	var clusters_arr: Array = clusters_raw if clusters_raw is Array else []
 	for i in range(_tree_clusters.size()):
@@ -115,21 +282,36 @@ func restore_state(data: Dictionary) -> void:
 				full.append(lumber_per_tree)
 			cluster.restore_lumber(full)
 
+	var veins_raw: Variant = data.get("veins", [])
+	var veins_arr: Array = veins_raw if veins_raw is Array else []
+	for j in range(_vein_nodes.size()):
+		var vein: ResourceVeinNode = _vein_nodes[j]
+		if not is_instance_valid(vein):
+			continue
+		if j < veins_arr.size():
+			vein.restore_yield(int(veins_arr[j]))
+		else:
+			vein.restore_yield(vein.max_yield)
 
-func find_nearest_harvestable_tree(
+	return sec_cfg
+
+
+func find_nearest_harvestable_target(
 	origin_world: Vector2,
 	max_radius: float,
 	worker_world_pos: Vector2,
-	worker_id: int
+	worker_id: int,
+	prefer_coal: bool = false
 ) -> Dictionary:
 	var best_unclaimed: Dictionary = {}
-	var best_unclaimed_dist_sq: float = INF
+	var best_unclaimed_score: float = INF
 
 	var best_any: Dictionary = {}
-	var best_any_dist_sq: float = INF
+	var best_any_score: float = INF
 
 	var max_radius_sq: float = max_radius * max_radius
 
+	# 1. Evaluate Timber trees
 	for cluster in _tree_clusters:
 		if not is_instance_valid(cluster) or not cluster.has_harvestable_trees():
 			continue
@@ -144,29 +326,55 @@ func find_nearest_harvestable_tree(
 			if tree_pos.distance_squared_to(origin_world) > max_radius_sq:
 				continue
 
-			var worker_dist_sq: float = tree_pos.distance_squared_to(worker_world_pos)
+			var score: float = tree_pos.distance_to(worker_world_pos)
 			var claimer: int = cluster.get_tree_claimed_by(idx)
-			if (claimer == 0 or claimer == worker_id) and worker_dist_sq < best_unclaimed_dist_sq:
-				best_unclaimed_dist_sq = worker_dist_sq
-				best_unclaimed = {
-					"cluster": cluster,
-					"tree_index": idx,
-					"world_pos": tree_pos,
-				}
-			if worker_dist_sq < best_any_dist_sq:
-				best_any_dist_sq = worker_dist_sq
-				best_any = {
-					"cluster": cluster,
-					"tree_index": idx,
-					"world_pos": tree_pos,
-				}
+			var candidate := {
+				"kind": "tree",
+				"resource_type": "lumber",
+				"cluster": cluster,
+				"tree_index": idx,
+				"world_pos": tree_pos,
+			}
+			if (claimer == 0 or claimer == worker_id) and score < best_unclaimed_score:
+				best_unclaimed_score = score
+				best_unclaimed = candidate
+			if score < best_any_score:
+				best_any_score = score
+				best_any = candidate
+
+	# 2. Evaluate Coal Seams & Iron Ore Veins
+	for vein in _vein_nodes:
+		if not is_instance_valid(vein) or not vein.is_harvestable():
+			continue
+		var v_pos: Vector2 = vein.global_position
+		if v_pos.distance_squared_to(origin_world) > max_radius_sq:
+			continue
+
+		var score: float = v_pos.distance_to(worker_world_pos)
+		if prefer_coal and vein.node_type == "coal":
+			score *= 0.55
+		var claimer: int = vein.get_claimed_by()
+		var candidate := {
+			"kind": "vein",
+			"resource_type": vein.node_type,
+			"vein": vein,
+			"world_pos": v_pos,
+			"mine_duration": vein.mine_duration_sec,
+			"payout": vein.payout_per_trip,
+		}
+		if (claimer == 0 or claimer == worker_id) and score < best_unclaimed_score:
+			best_unclaimed_score = score
+			best_unclaimed = candidate
+		if score < best_any_score:
+			best_any_score = score
+			best_any = candidate
 
 	if not best_unclaimed.is_empty():
 		return best_unclaimed
 	return best_any
 
 
-func has_harvestable_trees_in_range(origin_world: Vector2, max_radius: float) -> bool:
+func has_harvestable_nodes_in_range(origin_world: Vector2, max_radius: float) -> bool:
 	var max_radius_sq: float = max_radius * max_radius
 	for cluster in _tree_clusters:
 		if not is_instance_valid(cluster) or not cluster.has_harvestable_trees():
@@ -177,6 +385,12 @@ func has_harvestable_trees_in_range(origin_world: Vector2, max_radius: float) ->
 			if cluster.is_tree_harvestable(idx):
 				if cluster.get_tree_world_pos(idx).distance_squared_to(origin_world) <= max_radius_sq:
 					return true
+
+	for vein in _vein_nodes:
+		if is_instance_valid(vein) and vein.is_harvestable():
+			if vein.global_position.distance_squared_to(origin_world) <= max_radius_sq:
+				return true
+
 	return false
 
 
@@ -186,6 +400,10 @@ func is_open_ground(world_pos: Vector2, tree_clearance: float = 68.0) -> bool:
 	var half_h: float = map_height * 0.5
 	if absf(local_pos.x) > half_w or absf(local_pos.y) > half_h:
 		return false
+
+	# Always allow marching directly into the Sector Gateway threshold
+	if local_pos.distance_to(gateway_local_pos) <= gateway_clearing_radius:
+		return true
 
 	for cluster in _tree_clusters:
 		if not is_instance_valid(cluster) or not cluster.has_harvestable_trees():
@@ -204,22 +422,49 @@ func is_open_ground(world_pos: Vector2, tree_clearance: float = 68.0) -> bool:
 			var dy: float = (local_pos.y - tree_local.y) / hit_ry
 			if (dx * dx + dy * dy) <= 1.0:
 				return false
+
+	for vein in _vein_nodes:
+		if not is_instance_valid(vein) or not vein.is_harvestable():
+			continue
+		var v_local: Vector2 = to_local(vein.global_position)
+		var dx: float = (local_pos.x - v_local.x) / 56.0
+		var dy: float = (local_pos.y - v_local.y) / 34.0
+		if (dx * dx + dy * dy) <= 1.0:
+			return false
+
 	return true
 
 
-func _generate_layout() -> void:
+func _apply_palette(colors: Dictionary) -> void:
+	_forest_colors = colors
+	_ground_base = Color(str(colors.get("ground_base", "#171C19")))
+	_ground_clearing = Color(str(colors.get("ground_clearing", "#1C211D")))
+
+	var grid_alpha: float = clampf(float(colors.get("ground_grid_alpha", 0.06)), 0.0, 1.0)
+	_ground_grid = Color(str(colors.get("ground_grid", "#F4EFE6")), grid_alpha)
+	_landmark_fill = Color(str(colors.get("landmark_fill", "#222823")))
+
+	var lm_alpha: float = clampf(float(colors.get("landmark_outline_alpha", 0.18)), 0.0, 1.0)
+	_landmark_outline = Color(str(colors.get("landmark_outline", "#C88A6B")), lm_alpha)
+
+
+func _generate_layout(sec_cfg: Dictionary) -> void:
 	_landmarks.clear()
+	_scrap_landmarks.clear()
 	_tree_spawns.clear()
+	_vein_spawns.clear()
 
 	var rng := RandomNumberGenerator.new()
 	rng.seed = rng_seed
 
-	var half_w: float = map_width * 0.46
-	var half_h: float = map_height * 0.45
+	var half_w: float = map_width * 0.45
+	var half_h: float = map_height * 0.44
 
-	# Deterministic ground landmarks (rocky outcrops & mossy ridges)
+	# Deterministic ground landmarks (rocky outcrops / basalt ridges)
 	for _i in range(landmark_count):
 		var pos := Vector2(rng.randf_range(-half_w, half_w), rng.randf_range(-half_h, half_h))
+		if pos.distance_to(gateway_local_pos) < gateway_clearing_radius:
+			continue
 		var rx: float = rng.randf_range(52.0, 130.0)
 		var ry: float = rx * rng.randf_range(0.42, 0.56)
 		var pts := PackedVector2Array([
@@ -237,41 +482,104 @@ func _generate_layout() -> void:
 			"outline": _close_polyline(pts),
 		})
 
-	# Guarantee 2 starter groves just outside the south clearing so Drop Anchor has immediate timber
-	var starter_groves: Array[Vector2] = [
-		Vector2(-340.0, clearing_radius_y + 115.0),
-		Vector2(330.0, clearing_radius_y + 125.0),
-	]
-	for grove_pos in starter_groves:
-		_tree_spawns.append({
-			"position": grove_pos,
-			"trees": _build_cluster_trees(rng, 2, 3),
+	# Scrap metal debris piles for Cinder Ridge & Iron Wastes
+	for _s in range(scrap_count):
+		var spos := Vector2(rng.randf_range(-1650.0, 1650.0), rng.randf_range(-1050.0, 1050.0))
+		if _is_inside_clearing(spos) or spos.distance_to(gateway_local_pos) < gateway_clearing_radius:
+			continue
+		_scrap_landmarks.append({
+			"pos": spos,
+			"w": rng.randf_range(38.0, 74.0),
+			"h": rng.randf_range(16.0, 32.0),
+			"angle": rng.randf_range(-0.5, 0.5),
 		})
 
-	# Deterministic Y-sorted tree clusters framing the Titan clearing
+	# Guaranteed starter nodes near the south ramp clearing
+	var occupied_positions: Array[Vector2] = []
+	for pt in _parse_vec2_array(sec_cfg.get("starter_trees", [])):
+		_tree_spawns.append({
+			"position": pt,
+			"trees": _build_cluster_trees(rng, 2, 3),
+		})
+		occupied_positions.append(pt)
+
+	for pt in _parse_vec2_array(sec_cfg.get("starter_coal", [])):
+		_vein_spawns.append({ "position": pt, "type": "coal" })
+		occupied_positions.append(pt)
+
+	for pt in _parse_vec2_array(sec_cfg.get("starter_ore", [])):
+		_vein_spawns.append({ "position": pt, "type": "ore" })
+		occupied_positions.append(pt)
+
+	# Place Coal Seams & Iron Ore Veins within walkable/radar zone so players can easily reach them
+	var coal_placed: int = 0
+	for v in _vein_spawns:
+		if str(v["type"]) == "coal":
+			coal_placed += 1
+	var ore_placed: int = _vein_spawns.size() - coal_placed
+
+	_scatter_veins(rng, "coal", coal_node_count - coal_placed, occupied_positions)
+	_scatter_veins(rng, "ore", ore_node_count - ore_placed, occupied_positions)
+
+	# Deterministic Y-sorted tree clusters framing the clearing & sector edges
 	var placed: int = _tree_spawns.size()
 	var attempts: int = 0
-	var max_attempts: int = tree_cluster_count * 12
+	var max_attempts: int = maxi(40, tree_cluster_count * 14)
 	while placed < tree_cluster_count and attempts < max_attempts:
 		attempts += 1
 		var candidate := Vector2(rng.randf_range(-half_w, half_w), rng.randf_range(-half_h, half_h))
-		if _is_inside_clearing(candidate):
+		if _is_inside_clearing(candidate) or candidate.distance_to(gateway_local_pos) < gateway_clearing_radius:
 			continue
-
-		var too_close: bool = false
-		for existing in _tree_spawns:
-			var prev_pos: Vector2 = existing["position"]
-			if candidate.distance_to(prev_pos) < 170.0:
-				too_close = true
-				break
-		if too_close:
+		if _is_too_close(candidate, occupied_positions, 165.0):
 			continue
 
 		_tree_spawns.append({
 			"position": candidate,
 			"trees": _build_cluster_trees(rng, trees_per_cluster_min, trees_per_cluster_max),
 		})
+		occupied_positions.append(candidate)
 		placed += 1
+
+
+func _scatter_veins(
+	rng: RandomNumberGenerator,
+	v_type: String,
+	needed: int,
+	occupied: Array[Vector2]
+) -> void:
+	if needed <= 0:
+		return
+	var placed: int = 0
+	var attempts: int = 0
+	var max_attempts: int = needed * 24
+	while placed < needed and attempts < max_attempts:
+		attempts += 1
+		var candidate := Vector2(rng.randf_range(-1620.0, 1520.0), rng.randf_range(-1040.0, 1040.0))
+		if _is_inside_clearing(candidate) or candidate.distance_to(gateway_local_pos) < gateway_clearing_radius:
+			continue
+		if _is_too_close(candidate, occupied, 155.0):
+			continue
+		_vein_spawns.append({ "position": candidate, "type": v_type })
+		occupied.append(candidate)
+		placed += 1
+
+
+func _is_too_close(candidate: Vector2, existing: Array[Vector2], min_dist: float) -> bool:
+	var min_sq: float = min_dist * min_dist
+	for prev in existing:
+		if candidate.distance_squared_to(prev) < min_sq:
+			return true
+	return false
+
+
+func _parse_vec2_array(raw: Variant) -> Array[Vector2]:
+	var out: Array[Vector2] = []
+	if raw is Array:
+		for item in raw as Array:
+			if item is Array and (item as Array).size() >= 2:
+				var pair: Array = item as Array
+				out.append(Vector2(float(pair[0]), float(pair[1])))
+	return out
 
 
 func _build_cluster_trees(rng: RandomNumberGenerator, min_count: int, max_count: int) -> Array[Dictionary]:
@@ -298,7 +606,7 @@ func _draw() -> void:
 	var half_w: float = map_width * 0.5
 	var half_h: float = map_height * 0.5
 
-	# Dark Timber Forest terrain base
+	# Sector terrain base
 	draw_rect(Rect2(-half_w, -half_h, map_width, map_height), _ground_base)
 
 	# Subtle 2:1 isometric ground guide lines across the map
@@ -322,7 +630,7 @@ func _draw() -> void:
 			true
 		)
 
-	# Earthy clearing diamond beneath the Titan
+	# Earthy clearing diamond beneath the Titan staging zone
 	var clearing_poly := PackedVector2Array([
 		Vector2(0.0, -clearing_radius_y * 0.92),
 		Vector2(clearing_radius_x * 0.92, 0.0),
@@ -332,10 +640,72 @@ func _draw() -> void:
 	draw_colored_polygon(clearing_poly, _ground_clearing)
 	draw_polyline(_close_polyline(clearing_poly), _landmark_outline, 1.5, true)
 
-	# Ground landmarks (rocky outcrops & mossy contours)
+	# Ground landmarks
 	for lm in _landmarks:
 		draw_colored_polygon(lm["polygon"], _landmark_fill)
 		draw_polyline(lm["outline"], _landmark_outline, 1.5, true)
+
+	# Scrap piles for Cinder Ridge / Iron Wastes
+	for scrap in _scrap_landmarks:
+		var p: Vector2 = scrap["pos"] as Vector2
+		var w: float = float(scrap["w"])
+		var h: float = float(scrap["h"])
+		var plate := Rect2(p.x - w * 0.5, p.y - h * 0.5, w, h)
+		draw_rect(plate, Color("#242830"))
+		draw_rect(plate, Color("#C88A6B", 0.45), false, 1.5)
+		draw_line(p + Vector2(-w * 0.45, -h * 0.3), p + Vector2(w * 0.45, h * 0.3), Color("#F4EFE6", 0.35), 2.0, true)
+
+	# Eastern Sector Gateway threshold & beacon pylons
+	_draw_sector_gateway()
+
+
+func _draw_sector_gateway() -> void:
+	var g: Vector2 = gateway_local_pos
+	var r: float = gateway_trigger_radius
+
+	# Approach pad diamond
+	var pad := PackedVector2Array([
+		g + Vector2(0.0, -r * 0.62),
+		g + Vector2(r * 0.86, 0.0),
+		g + Vector2(0.0, r * 0.62),
+		g + Vector2(-r * 0.86, 0.0),
+	])
+	draw_colored_polygon(pad, Color("#141518", 0.78))
+	draw_polyline(_close_polyline(pad), Color("#C88A6B", 0.85), 3.0, true)
+	draw_arc(g, r * 0.72, 0.0, TAU, 48, Color("#C88A6B", 0.28), 2.0, true)
+
+	# Directional chevrons pointing east
+	for idx in range(3):
+		var cx: float = g.x - 56.0 + float(idx) * 44.0
+		var chev := PackedVector2Array([
+			Vector2(cx - 18.0, g.y - 34.0),
+			Vector2(cx + 16.0, g.y),
+			Vector2(cx - 18.0, g.y + 34.0),
+		])
+		draw_polyline(chev, Color("#F4EFE6", 0.78) if has_next_sector() else Color("#C88A6B", 0.55), 3.5, true)
+
+	# North & South gateway beacon pylons
+	for side_y in [-r * 0.56, r * 0.56]:
+		var pylon_base := Vector2(g.x + 28.0, g.y + side_y)
+		var pylon := Rect2(pylon_base.x - 16.0, pylon_base.y - 44.0, 32.0, 44.0)
+		draw_rect(pylon, Color("#1F232A"))
+		draw_rect(pylon, Color("#F4EFE6", 0.85), false, 2.0)
+		draw_circle(pylon_base + Vector2(0.0, -48.0), 10.0, Color("#C88A6B"))
+		draw_circle(pylon_base + Vector2(0.0, -48.0), 5.0, Color("#F4EFE6"))
+
+	# Stencil label beneath gateway pad
+	var font: Font = ThemeDB.fallback_font
+	var caption: String = "SECTOR GATEWAY  >>>" if has_next_sector() else "IRON WASTES FRONTIER"
+	var text_size: Vector2 = font.get_string_size(caption, HORIZONTAL_ALIGNMENT_LEFT, -1, 22)
+	draw_string(
+		font,
+		Vector2(g.x - text_size.x * 0.5, g.y + r * 0.62 + 34.0),
+		caption,
+		HORIZONTAL_ALIGNMENT_LEFT,
+		-1,
+		22,
+		Color("#F4EFE6", 0.92)
+	)
 
 
 func _close_polyline(pts: PackedVector2Array) -> PackedVector2Array:

@@ -1,0 +1,146 @@
+class_name RadarMinimap
+extends Control
+
+var _world_bounds: Rect2 = Rect2(-1750.0, -1150.0, 3500.0, 2300.0)
+var _refresh_interval: float = 0.1
+var _elapsed: float = 0.0
+var _pulse_phase: float = 0.0
+
+var _titan_pos: Vector2 = Vector2.ZERO
+var _titan_anchored: bool = false
+var _gateway_pos: Vector2 = Vector2(1360.0, 0.0)
+var _has_next_sector: bool = true
+var _enemy_active: bool = false
+var _enemy_pos: Vector2 = Vector2.ZERO
+var _nodes: Array[Dictionary] = []
+
+var _data_provider: Callable = Callable()
+
+
+func _ready() -> void:
+	set_process(false)
+
+
+func configure(bounds_dict: Dictionary, refresh_sec: float, provider: Callable) -> void:
+	var left: float = float(bounds_dict.get("left", -1750.0))
+	var top: float = float(bounds_dict.get("top", -1150.0))
+	var right: float = float(bounds_dict.get("right", 1750.0))
+	var bottom: float = float(bounds_dict.get("bottom", 1150.0))
+	_world_bounds = Rect2(left, top, maxf(100.0, right - left), maxf(100.0, bottom - top))
+	_refresh_interval = maxf(0.05, refresh_sec)
+	_data_provider = provider
+	refresh_now()
+
+
+func set_active(active: bool) -> void:
+	set_process(active)
+	if active:
+		refresh_now()
+
+
+func refresh_now() -> void:
+	if _data_provider.is_valid():
+		var snap: Variant = _data_provider.call()
+		if snap is Dictionary:
+			var d: Dictionary = snap as Dictionary
+			_titan_pos = d.get("titan_pos", Vector2.ZERO) as Vector2
+			_titan_anchored = bool(d.get("titan_anchored", false))
+			_gateway_pos = d.get("gateway_pos", Vector2(1360.0, 0.0)) as Vector2
+			_has_next_sector = bool(d.get("has_next_sector", true))
+			_enemy_active = bool(d.get("enemy_active", false))
+			_enemy_pos = d.get("enemy_pos", Vector2.ZERO) as Vector2
+			var raw_nodes: Variant = d.get("nodes", [])
+			_nodes.clear()
+			if raw_nodes is Array:
+				for item in raw_nodes as Array:
+					if item is Dictionary:
+						_nodes.append(item as Dictionary)
+	queue_redraw()
+
+
+func _process(delta: float) -> void:
+	if not is_visible_in_tree():
+		set_process(false)
+		return
+	_pulse_phase = fmod(_pulse_phase + delta * 3.8, TAU)
+	_elapsed += delta
+	if _elapsed >= _refresh_interval:
+		_elapsed = 0.0
+		refresh_now()
+
+
+func _world_to_map(world_pos: Vector2, map_rect: Rect2) -> Vector2:
+	var nx: float = clampf((world_pos.x - _world_bounds.position.x) / _world_bounds.size.x, 0.02, 0.98)
+	var ny: float = clampf((world_pos.y - _world_bounds.position.y) / _world_bounds.size.y, 0.04, 0.96)
+	return Vector2(
+		map_rect.position.x + nx * map_rect.size.x,
+		map_rect.position.y + ny * map_rect.size.y
+	)
+
+
+func _draw() -> void:
+	var rect := Rect2(Vector2.ZERO, size)
+	var map_rect := rect.grow(-4.0)
+
+	# Matte charcoal radar screen & rose-gold frame
+	draw_rect(rect, Color("#101215", 0.96))
+	draw_rect(rect, Color("#C88A6B", 0.75), false, 1.5)
+
+	# Subtle radar crosshairs and concentric range ring
+	var center: Vector2 = map_rect.get_center()
+	draw_line(Vector2(map_rect.position.x, center.y), Vector2(map_rect.end.x, center.y), Color("#F4EFE6", 0.08), 1.0)
+	draw_line(Vector2(center.x, map_rect.position.y), Vector2(center.x, map_rect.end.y), Color("#F4EFE6", 0.08), 1.0)
+	draw_arc(center, minf(map_rect.size.x, map_rect.size.y) * 0.34, 0.0, TAU, 32, Color("#C88A6B", 0.16), 1.0, true)
+
+	# Resource nodes (Timber = muted green, Coal = ember orange, Iron Ore = steel blue-ivory)
+	var tree_col := Color("#3D6B4B", 0.8)
+	var coal_col := Color("#D97A4A", 0.95)
+	var ore_col := Color("#9AA8BA", 0.98)
+	for entry in _nodes:
+		var pos: Vector2 = _world_to_map(entry["pos"] as Vector2, map_rect)
+		var kind: String = str(entry["type"])
+		if kind == "tree":
+			draw_circle(pos, 2.0, tree_col)
+		elif kind == "coal":
+			var d := PackedVector2Array([
+				pos + Vector2(0.0, -3.5),
+				pos + Vector2(3.5, 0.0),
+				pos + Vector2(0.0, 3.5),
+				pos + Vector2(-3.5, 0.0),
+			])
+			draw_colored_polygon(d, coal_col)
+		else:
+			draw_rect(Rect2(pos - Vector2(2.8, 2.8), Vector2(5.6, 5.6)), ore_col)
+
+	# Sector Gateway directional guide & chevron beacon
+	var titan_pt: Vector2 = _world_to_map(_titan_pos, map_rect)
+	var gate_pt: Vector2 = _world_to_map(_gateway_pos, map_rect)
+	var gate_pulse: float = 0.65 + 0.35 * sin(_pulse_phase)
+	if _has_next_sector:
+		draw_line(titan_pt, gate_pt, Color("#C88A6B", 0.25), 1.0, true)
+	draw_circle(gate_pt, 6.5, Color("#C88A6B", 0.28 * gate_pulse))
+	var chev := PackedVector2Array([
+		gate_pt + Vector2(-4.0, -5.0),
+		gate_pt + Vector2(4.0, 0.0),
+		gate_pt + Vector2(-4.0, 5.0),
+	])
+	draw_polyline(chev, Color("#F4EFE6") if _has_next_sector else Color("#C88A6B", 0.65), 2.2, true)
+
+	# Approaching Enemy Titan crimson blip
+	if _enemy_active:
+		var enemy_pt: Vector2 = _world_to_map(_enemy_pos, map_rect)
+		draw_circle(enemy_pt, 7.0, Color("#C95A5A", 0.35 * gate_pulse))
+		draw_circle(enemy_pt, 4.0, Color("#D64545"))
+		draw_arc(enemy_pt, 4.0, 0.0, TAU, 12, Color("#F4EFE6", 0.9), 1.2, true)
+
+	# Player Titan marker
+	if _titan_anchored:
+		draw_arc(titan_pt, 8.5, 0.0, TAU, 16, Color("#C88A6B", 0.8), 1.5, true)
+	var t_diamond := PackedVector2Array([
+		titan_pt + Vector2(0.0, -5.5),
+		titan_pt + Vector2(5.5, 0.0),
+		titan_pt + Vector2(0.0, 5.5),
+		titan_pt + Vector2(-5.5, 0.0),
+	])
+	draw_colored_polygon(t_diamond, Color("#F4EFE6"))
+	draw_polyline(PackedVector2Array([t_diamond[0], t_diamond[1], t_diamond[2], t_diamond[3], t_diamond[0]]), Color("#C88A6B"), 1.5, true)

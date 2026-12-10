@@ -65,6 +65,10 @@ func get_default_state() -> Dictionary:
 		"slot_id": "",
 		"saved_at": "",
 		"biome": default_biome,
+		"sector_index": 0,
+		"ui": {
+			"radar_open": false,
+		},
 		"camera": {
 			"position": [0.0, -52.0],
 			"zoom": 0.8,
@@ -75,6 +79,8 @@ func get_default_state() -> Dictionary:
 			"max_coal": 100.0,
 			"lumber": 0,
 			"planks": 0,
+			"ore": 0,
+			"sector_coal_burn_multiplier": 1.0,
 			"food": 40.0,
 			"max_food": 100.0,
 			"eggs": 2,
@@ -95,7 +101,9 @@ func get_default_state() -> Dictionary:
 			"workers": [],
 		},
 		"forest": {
+			"sector_index": 0,
 			"clusters": [],
+			"veins": [],
 		},
 		"combat": {
 			"rival_spawned": false,
@@ -118,6 +126,7 @@ func get_default_state() -> Dictionary:
 				"coal": 100.0,
 				"lumber": 0,
 				"planks": 0,
+				"ore": 0,
 				"titan_pos": [0.0, 0.0],
 			},
 		},
@@ -227,9 +236,11 @@ func get_slot_summary(slot_id: String) -> Dictionary:
 		"save_version": int(data.get("save_version", 1)),
 		"saved_at": str(data.get("saved_at", "Unknown")),
 		"biome": str(data.get("biome", default_biome)),
+		"sector_index": int(data.get("sector_index", 0)),
 		"coal": ceili(float(titan.get("coal", 0.0))),
 		"lumber": int(titan.get("lumber", 0)),
 		"planks": int(titan.get("planks", 0)),
+		"ore": int(titan.get("ore", 0)),
 		"food": ceili(float(titan.get("food", 40.0))),
 		"morale": int(round(float(titan.get("morale", 75.0)))),
 	}

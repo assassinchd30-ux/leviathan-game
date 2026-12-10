@@ -1,4 +1,4 @@
-[gd_scene load_steps=24 format=3]
+[gd_scene load_steps=25 format=3]
 
 [ext_resource type="Script" path="res://scripts/main.gd" id="1_main"]
 [ext_resource type="Script" path="res://scripts/iso_deck_grid.gd" id="2_grid"]
@@ -13,6 +13,7 @@
 [ext_resource type="Script" path="res://ui/sound_toggle_button.gd" id="11_mute"]
 [ext_resource type="Script" path="res://ui/pause_toggle_button.gd" id="12_pause"]
 [ext_resource type="Script" path="res://scripts/speech_bubble_layer.gd" id="13_speech"]
+[ext_resource type="Script" path="res://ui/radar_minimap.gd" id="14_radar"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_badge"]
 content_margin_left = 14.0
@@ -241,7 +242,7 @@ theme_override_constants/separation = 8
 [node name="TopRow1" type="HBoxContainer" parent="HudLayer/SafeAreaMargin/TopLeftHud"]
 layout_mode = 2
 mouse_filter = 2
-theme_override_constants/separation = 8
+theme_override_constants/separation = 6
 
 [node name="CoalPanel" type="PanelContainer" parent="HudLayer/SafeAreaMargin/TopLeftHud/TopRow1"]
 layout_mode = 2
@@ -257,13 +258,13 @@ theme_override_constants/separation = 6
 [node name="CoalHeader" type="HBoxContainer" parent="HudLayer/SafeAreaMargin/TopLeftHud/TopRow1/CoalPanel/CoalVBox"]
 layout_mode = 2
 mouse_filter = 2
-theme_override_constants/separation = 12
+theme_override_constants/separation = 10
 
 [node name="CoalTitleLabel" type="Label" parent="HudLayer/SafeAreaMargin/TopLeftHud/TopRow1/CoalPanel/CoalVBox/CoalHeader"]
 layout_mode = 2
 mouse_filter = 2
 theme_override_colors/font_color = Color(0.784314, 0.541176, 0.419608, 1)
-theme_override_font_sizes/font_size = 18
+theme_override_font_sizes/font_size = 16
 text = "COAL"
 
 [node name="CoalValueLabel" type="Label" parent="HudLayer/SafeAreaMargin/TopLeftHud/TopRow1/CoalPanel/CoalVBox/CoalHeader"]
@@ -271,11 +272,11 @@ layout_mode = 2
 size_flags_horizontal = 10
 mouse_filter = 2
 theme_override_colors/font_color = Color(0.956863, 0.937255, 0.901961, 1)
-theme_override_font_sizes/font_size = 18
+theme_override_font_sizes/font_size = 16
 text = "100 / 100"
 
 [node name="CoalBar" type="ProgressBar" parent="HudLayer/SafeAreaMargin/TopLeftHud/TopRow1/CoalPanel/CoalVBox"]
-custom_minimum_size = Vector2(170, 10)
+custom_minimum_size = Vector2(146, 10)
 layout_mode = 2
 mouse_filter = 2
 theme_override_styles/background = SubResource("StyleBoxFlat_bar_bg")
@@ -284,7 +285,7 @@ value = 100.0
 show_percentage = false
 
 [node name="LumberPanel" type="PanelContainer" parent="HudLayer/SafeAreaMargin/TopLeftHud/TopRow1"]
-custom_minimum_size = Vector2(114, 0)
+custom_minimum_size = Vector2(88, 0)
 layout_mode = 2
 size_flags_vertical = 0
 mouse_filter = 2
@@ -299,18 +300,18 @@ theme_override_constants/separation = 2
 layout_mode = 2
 mouse_filter = 2
 theme_override_colors/font_color = Color(0.784314, 0.541176, 0.419608, 1)
-theme_override_font_sizes/font_size = 15
+theme_override_font_sizes/font_size = 14
 text = "LUMBER"
 
 [node name="LumberValueLabel" type="Label" parent="HudLayer/SafeAreaMargin/TopLeftHud/TopRow1/LumberPanel/LumberVBox"]
 layout_mode = 2
 mouse_filter = 2
 theme_override_colors/font_color = Color(0.956863, 0.937255, 0.901961, 1)
-theme_override_font_sizes/font_size = 22
+theme_override_font_sizes/font_size = 20
 text = "0"
 
 [node name="PlanksPanel" type="PanelContainer" parent="HudLayer/SafeAreaMargin/TopLeftHud/TopRow1"]
-custom_minimum_size = Vector2(114, 0)
+custom_minimum_size = Vector2(88, 0)
 layout_mode = 2
 size_flags_vertical = 0
 mouse_filter = 2
@@ -325,14 +326,40 @@ theme_override_constants/separation = 2
 layout_mode = 2
 mouse_filter = 2
 theme_override_colors/font_color = Color(0.784314, 0.541176, 0.419608, 1)
-theme_override_font_sizes/font_size = 15
+theme_override_font_sizes/font_size = 14
 text = "PLANKS"
 
 [node name="PlanksValueLabel" type="Label" parent="HudLayer/SafeAreaMargin/TopLeftHud/TopRow1/PlanksPanel/PlanksVBox"]
 layout_mode = 2
 mouse_filter = 2
 theme_override_colors/font_color = Color(0.956863, 0.937255, 0.901961, 1)
-theme_override_font_sizes/font_size = 22
+theme_override_font_sizes/font_size = 20
+text = "0"
+
+[node name="OrePanel" type="PanelContainer" parent="HudLayer/SafeAreaMargin/TopLeftHud/TopRow1"]
+custom_minimum_size = Vector2(84, 0)
+layout_mode = 2
+size_flags_vertical = 0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_badge")
+
+[node name="OreVBox" type="VBoxContainer" parent="HudLayer/SafeAreaMargin/TopLeftHud/TopRow1/OrePanel"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 2
+
+[node name="OreTitleLabel" type="Label" parent="HudLayer/SafeAreaMargin/TopLeftHud/TopRow1/OrePanel/OreVBox"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.784314, 0.541176, 0.419608, 1)
+theme_override_font_sizes/font_size = 14
+text = "ORE"
+
+[node name="OreValueLabel" type="Label" parent="HudLayer/SafeAreaMargin/TopLeftHud/TopRow1/OrePanel/OreVBox"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.956863, 0.937255, 0.901961, 1)
+theme_override_font_sizes/font_size = 20
 text = "0"
 
 [node name="TopRow2" type="HBoxContainer" parent="HudLayer/SafeAreaMargin/TopLeftHud"]
@@ -433,31 +460,38 @@ theme_override_colors/font_color = Color(0.956863, 0.937255, 0.901961, 1)
 theme_override_font_sizes/font_size = 22
 text = "Out of Coal"
 
-[node name="BalancePanel" type="PanelContainer" parent="HudLayer/SafeAreaMargin"]
+[node name="TopCenterHud" type="VBoxContainer" parent="HudLayer/SafeAreaMargin"]
+layout_mode = 2
+size_flags_horizontal = 4
+size_flags_vertical = 0
+mouse_filter = 2
+theme_override_constants/separation = 6
+
+[node name="BalancePanel" type="PanelContainer" parent="HudLayer/SafeAreaMargin/TopCenterHud"]
 layout_mode = 2
 size_flags_horizontal = 4
 size_flags_vertical = 0
 mouse_filter = 2
 theme_override_styles/panel = SubResource("StyleBoxFlat_badge")
 
-[node name="BalanceVBox" type="VBoxContainer" parent="HudLayer/SafeAreaMargin/BalancePanel"]
+[node name="BalanceVBox" type="VBoxContainer" parent="HudLayer/SafeAreaMargin/TopCenterHud/BalancePanel"]
 layout_mode = 2
 mouse_filter = 2
 theme_override_constants/separation = 6
 
-[node name="BalanceHeader" type="HBoxContainer" parent="HudLayer/SafeAreaMargin/BalancePanel/BalanceVBox"]
+[node name="BalanceHeader" type="HBoxContainer" parent="HudLayer/SafeAreaMargin/TopCenterHud/BalancePanel/BalanceVBox"]
 layout_mode = 2
 mouse_filter = 2
 theme_override_constants/separation = 18
 
-[node name="PortWeightLabel" type="Label" parent="HudLayer/SafeAreaMargin/BalancePanel/BalanceVBox/BalanceHeader"]
+[node name="PortWeightLabel" type="Label" parent="HudLayer/SafeAreaMargin/TopCenterHud/BalancePanel/BalanceVBox/BalanceHeader"]
 layout_mode = 2
 mouse_filter = 2
 theme_override_colors/font_color = Color(0.956863, 0.937255, 0.901961, 0.85)
 theme_override_font_sizes/font_size = 16
 text = "PORT 0t"
 
-[node name="BalanceStatusLabel" type="Label" parent="HudLayer/SafeAreaMargin/BalancePanel/BalanceVBox/BalanceHeader"]
+[node name="BalanceStatusLabel" type="Label" parent="HudLayer/SafeAreaMargin/TopCenterHud/BalancePanel/BalanceVBox/BalanceHeader"]
 layout_mode = 2
 size_flags_horizontal = 6
 mouse_filter = 2
@@ -465,42 +499,77 @@ theme_override_colors/font_color = Color(0.956863, 0.937255, 0.901961, 1)
 theme_override_font_sizes/font_size = 16
 text = "BALANCED"
 
-[node name="StarboardWeightLabel" type="Label" parent="HudLayer/SafeAreaMargin/BalancePanel/BalanceVBox/BalanceHeader"]
+[node name="StarboardWeightLabel" type="Label" parent="HudLayer/SafeAreaMargin/TopCenterHud/BalancePanel/BalanceVBox/BalanceHeader"]
 layout_mode = 2
 mouse_filter = 2
 theme_override_colors/font_color = Color(0.956863, 0.937255, 0.901961, 0.85)
 theme_override_font_sizes/font_size = 16
 text = "0t STBD"
 
-[node name="BalanceMeterBar" type="Control" parent="HudLayer/SafeAreaMargin/BalancePanel/BalanceVBox"]
+[node name="BalanceMeterBar" type="Control" parent="HudLayer/SafeAreaMargin/TopCenterHud/BalancePanel/BalanceVBox"]
 custom_minimum_size = Vector2(280, 12)
 layout_mode = 2
 mouse_filter = 2
 script = ExtResource("8_balance")
 
-[node name="TopRightHud" type="HBoxContainer" parent="HudLayer/SafeAreaMargin"]
+[node name="SectorBannerPanel" type="PanelContainer" parent="HudLayer/SafeAreaMargin/TopCenterHud"]
+layout_mode = 2
+size_flags_horizontal = 4
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_badge")
+
+[node name="SectorBannerLabel" type="Label" parent="HudLayer/SafeAreaMargin/TopCenterHud/SectorBannerPanel"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.956863, 0.937255, 0.901961, 0.92)
+theme_override_font_sizes/font_size = 14
+text = "SECTOR 1 — TIMBER FOREST  •  Low Hazard"
+horizontal_alignment = 1
+
+[node name="TopRightHud" type="VBoxContainer" parent="HudLayer/SafeAreaMargin"]
 layout_mode = 2
 size_flags_horizontal = 8
 size_flags_vertical = 0
 mouse_filter = 2
-theme_override_constants/separation = 10
+theme_override_constants/separation = 8
 
-[node name="SummonRivalButton" type="Button" parent="HudLayer/SafeAreaMargin/TopRightHud"]
-custom_minimum_size = Vector2(186, 56)
+[node name="TopRightRow" type="HBoxContainer" parent="HudLayer/SafeAreaMargin/TopRightHud"]
+layout_mode = 2
+size_flags_horizontal = 8
+mouse_filter = 2
+theme_override_constants/separation = 8
+
+[node name="RadarToggleButton" type="Button" parent="HudLayer/SafeAreaMargin/TopRightHud/TopRightRow"]
+custom_minimum_size = Vector2(126, 54)
+layout_mode = 2
+focus_mode = 0
+toggle_mode = true
+theme_override_colors/font_color = Color(0.956863, 0.937255, 0.901961, 1)
+theme_override_colors/font_hover_color = Color(0.956863, 0.937255, 0.901961, 1)
+theme_override_colors/font_pressed_color = Color(0.0784314, 0.0823529, 0.0941176, 1)
+theme_override_colors/font_hover_pressed_color = Color(0.0784314, 0.0823529, 0.0941176, 1)
+theme_override_font_sizes/font_size = 18
+theme_override_styles/normal = SubResource("StyleBoxFlat_btn_normal")
+theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_pressed")
+text = "Radar  ▼"
+
+[node name="SummonRivalButton" type="Button" parent="HudLayer/SafeAreaMargin/TopRightHud/TopRightRow"]
+custom_minimum_size = Vector2(166, 54)
 layout_mode = 2
 focus_mode = 0
 theme_override_colors/font_color = Color(0.956863, 0.937255, 0.901961, 1)
 theme_override_colors/font_hover_color = Color(0.956863, 0.937255, 0.901961, 1)
 theme_override_colors/font_pressed_color = Color(0.0784314, 0.0823529, 0.0941176, 1)
-theme_override_font_sizes/font_size = 19
+theme_override_font_sizes/font_size = 18
 theme_override_styles/normal = SubResource("StyleBoxFlat_btn_normal")
 theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
 theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_pressed")
 theme_override_styles/disabled = SubResource("StyleBoxFlat_btn_disabled")
 text = "Summon Rival"
 
-[node name="MuteButton" type="Button" parent="HudLayer/SafeAreaMargin/TopRightHud"]
-custom_minimum_size = Vector2(56, 56)
+[node name="MuteButton" type="Button" parent="HudLayer/SafeAreaMargin/TopRightHud/TopRightRow"]
+custom_minimum_size = Vector2(54, 54)
 layout_mode = 2
 focus_mode = 0
 theme_override_styles/normal = SubResource("StyleBoxFlat_btn_normal")
@@ -508,14 +577,43 @@ theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
 theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_pressed")
 script = ExtResource("11_mute")
 
-[node name="PauseButton" type="Button" parent="HudLayer/SafeAreaMargin/TopRightHud"]
-custom_minimum_size = Vector2(56, 56)
+[node name="PauseButton" type="Button" parent="HudLayer/SafeAreaMargin/TopRightHud/TopRightRow"]
+custom_minimum_size = Vector2(54, 54)
 layout_mode = 2
 focus_mode = 0
 theme_override_styles/normal = SubResource("StyleBoxFlat_btn_normal")
 theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
 theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_pressed")
 script = ExtResource("12_pause")
+
+[node name="RadarDrawerPanel" type="PanelContainer" parent="HudLayer/SafeAreaMargin/TopRightHud"]
+visible = false
+layout_mode = 2
+size_flags_horizontal = 8
+theme_override_styles/panel = SubResource("StyleBoxFlat_badge")
+
+[node name="RadarVBox" type="VBoxContainer" parent="HudLayer/SafeAreaMargin/TopRightHud/RadarDrawerPanel"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="RadarTitleLabel" type="Label" parent="HudLayer/SafeAreaMargin/TopRightHud/RadarDrawerPanel/RadarVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.784314, 0.541176, 0.419608, 1)
+theme_override_font_sizes/font_size = 14
+text = "SECTOR RADAR"
+
+[node name="RadarMinimap" type="Control" parent="HudLayer/SafeAreaMargin/TopRightHud/RadarDrawerPanel/RadarVBox"]
+custom_minimum_size = Vector2(236, 150)
+layout_mode = 2
+mouse_filter = 2
+script = ExtResource("14_radar")
+
+[node name="RadarLegendLabel" type="Label" parent="HudLayer/SafeAreaMargin/TopRightHud/RadarDrawerPanel/RadarVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.956863, 0.937255, 0.901961, 0.78)
+theme_override_font_sizes/font_size = 12
+text = "● Timber   ◆ Coal   ■ Ore   > Gate"
+horizontal_alignment = 1
 
 [node name="BottomLeftHud" type="VBoxContainer" parent="HudLayer/SafeAreaMargin"]
 layout_mode = 2
@@ -788,6 +886,80 @@ theme_override_styles/normal = SubResource("StyleBoxFlat_btn_normal")
 theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
 theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_pressed")
 text = "Continue"
+
+[node name="SectorGatewayOverlay" type="ColorRect" parent="HudLayer"]
+process_mode = 3
+visible = false
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.0784314, 0.0823529, 0.0941176, 0.78)
+
+[node name="GatewayCenter" type="CenterContainer" parent="HudLayer/SectorGatewayOverlay"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="GatewayCard" type="PanelContainer" parent="HudLayer/SectorGatewayOverlay/GatewayCenter"]
+custom_minimum_size = Vector2(620, 0)
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_modal")
+
+[node name="GatewayVBox" type="VBoxContainer" parent="HudLayer/SectorGatewayOverlay/GatewayCenter/GatewayCard"]
+layout_mode = 2
+theme_override_constants/separation = 18
+
+[node name="GatewayTitleLabel" type="Label" parent="HudLayer/SectorGatewayOverlay/GatewayCenter/GatewayCard/GatewayVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.784314, 0.541176, 0.419608, 1)
+theme_override_font_sizes/font_size = 32
+text = "SECTOR GATEWAY REACHED"
+horizontal_alignment = 1
+
+[node name="GatewayBodyLabel" type="Label" parent="HudLayer/SectorGatewayOverlay/GatewayCenter/GatewayCard/GatewayVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.956863, 0.937255, 0.901961, 1)
+theme_override_font_sizes/font_size = 19
+text = "Advance to next sector?"
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="GatewayActions" type="HBoxContainer" parent="HudLayer/SectorGatewayOverlay/GatewayCenter/GatewayCard/GatewayVBox"]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="StaySectorButton" type="Button" parent="HudLayer/SectorGatewayOverlay/GatewayCenter/GatewayCard/GatewayVBox/GatewayActions"]
+custom_minimum_size = Vector2(0, 58)
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+theme_override_colors/font_color = Color(0.956863, 0.937255, 0.901961, 1)
+theme_override_colors/font_hover_color = Color(0.956863, 0.937255, 0.901961, 1)
+theme_override_colors/font_pressed_color = Color(0.0784314, 0.0823529, 0.0941176, 1)
+theme_override_font_sizes/font_size = 20
+theme_override_styles/normal = SubResource("StyleBoxFlat_squad_btn")
+theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_pressed")
+text = "Stay in Sector"
+
+[node name="AdvanceSectorButton" type="Button" parent="HudLayer/SectorGatewayOverlay/GatewayCenter/GatewayCard/GatewayVBox/GatewayActions"]
+custom_minimum_size = Vector2(0, 58)
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+theme_override_colors/font_color = Color(0.956863, 0.937255, 0.901961, 1)
+theme_override_colors/font_hover_color = Color(0.956863, 0.937255, 0.901961, 1)
+theme_override_colors/font_pressed_color = Color(0.0784314, 0.0823529, 0.0941176, 1)
+theme_override_font_sizes/font_size = 20
+theme_override_styles/normal = SubResource("StyleBoxFlat_btn_normal")
+theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_pressed")
+text = "Advance to Next Sector"
 
 [node name="PauseMenuOverlay" type="ColorRect" parent="HudLayer"]
 process_mode = 3

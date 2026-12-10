@@ -21,19 +21,24 @@ const CREW_ECONOMY_CONFIG_PATH: String = "res://data/crew_economy_config.json"
 @onready var _coal_bar: ProgressBar = $HudLayer/SafeAreaMargin/TopLeftHud/TopRow1/CoalPanel/CoalVBox/CoalBar
 @onready var _lumber_value_label: Label = $HudLayer/SafeAreaMargin/TopLeftHud/TopRow1/LumberPanel/LumberVBox/LumberValueLabel
 @onready var _planks_value_label: Label = $HudLayer/SafeAreaMargin/TopLeftHud/TopRow1/PlanksPanel/PlanksVBox/PlanksValueLabel
+@onready var _ore_value_label: Label = $HudLayer/SafeAreaMargin/TopLeftHud/TopRow1/OrePanel/OreVBox/OreValueLabel
 @onready var _food_value_label: Label = $HudLayer/SafeAreaMargin/TopLeftHud/TopRow2/FoodPanel/FoodVBox/FoodHeader/FoodValueLabel
 @onready var _pantry_value_label: Label = $HudLayer/SafeAreaMargin/TopLeftHud/TopRow2/FoodPanel/FoodVBox/PantryValueLabel
 @onready var _morale_value_label: Label = $HudLayer/SafeAreaMargin/TopLeftHud/TopRow2/MoralePanel/MoraleVBox/MoraleValueLabel
 @onready var _tile_coord_label: Label = $HudLayer/SafeAreaMargin/TopLeftHud/TopRow2/TileCoordPanel/TileCoordLabel
 @onready var _status_alert_panel: PanelContainer = $HudLayer/SafeAreaMargin/TopLeftHud/StatusAlertPanel
 @onready var _status_alert_label: Label = $HudLayer/SafeAreaMargin/TopLeftHud/StatusAlertPanel/StatusAlertLabel
-@onready var _port_weight_label: Label = $HudLayer/SafeAreaMargin/BalancePanel/BalanceVBox/BalanceHeader/PortWeightLabel
-@onready var _balance_status_label: Label = $HudLayer/SafeAreaMargin/BalancePanel/BalanceVBox/BalanceHeader/BalanceStatusLabel
-@onready var _starboard_weight_label: Label = $HudLayer/SafeAreaMargin/BalancePanel/BalanceVBox/BalanceHeader/StarboardWeightLabel
-@onready var _balance_meter_bar: BalanceMeterBar = $HudLayer/SafeAreaMargin/BalancePanel/BalanceVBox/BalanceMeterBar
-@onready var _summon_rival_button: Button = $HudLayer/SafeAreaMargin/TopRightHud/SummonRivalButton
-@onready var _mute_button: SoundToggleButton = $HudLayer/SafeAreaMargin/TopRightHud/MuteButton
-@onready var _pause_button: PauseToggleButton = $HudLayer/SafeAreaMargin/TopRightHud/PauseButton
+@onready var _port_weight_label: Label = $HudLayer/SafeAreaMargin/TopCenterHud/BalancePanel/BalanceVBox/BalanceHeader/PortWeightLabel
+@onready var _balance_status_label: Label = $HudLayer/SafeAreaMargin/TopCenterHud/BalancePanel/BalanceVBox/BalanceHeader/BalanceStatusLabel
+@onready var _starboard_weight_label: Label = $HudLayer/SafeAreaMargin/TopCenterHud/BalancePanel/BalanceVBox/BalanceHeader/StarboardWeightLabel
+@onready var _balance_meter_bar: BalanceMeterBar = $HudLayer/SafeAreaMargin/TopCenterHud/BalancePanel/BalanceVBox/BalanceMeterBar
+@onready var _sector_banner_label: Label = $HudLayer/SafeAreaMargin/TopCenterHud/SectorBannerPanel/SectorBannerLabel
+@onready var _radar_toggle_button: Button = $HudLayer/SafeAreaMargin/TopRightHud/TopRightRow/RadarToggleButton
+@onready var _summon_rival_button: Button = $HudLayer/SafeAreaMargin/TopRightHud/TopRightRow/SummonRivalButton
+@onready var _mute_button: SoundToggleButton = $HudLayer/SafeAreaMargin/TopRightHud/TopRightRow/MuteButton
+@onready var _pause_button: PauseToggleButton = $HudLayer/SafeAreaMargin/TopRightHud/TopRightRow/PauseButton
+@onready var _radar_drawer_panel: PanelContainer = $HudLayer/SafeAreaMargin/TopRightHud/RadarDrawerPanel
+@onready var _radar_minimap: RadarMinimap = $HudLayer/SafeAreaMargin/TopRightHud/RadarDrawerPanel/RadarVBox/RadarMinimap
 @onready var _build_drawer_panel: PanelContainer = $HudLayer/SafeAreaMargin/BottomLeftHud/BuildDrawerPanel
 @onready var _build_sawmill_button: Button = $HudLayer/SafeAreaMargin/BottomLeftHud/BuildDrawerPanel/BuildDrawerVBox/BuildSawmillButton
 @onready var _build_coop_button: Button = $HudLayer/SafeAreaMargin/BottomLeftHud/BuildDrawerPanel/BuildDrawerVBox/BuildCoopButton
@@ -51,6 +56,11 @@ const CREW_ECONOMY_CONFIG_PATH: String = "res://data/crew_economy_config.json"
 @onready var _result_title_label: Label = $HudLayer/BattleResultOverlay/ResultCenter/ResultCard/ResultVBox/ResultTitleLabel
 @onready var _result_body_label: Label = $HudLayer/BattleResultOverlay/ResultCenter/ResultCard/ResultVBox/ResultBodyLabel
 @onready var _result_action_button: Button = $HudLayer/BattleResultOverlay/ResultCenter/ResultCard/ResultVBox/ResultActionButton
+@onready var _sector_gateway_overlay: ColorRect = $HudLayer/SectorGatewayOverlay
+@onready var _gateway_title_label: Label = $HudLayer/SectorGatewayOverlay/GatewayCenter/GatewayCard/GatewayVBox/GatewayTitleLabel
+@onready var _gateway_body_label: Label = $HudLayer/SectorGatewayOverlay/GatewayCenter/GatewayCard/GatewayVBox/GatewayBodyLabel
+@onready var _stay_sector_button: Button = $HudLayer/SectorGatewayOverlay/GatewayCenter/GatewayCard/GatewayVBox/GatewayActions/StaySectorButton
+@onready var _advance_sector_button: Button = $HudLayer/SectorGatewayOverlay/GatewayCenter/GatewayCard/GatewayVBox/GatewayActions/AdvanceSectorButton
 @onready var _pause_overlay: ColorRect = $HudLayer/PauseMenuOverlay
 @onready var _resume_button: Button = $HudLayer/PauseMenuOverlay/PauseCenter/PauseCard/PauseVBox/PauseTopActions/ResumeButton
 @onready var _quick_save_button: Button = $HudLayer/PauseMenuOverlay/PauseCenter/PauseCard/PauseVBox/PauseTopActions/QuickSaveButton
@@ -63,6 +73,8 @@ var _alert_tween: Tween = null
 var _selected_build_id: String = ""
 var _demolish_mode: bool = false
 var _pause_tab_mode: String = "save"
+var _gateway_prompt_dismissed: bool = false
+var _sector_reinforce_mult: float = 1.0
 
 var _speech_lines: Dictionary = {}
 var _speech_duration_sec: float = 3.0
@@ -111,18 +123,28 @@ func _ready() -> void:
 	_tile_coord_label.add_theme_color_override("font_color", _deck_grid.label_text_color)
 	_safe_area_margin.set_base_padding(_deck_grid.safe_area_padding)
 
-	_forest_ground.spawn_tree_clusters(_ysort_layer)
+	var sec_cfg: Dictionary = _forest_ground.load_sector(_forest_ground.current_sector_index, _ysort_layer)
 	_titan_chassis.mount_deck(_deck_grid, _deck_buildings)
 	_titan_chassis.set_worker_container(_ysort_layer)
 	_titan_chassis.set_forest_ground(_forest_ground)
 	_titan_chassis.set_furnace_max_hp(_player_furnace_max_hp)
+	_titan_chassis.ore = _forest_ground.starting_ore
+	_apply_sector_config(sec_cfg, true)
 	_harpoon_bridge.configure(_enemy_config)
 	_last_titan_pos = _titan_chassis.global_position
 	_save_checkpoint()
 
+	var rad_cfg: Dictionary = _forest_ground.get_radar_config()
+	var rad_bounds_raw: Variant = rad_cfg.get("world_bounds", {})
+	var rad_bounds: Dictionary = rad_bounds_raw if rad_bounds_raw is Dictionary else {}
+	var rad_refresh: float = float(rad_cfg.get("refresh_interval_sec", 0.1))
+	_radar_minimap.configure(rad_bounds, rad_refresh, Callable(self, "_build_radar_snapshot"))
+
 	_camera.focus_world_position(_deck_grid.get_grid_center_global(), true)
 	_camera.register_ui_blocker(_anchor_button)
 	_camera.register_ui_blocker(_fire_harpoons_button)
+	_camera.register_ui_blocker(_radar_toggle_button)
+	_camera.register_ui_blocker(_radar_drawer_panel)
 	_camera.register_ui_blocker(_summon_rival_button)
 	_camera.register_ui_blocker(_mute_button)
 	_camera.register_ui_blocker(_pause_button)
@@ -130,6 +152,7 @@ func _ready() -> void:
 	_camera.register_ui_blocker(_build_drawer_panel)
 	_camera.register_ui_blocker(_squad_dock_panel)
 	_camera.register_ui_blocker(_battle_result_overlay)
+	_camera.register_ui_blocker(_sector_gateway_overlay)
 	_camera.register_ui_blocker(_pause_overlay)
 	_camera.short_tap.connect(_on_camera_short_tap)
 	_camera.pointer_hover.connect(_on_camera_pointer_hover)
@@ -138,6 +161,7 @@ func _ready() -> void:
 	_titan_chassis.coal_changed.connect(_on_coal_changed)
 	_titan_chassis.lumber_changed.connect(_on_lumber_changed)
 	_titan_chassis.planks_changed.connect(_on_planks_changed)
+	_titan_chassis.ore_changed.connect(_on_ore_changed)
 	_titan_chassis.crew_economy_changed.connect(_on_crew_economy_changed)
 	_titan_chassis.crew_speech_event.connect(_on_crew_speech_event)
 	_titan_chassis.balance_changed.connect(_on_balance_changed)
@@ -153,6 +177,7 @@ func _ready() -> void:
 
 	_anchor_button.pressed.connect(_on_anchor_button_pressed)
 	_fire_harpoons_button.pressed.connect(_on_fire_harpoons_pressed)
+	_radar_toggle_button.toggled.connect(_on_radar_toggled)
 	_summon_rival_button.pressed.connect(_on_summon_rival_pressed)
 	_mute_button.pressed.connect(_on_mute_button_pressed)
 	_pause_button.pressed.connect(_on_pause_button_pressed)
@@ -170,12 +195,16 @@ func _ready() -> void:
 	_rifleman_button.pressed.connect(func() -> void: _on_recruit_pressed("rifleman"))
 	_breacher_button.pressed.connect(func() -> void: _on_recruit_pressed("breacher"))
 	_result_action_button.pressed.connect(_on_result_action_pressed)
+	_stay_sector_button.pressed.connect(_on_stay_sector_pressed)
+	_advance_sector_button.pressed.connect(_on_advance_sector_pressed)
 
 	_mute_button.set_muted_visual(AudioManager.is_muted)
 	_status_alert_panel.visible = false
 	_fire_harpoons_button.visible = false
 	_build_drawer_panel.visible = false
+	_radar_drawer_panel.visible = false
 	_battle_result_overlay.visible = false
+	_sector_gateway_overlay.visible = false
 	_pause_overlay.visible = false
 	_pause_feedback_label.text = ""
 	_update_build_button_labels()
@@ -184,6 +213,7 @@ func _ready() -> void:
 	_on_coal_changed(_titan_chassis.coal, _titan_chassis.max_coal)
 	_on_lumber_changed(_titan_chassis.lumber)
 	_on_planks_changed(_titan_chassis.planks)
+	_on_ore_changed(_titan_chassis.ore)
 	_on_crew_economy_changed(
 		_titan_chassis.food,
 		_titan_chassis.max_food,
@@ -248,6 +278,119 @@ func _load_crew_economy_config() -> void:
 	_speech_lines = lines_raw if lines_raw is Dictionary else {}
 
 
+func _apply_sector_config(sec_cfg: Dictionary, reset_rival_timer: bool) -> void:
+	var burn_mult: float = maxf(0.25, float(sec_cfg.get("coal_burn_multiplier", 1.0)))
+	_titan_chassis.set_sector_modifiers(burn_mult)
+	_sector_reinforce_mult = maxf(0.5, float(sec_cfg.get("enemy_reinforce_multiplier", 1.0)))
+	if reset_rival_timer:
+		_auto_spawn_timer = maxf(3.0, float(sec_cfg.get("rival_auto_spawn_delay_sec", 16.0)))
+
+	var sec_name: String = str(sec_cfg.get("name", "Sector 1 — Timber Forest"))
+	var hazard: String = str(sec_cfg.get("hazard_label", "Low Hazard"))
+	_sector_banner_label.text = "%s  •  %s" % [sec_name.to_upper(), hazard]
+
+
+func _build_radar_snapshot() -> Dictionary:
+	return {
+		"titan_pos": _titan_chassis.global_position,
+		"titan_anchored": _titan_chassis.anchor_state == TitanChassis.AnchorState.ANCHORED,
+		"gateway_pos": _forest_ground.get_gateway_world_pos(),
+		"has_next_sector": _forest_ground.has_next_sector(),
+		"enemy_active": _enemy_titan != null and is_instance_valid(_enemy_titan),
+		"enemy_pos": _enemy_titan.global_position if (_enemy_titan != null and is_instance_valid(_enemy_titan)) else Vector2.ZERO,
+		"nodes": _forest_ground.get_radar_nodes(),
+	}
+
+
+func _on_radar_toggled(toggled_on: bool) -> void:
+	AudioManager.play_sfx("ui_click")
+	_radar_drawer_panel.visible = toggled_on
+	_radar_toggle_button.text = "Radar  ▲" if toggled_on else "Radar  ▼"
+	_radar_minimap.set_active(toggled_on)
+
+
+func _check_sector_gateway() -> void:
+	if _titan_chassis.is_grappled or _battle_active:
+		return
+	if _forest_ground.is_at_gateway(_titan_chassis.position):
+		if not _gateway_prompt_dismissed and not _sector_gateway_overlay.visible:
+			_titan_chassis.is_marching = false
+			_destination_marker.hide_marker()
+			_open_sector_gateway_prompt()
+	else:
+		_gateway_prompt_dismissed = false
+
+
+func _open_sector_gateway_prompt() -> void:
+	if _forest_ground.has_next_sector():
+		var next_cfg: Dictionary = _forest_ground.get_sector_config(_forest_ground.current_sector_index + 1)
+		var next_name: String = str(next_cfg.get("name", "Next Sector"))
+		var next_hazard: String = str(next_cfg.get("hazard_label", "Hazard"))
+		var next_desc: String = str(next_cfg.get("description", ""))
+		_gateway_title_label.text = "SECTOR GATEWAY REACHED"
+		_gateway_body_label.text = "Advance to %s?\n%s — %s\n\nA checkpoint will be saved automatically. Your Titan, deck buildings, crew, and cargo travel with you." % [
+			next_name,
+			next_hazard,
+			next_desc,
+		]
+		_advance_sector_button.visible = true
+		_advance_sector_button.text = "Advance to Next Sector"
+		_stay_sector_button.text = "Stay in Sector"
+	else:
+		_gateway_title_label.text = "IRON WASTES FRONTIER"
+		_gateway_body_label.text = "You have reached the far frontier of Sector 3 — Iron Wastes.\nMine high-yield Iron Ore Veins and repel hostile rival Titan patrols."
+		_advance_sector_button.visible = false
+		_stay_sector_button.text = "Continue Exploring"
+
+	_sector_gateway_overlay.visible = true
+
+
+func _on_stay_sector_pressed() -> void:
+	AudioManager.play_sfx("ui_click")
+	_sector_gateway_overlay.visible = false
+	_gateway_prompt_dismissed = true
+
+
+func _on_advance_sector_pressed() -> void:
+	AudioManager.play_sfx("ui_click")
+	_sector_gateway_overlay.visible = false
+	if not _forest_ground.has_next_sector():
+		_gateway_prompt_dismissed = true
+		return
+
+	# Save pre-transition checkpoint automatically
+	SaveManager.save_slot(SaveManager.autosave_id, _serialize_game_state())
+
+	# Clear sector-local combat/enemy entities while keeping player Titan deck, buildings, crew & cargo intact
+	_clear_all_combat_units()
+	_combat_vfx.clear_all()
+	_speech_bubbles.clear_all()
+	_harpoon_bridge.reset_grapple()
+	if _enemy_titan != null and is_instance_valid(_enemy_titan):
+		_enemy_titan.queue_free()
+		_enemy_titan = null
+
+	_rival_spawned = false
+	_battle_active = false
+	_gateway_prompt_dismissed = false
+	_fire_harpoons_button.visible = false
+	_summon_rival_button.text = "Summon Rival"
+	_destination_marker.hide_marker()
+
+	var next_index: int = _forest_ground.current_sector_index + 1
+	var next_cfg: Dictionary = _forest_ground.load_sector(next_index, _ysort_layer)
+	_titan_chassis.prepare_sector_transition(_forest_ground.sector_spawn_pos)
+	_apply_sector_config(next_cfg, true)
+	_last_titan_pos = _titan_chassis.global_position
+	_camera.focus_world_position(_deck_grid.get_grid_center_global(), true)
+	_radar_minimap.refresh_now()
+
+	# Save arrival sector checkpoint
+	_save_checkpoint()
+	SaveManager.save_slot(SaveManager.autosave_id, _serialize_game_state())
+	_show_status_alert("Entered %s (Checkpoint Saved)" % str(next_cfg.get("name", "Next Sector")))
+
+
 func _process(delta: float) -> void:
 	if get_tree().paused or _pause_overlay.visible:
 		return
@@ -260,8 +403,10 @@ func _process(delta: float) -> void:
 			if is_instance_valid(unit) and not unit.is_dead:
 				unit.global_position += titan_delta
 
-	if _battle_result_overlay.visible:
+	if _battle_result_overlay.visible or _sector_gateway_overlay.visible:
 		return
+
+	_check_sector_gateway()
 
 	if not _rival_spawned:
 		_auto_spawn_timer -= delta
@@ -273,7 +418,7 @@ func _process(delta: float) -> void:
 
 
 func _on_pause_button_pressed() -> void:
-	if _battle_result_overlay.visible:
+	if _battle_result_overlay.visible or _sector_gateway_overlay.visible:
 		return
 	AudioManager.play_sfx("ui_click")
 	if _pause_overlay.visible:
@@ -366,10 +511,11 @@ func _build_slot_row(summary: Dictionary, is_save_mode: bool) -> PanelContainer:
 	detail_lbl.add_theme_font_size_override("font_size", 16)
 	detail_lbl.add_theme_color_override("font_color", Color("#F4EFE6", 0.85 if exists else 0.45))
 	if exists:
-		detail_lbl.text = "Coal %d  |  Lumber %d  |  Planks %d  |  Food %d  |  Morale %d%%" % [
+		detail_lbl.text = "Coal %d | Lumber %d | Planks %d | Ore %d | Food %d | Morale %d%%" % [
 			int(summary.get("coal", 0)),
 			int(summary.get("lumber", 0)),
 			int(summary.get("planks", 0)),
+			int(summary.get("ore", 0)),
 			int(summary.get("food", 40)),
 			int(summary.get("morale", 75)),
 		]
@@ -453,8 +599,13 @@ func _serialize_game_state() -> Dictionary:
 	if _enemy_titan != null and is_instance_valid(_enemy_titan):
 		enemy_dict = _enemy_titan.serialize_state()
 
+	var sec_cfg: Dictionary = _forest_ground.get_current_sector_config()
 	return {
-		"biome": SaveManager.default_biome,
+		"biome": str(sec_cfg.get("name", SaveManager.default_biome)),
+		"sector_index": _forest_ground.current_sector_index,
+		"ui": {
+			"radar_open": _radar_drawer_panel.visible,
+		},
 		"camera": _camera.serialize_state(),
 		"titan": _titan_chassis.serialize_state(),
 		"forest": _forest_ground.serialize_state(),
@@ -485,6 +636,7 @@ func _restore_game_state(data: Dictionary) -> void:
 	_build_drawer_toggle_button.set_pressed_no_signal(false)
 	_update_build_button_labels()
 	_battle_result_overlay.visible = false
+	_sector_gateway_overlay.visible = false
 
 	# Clear active combat units, VFX, speech bubbles, bridge, and enemy Titan before restoring
 	_clear_all_combat_units()
@@ -495,16 +647,20 @@ func _restore_game_state(data: Dictionary) -> void:
 		_enemy_titan.queue_free()
 		_enemy_titan = null
 
-	# 1. Restore Timber Forest tree lumber pools first (so workers bind to exact surviving trees)
+	# 1. Restore Sector index, terrain, tree lumber pools, and Coal/Ore vein yields first
 	var forest_raw: Variant = data.get("forest", {})
-	if forest_raw is Dictionary:
-		_forest_ground.restore_state(forest_raw as Dictionary)
+	var forest_dict: Dictionary = (forest_raw as Dictionary).duplicate(true) if forest_raw is Dictionary else {}
+	if not forest_dict.has("sector_index"):
+		forest_dict["sector_index"] = int(data.get("sector_index", 0))
+	var sec_cfg: Dictionary = _forest_ground.restore_state(forest_dict, _ysort_layer)
+	_apply_sector_config(sec_cfg, false)
 
-	# 2. Restore Player Titan, Sawmills, Port/Starboard balance & tilt, and Workers
+	# 2. Restore Player Titan, Deck Buildings, Port/Starboard balance & tilt, and Workers
 	var titan_raw: Variant = data.get("titan", {})
 	if titan_raw is Dictionary:
 		_titan_chassis.restore_state(titan_raw as Dictionary)
 	_last_titan_pos = _titan_chassis.global_position
+	_gateway_prompt_dismissed = _forest_ground.is_at_gateway(_titan_chassis.position)
 
 	if _titan_chassis.is_marching:
 		_destination_marker.show_at(_titan_chassis.target_position)
@@ -576,10 +732,17 @@ func _restore_game_state(data: Dictionary) -> void:
 			if item is Dictionary:
 				_restore_combat_unit(item as Dictionary, CombatUnit.Team.ENEMY)
 
-	# 4. Restore Camera view
+	# 4. Restore Camera view & collapsible Radar Drawer open/closed state
 	var cam_raw: Variant = data.get("camera", {})
 	if cam_raw is Dictionary:
 		_camera.restore_state(cam_raw as Dictionary)
+
+	var ui_raw: Variant = data.get("ui", {})
+	var radar_open: bool = bool((ui_raw as Dictionary).get("radar_open", false)) if ui_raw is Dictionary else false
+	_radar_drawer_panel.visible = radar_open
+	_radar_toggle_button.set_pressed_no_signal(radar_open)
+	_radar_toggle_button.text = "Radar  ▲" if radar_open else "Radar  ▼"
+	_radar_minimap.set_active(radar_open)
 
 
 func _restore_combat_unit(u_dict: Dictionary, team: CombatUnit.Team) -> void:
@@ -636,7 +799,7 @@ func _tick_combat(delta: float) -> void:
 	var bridge_ready: bool = _battle_active and _harpoon_bridge.is_bridge_ready() and _enemy_titan != null and is_instance_valid(_enemy_titan)
 
 	if bridge_ready:
-		_enemy_reinforce_timer -= delta
+		_enemy_reinforce_timer -= delta * _sector_reinforce_mult
 		if _enemy_reinforce_timer <= 0.0:
 			_enemy_reinforce_timer = _enemy_reinforce_interval_sec
 			if _enemy_units.size() < _max_active_enemies:
@@ -1024,7 +1187,7 @@ func _update_build_button_labels() -> void:
 
 
 func _on_camera_short_tap(screen_pos: Vector2) -> void:
-	if _battle_result_overlay.visible or _pause_overlay.visible:
+	if _battle_result_overlay.visible or _pause_overlay.visible or _sector_gateway_overlay.visible:
 		return
 
 	var tapped_tile: Vector2i = _deck_grid.screen_to_grid(screen_pos)
@@ -1077,7 +1240,7 @@ func _on_camera_short_tap(screen_pos: Vector2) -> void:
 
 
 func _on_camera_pointer_hover(screen_pos: Vector2) -> void:
-	if _battle_result_overlay.visible or _pause_overlay.visible:
+	if _battle_result_overlay.visible or _pause_overlay.visible or _sector_gateway_overlay.visible:
 		return
 
 	if not _selected_build_id.is_empty():
@@ -1098,7 +1261,7 @@ func _on_camera_pointer_hover(screen_pos: Vector2) -> void:
 
 
 func _on_anchor_button_pressed() -> void:
-	if _pause_overlay.visible or _battle_result_overlay.visible:
+	if _pause_overlay.visible or _battle_result_overlay.visible or _sector_gateway_overlay.visible:
 		return
 	if _titan_chassis.anchor_state == TitanChassis.AnchorState.RAISED:
 		_titan_chassis.drop_anchor()
@@ -1144,6 +1307,10 @@ func _on_lumber_changed(total_lumber: int) -> void:
 
 func _on_planks_changed(total_planks: int) -> void:
 	_planks_value_label.text = "%d" % total_planks
+
+
+func _on_ore_changed(total_ore: int) -> void:
+	_ore_value_label.text = "%d" % total_ore
 
 
 func _on_crew_economy_changed(

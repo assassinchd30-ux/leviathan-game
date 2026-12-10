@@ -12,6 +12,7 @@ enum AnchorState {
 signal coal_changed(current_coal: float, max_coal: float)
 signal lumber_changed(total_lumber: int)
 signal planks_changed(total_planks: int)
+signal ore_changed(total_ore: int)
 signal crew_economy_changed(current_food: float, max_food_val: float, total_eggs: int, total_forage: int, current_morale: float, max_morale_val: float)
 signal crew_speech_event(event_key: String)
 signal balance_changed(port_tons: float, starboard_tons: float, normalized_balance: float, speed_penalty_ratio: float)
@@ -42,8 +43,10 @@ var coal: float = 100.0
 var max_coal: float = 100.0
 var lumber: int = 0
 var planks: int = 0
+var ore: int = 0
 var move_speed: float = 180.0
 var coal_burn_per_sec: float = 5.0
+var sector_coal_burn_multiplier: float = 1.0
 var arrival_threshold_px: float = 10.0
 var leg_cycle_speed: float = 4.2
 var leg_stride_x: float = 38.0
@@ -633,6 +636,41 @@ func restore_checkpoint_resources(cp_coal: float, cp_lumber: int, cp_planks: int
 	_kick_idle_buildings()
 
 
+func set_sector_modifiers(coal_burn_mult: float) -> void:
+	sector_coal_burn_multiplier = maxf(0.25, coal_burn_mult)
+
+
+func prepare_sector_transition(spawn_pos: Vector2) -> void:
+	# Bank any in-flight worker cargo cleanly before relocating across sectors
+	for worker in _active_workers:
+		if is_instance_valid(worker):
+			if worker.carried_amount > 0:
+				_credit_harvested_resource(worker.carried_resource_type, worker.carried_amount)
+			worker.queue_free()
+	_active_workers.clear()
+	_pending_worker_spawns = 0
+
+	is_marching = false
+	is_grappled = false
+	anchor_state = AnchorState.RAISED
+	_anchor_progress = 0.0
+	_ramp_progress = 0.0
+	_area_cleared_notified = false
+	_anchor_slam_played = false
+	_walk_blend = 0.0
+	_show_harpoon_ring = false
+
+	position = clamp_walk_target(spawn_pos)
+	target_position = position
+	if _mounted_deck != null:
+		_mounted_deck.position = _deck_base_local_pos
+
+	AudioManager.set_titan_marching(false)
+	movement_halted.emit()
+	anchor_state_changed.emit(anchor_state)
+	queue_redraw()
+
+
 func serialize_state() -> Dictionary:
 	var buildings_arr: Array = []
 	for bldg in _placed_buildings:
@@ -650,6 +688,8 @@ func serialize_state() -> Dictionary:
 		"max_coal": max_coal,
 		"lumber": lumber,
 		"planks": planks,
+		"ore": ore,
+		"sector_coal_burn_multiplier": sector_coal_burn_multiplier,
 		"food": food,
 		"max_food": max_food,
 		"eggs": eggs,
@@ -695,6 +735,8 @@ func restore_state(data: Dictionary) -> void:
 	coal = clampf(float(data.get("coal", max_coal)), 0.0, max_coal)
 	lumber = maxi(0, int(data.get("lumber", 0)))
 	planks = maxi(0, int(data.get("planks", 0)))
+	ore = maxi(0, int(data.get("ore", 0)))
+	sector_coal_burn_multiplier = maxf(0.25, float(data.get("sector_coal_burn_multiplier", 1.0)))
 	max_food = maxf(10.0, float(data.get("max_food", max_food)))
 	food = clampf(float(data.get("food", 40.0)), 0.0, max_food)
 	eggs = maxi(0, int(data.get("eggs", 2)))
@@ -795,7 +837,7 @@ func restore_state(data: Dictionary) -> void:
 			worker.set_speed_multiplier(w_mult)
 			worker.set_meta("slot_index", slot_idx)
 			worker.ready_for_task.connect(_on_worker_ready_for_task)
-			worker.lumber_deposited.connect(_on_worker_lumber_deposited)
+			worker.resource_deposited.connect(_on_worker_resource_deposited)
 			worker.returned_to_deck.connect(_on_worker_returned_to_deck)
 			_active_workers.append(worker)
 			worker.restore_state(w_dict, _forest_ground, _get_worker_clearing_offset(slot_idx))
@@ -807,6 +849,7 @@ func restore_state(data: Dictionary) -> void:
 	coal_changed.emit(coal, max_coal)
 	lumber_changed.emit(lumber)
 	planks_changed.emit(planks)
+	ore_changed.emit(ore)
 	_emit_crew_economy()
 	anchor_state_changed.emit(anchor_state)
 	_kick_idle_buildings()
@@ -981,7 +1024,7 @@ func _process(delta: float) -> void:
 			else:
 				position += _move_dir * step_dist
 
-			var burned: float = coal_burn_per_sec * actual_dt
+			var burned: float = coal_burn_per_sec * sector_coal_burn_multiplier * actual_dt
 			if burned > 0.0:
 				coal = maxf(0.0, coal - burned)
 				coal_changed.emit(coal, max_coal)
@@ -1069,7 +1112,7 @@ func _spawn_next_worker() -> void:
 	_spawn_index += 1
 
 	worker.ready_for_task.connect(_on_worker_ready_for_task)
-	worker.lumber_deposited.connect(_on_worker_lumber_deposited)
+	worker.resource_deposited.connect(_on_worker_resource_deposited)
 	worker.returned_to_deck.connect(_on_worker_returned_to_deck)
 	_active_workers.append(worker)
 
@@ -1083,19 +1126,28 @@ func _on_worker_ready_for_task(worker: DeckWorker) -> void:
 	var ramp_foot_world: Vector2 = to_global(_get_ramp_foot_local())
 	var target: Dictionary = {}
 	if _forest_ground != null:
-		target = _forest_ground.find_nearest_harvestable_tree(
+		target = _forest_ground.find_nearest_harvestable_target(
 			ramp_foot_world,
 			anchor_harvest_radius,
 			worker.global_position,
-			worker.get_instance_id()
+			worker.get_instance_id(),
+			coal < max_coal * 0.65
 		)
 
 	if not target.is_empty():
-		worker.assign_tree_target(
-			target["cluster"] as ForestTreeCluster,
-			int(target["tree_index"]),
-			target["world_pos"] as Vector2
-		)
+		if str(target.get("kind", "tree")) == "vein":
+			worker.assign_vein_target(
+				target["vein"] as ResourceVeinNode,
+				str(target.get("resource_type", "coal")),
+				float(target.get("mine_duration", 2.0)),
+				int(target.get("payout", 10))
+			)
+		else:
+			worker.assign_tree_target(
+				target["cluster"] as ForestTreeCluster,
+				int(target["tree_index"]),
+				target["world_pos"] as Vector2
+			)
 	else:
 		var slot_idx: int = int(worker.get_meta("slot_index", 0))
 		worker.return_idle_to_ramp(_get_worker_clearing_offset(slot_idx))
@@ -1104,8 +1156,18 @@ func _on_worker_ready_for_task(worker: DeckWorker) -> void:
 			area_cleared.emit()
 
 
-func _on_worker_lumber_deposited(worker: DeckWorker, amount: int) -> void:
-	if amount > 0:
+func _credit_harvested_resource(resource_type: String, amount: int) -> void:
+	if amount <= 0:
+		return
+	if resource_type == "coal":
+		coal = minf(max_coal, coal + float(amount))
+		coal_changed.emit(coal, max_coal)
+		AudioManager.play_sfx("deposit_chime")
+	elif resource_type == "ore":
+		ore += amount
+		ore_changed.emit(ore)
+		AudioManager.play_sfx("deposit_chime")
+	else:
 		lumber += amount
 		lumber_changed.emit(lumber)
 		if forage_per_timber_trip > 0:
@@ -1114,11 +1176,15 @@ func _on_worker_lumber_deposited(worker: DeckWorker, amount: int) -> void:
 		AudioManager.play_sfx("deposit_chime")
 		_kick_idle_buildings()
 
+
+func _on_worker_resource_deposited(worker: DeckWorker, resource_type: String, amount: int) -> void:
+	_credit_harvested_resource(resource_type, amount)
+
 	if not is_instance_valid(worker) or anchor_state != AnchorState.ANCHORED:
 		return
 
 	var ramp_foot_world: Vector2 = to_global(_get_ramp_foot_local())
-	if _forest_ground != null and _forest_ground.has_harvestable_trees_in_range(ramp_foot_world, anchor_harvest_radius):
+	if _forest_ground != null and _forest_ground.has_harvestable_nodes_in_range(ramp_foot_world, anchor_harvest_radius):
 		worker.start_exit_ramp()
 	else:
 		var slot_idx: int = int(worker.get_meta("slot_index", 0))

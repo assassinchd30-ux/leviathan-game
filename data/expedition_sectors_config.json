@@ -1,0 +1,182 @@
+{
+  "starting_sector_index": 0,
+  "starting_ore": 0,
+  "sector_spawn_pos": [-420.0, 0.0],
+  "gateway": {
+    "position": [1360.0, 0.0],
+    "trigger_radius": 265.0,
+    "clearing_radius": 340.0
+  },
+  "radar": {
+    "refresh_interval_sec": 0.1,
+    "world_bounds": {
+      "left": -1750.0,
+      "top": -1150.0,
+      "right": 1750.0,
+      "bottom": 1150.0
+    }
+  },
+  "node_types": {
+    "coal": {
+      "display_name": "Coal Seam",
+      "yield_per_node": 45,
+      "payout_per_trip": 15,
+      "mine_duration_sec": 1.8,
+      "colors": {
+        "base_fill": "#1B1E24",
+        "rock_mid": "#262A33",
+        "vein_accent": "#D97A4A",
+        "outline": "#F4EFE6",
+        "depleted_fill": "#14161A",
+        "crate_fill": "#262A33",
+        "crate_strap": "#D97A4A"
+      }
+    },
+    "ore": {
+      "display_name": "Iron Ore Vein",
+      "yield_per_node": 40,
+      "payout_per_trip": 10,
+      "mine_duration_sec": 2.2,
+      "colors": {
+        "base_fill": "#272D36",
+        "rock_mid": "#3B4452",
+        "vein_accent": "#9AA8BA",
+        "outline": "#F4EFE6",
+        "depleted_fill": "#181B21",
+        "crate_fill": "#7C8A9C",
+        "crate_strap": "#141518"
+      }
+    }
+  },
+  "sectors": [
+    {
+      "id": "timber_forest",
+      "name": "Sector 1 — Timber Forest",
+      "short_name": "Timber Forest",
+      "hazard_label": "Low Hazard",
+      "description": "Abundant conifer groves with sparse surface Coal seams.",
+      "seed": 4207,
+      "coal_burn_multiplier": 1.0,
+      "rival_auto_spawn_delay_sec": 18.0,
+      "enemy_reinforce_multiplier": 1.0,
+      "tree_cluster_count": 78,
+      "trees_per_cluster_min": 2,
+      "trees_per_cluster_max": 5,
+      "coal_node_count": 7,
+      "ore_node_count": 2,
+      "landmark_count": 32,
+      "scrap_count": 0,
+      "starter_trees": [
+        [-340.0, 755.0],
+        [320.0, 765.0]
+      ],
+      "starter_coal": [
+        [20.0, 780.0]
+      ],
+      "starter_ore": [],
+      "colors": {
+        "ground_base": "#171C19",
+        "ground_clearing": "#1C211D",
+        "ground_grid": "#F4EFE6",
+        "ground_grid_alpha": 0.06,
+        "landmark_fill": "#222823",
+        "landmark_outline": "#C88A6B",
+        "landmark_outline_alpha": 0.18,
+        "tree_shadow": "#0E1012",
+        "tree_trunk": "#2B241E",
+        "tree_canopy_dark": "#1D2A22",
+        "tree_canopy_mid": "#25362B",
+        "tree_canopy_edge": "#334739",
+        "tree_rim": "#F4EFE6",
+        "tree_rim_alpha": 0.12
+      }
+    },
+    {
+      "id": "cinder_ridge",
+      "name": "Sector 2 — Cinder Ridge",
+      "short_name": "Cinder Ridge",
+      "hazard_label": "Ash-Wind (+35% Coal Burn)",
+      "description": "Volcanic ridgeline rich in Coal Seams and Iron Ore Veins under scorching ash winds.",
+      "seed": 7319,
+      "coal_burn_multiplier": 1.35,
+      "rival_auto_spawn_delay_sec": 14.0,
+      "enemy_reinforce_multiplier": 1.15,
+      "tree_cluster_count": 24,
+      "trees_per_cluster_min": 1,
+      "trees_per_cluster_max": 3,
+      "coal_node_count": 16,
+      "ore_node_count": 14,
+      "landmark_count": 34,
+      "scrap_count": 6,
+      "starter_trees": [
+        [-680.0, 760.0]
+      ],
+      "starter_coal": [
+        [-390.0, 740.0],
+        [-110.0, 765.0]
+      ],
+      "starter_ore": [
+        [150.0, 750.0]
+      ],
+      "colors": {
+        "ground_base": "#1C1716",
+        "ground_clearing": "#241D1B",
+        "ground_grid": "#C88A6B",
+        "ground_grid_alpha": 0.08,
+        "landmark_fill": "#2C221F",
+        "landmark_outline": "#C88A6B",
+        "landmark_outline_alpha": 0.24,
+        "tree_shadow": "#0E0B0B",
+        "tree_trunk": "#2A1F1A",
+        "tree_canopy_dark": "#2D221D",
+        "tree_canopy_mid": "#3C2D25",
+        "tree_canopy_edge": "#4E3A2F",
+        "tree_rim": "#C88A6B",
+        "tree_rim_alpha": 0.16
+      }
+    },
+    {
+      "id": "iron_wastes",
+      "name": "Sector 3 — Iron Wastes",
+      "short_name": "Iron Wastes",
+      "hazard_label": "Hostile Patrols (+20% Coal Burn)",
+      "description": "Scrap-strewn iron basin packed with high-yield Iron Ore Veins and aggressive rival patrols.",
+      "seed": 9541,
+      "coal_burn_multiplier": 1.2,
+      "rival_auto_spawn_delay_sec": 7.5,
+      "enemy_reinforce_multiplier": 1.45,
+      "tree_cluster_count": 12,
+      "trees_per_cluster_min": 1,
+      "trees_per_cluster_max": 2,
+      "coal_node_count": 10,
+      "ore_node_count": 22,
+      "landmark_count": 24,
+      "scrap_count": 18,
+      "starter_trees": [],
+      "starter_coal": [
+        [-620.0, 750.0]
+      ],
+      "starter_ore": [
+        [-360.0, 740.0],
+        [-90.0, 760.0],
+        [180.0, 745.0]
+      ],
+      "colors": {
+        "ground_base": "#15171C",
+        "ground_clearing": "#1C1F26",
+        "ground_grid": "#9AA8BA",
+        "ground_grid_alpha": 0.08,
+        "landmark_fill": "#232730",
+        "landmark_outline": "#C88A6B",
+        "landmark_outline_alpha": 0.24,
+        "tree_shadow": "#0A0C0F",
+        "tree_trunk": "#23252A",
+        "tree_canopy_dark": "#252930",
+        "tree_canopy_mid": "#303640",
+        "tree_canopy_edge": "#3F4754",
+        "tree_rim": "#F4EFE6",
+        "tree_rim_alpha": 0.14
+      }
+    }
+  ]
+}
