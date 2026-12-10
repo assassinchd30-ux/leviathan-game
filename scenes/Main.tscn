@@ -1,4 +1,4 @@
-[gd_scene load_steps=21 format=3]
+[gd_scene load_steps=22 format=3]
 
 [ext_resource type="Script" path="res://scripts/main.gd" id="1_main"]
 [ext_resource type="Script" path="res://scripts/iso_deck_grid.gd" id="2_grid"]
@@ -10,6 +10,7 @@
 [ext_resource type="Script" path="res://ui/balance_meter_bar.gd" id="8_balance"]
 [ext_resource type="Script" path="res://scripts/harpoon_bridge.gd" id="9_bridge"]
 [ext_resource type="Script" path="res://scripts/combat_vfx_layer.gd" id="10_vfx"]
+[ext_resource type="Script" path="res://ui/sound_toggle_button.gd" id="11_mute"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_badge"]
 content_margin_left = 14.0
@@ -396,11 +397,16 @@ layout_mode = 2
 mouse_filter = 2
 script = ExtResource("8_balance")
 
-[node name="SummonRivalButton" type="Button" parent="HudLayer/SafeAreaMargin"]
-custom_minimum_size = Vector2(198, 56)
+[node name="TopRightHud" type="HBoxContainer" parent="HudLayer/SafeAreaMargin"]
 layout_mode = 2
 size_flags_horizontal = 8
 size_flags_vertical = 0
+mouse_filter = 2
+theme_override_constants/separation = 10
+
+[node name="SummonRivalButton" type="Button" parent="HudLayer/SafeAreaMargin/TopRightHud"]
+custom_minimum_size = Vector2(198, 56)
+layout_mode = 2
 focus_mode = 0
 theme_override_colors/font_color = Color(0.956863, 0.937255, 0.901961, 1)
 theme_override_colors/font_hover_color = Color(0.956863, 0.937255, 0.901961, 1)
@@ -411,6 +417,15 @@ theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
 theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_pressed")
 theme_override_styles/disabled = SubResource("StyleBoxFlat_btn_disabled")
 text = "Summon Rival"
+
+[node name="MuteButton" type="Button" parent="HudLayer/SafeAreaMargin/TopRightHud"]
+custom_minimum_size = Vector2(56, 56)
+layout_mode = 2
+focus_mode = 0
+theme_override_styles/normal = SubResource("StyleBoxFlat_btn_normal")
+theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_pressed")
+script = ExtResource("11_mute")
 
 [node name="BottomLeftHud" type="HBoxContainer" parent="HudLayer/SafeAreaMargin"]
 layout_mode = 2

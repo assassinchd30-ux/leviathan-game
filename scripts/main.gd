@@ -26,7 +26,8 @@ const COMBAT_CONFIG_PATH: String = "res://data/combat_config.json"
 @onready var _balance_status_label: Label = $HudLayer/SafeAreaMargin/BalancePanel/BalanceVBox/BalanceHeader/BalanceStatusLabel
 @onready var _starboard_weight_label: Label = $HudLayer/SafeAreaMargin/BalancePanel/BalanceVBox/BalanceHeader/StarboardWeightLabel
 @onready var _balance_meter_bar: BalanceMeterBar = $HudLayer/SafeAreaMargin/BalancePanel/BalanceVBox/BalanceMeterBar
-@onready var _summon_rival_button: Button = $HudLayer/SafeAreaMargin/SummonRivalButton
+@onready var _summon_rival_button: Button = $HudLayer/SafeAreaMargin/TopRightHud/SummonRivalButton
+@onready var _mute_button: SoundToggleButton = $HudLayer/SafeAreaMargin/TopRightHud/MuteButton
 @onready var _build_sawmill_button: Button = $HudLayer/SafeAreaMargin/BottomLeftHud/BuildSawmillButton
 @onready var _demolish_button: Button = $HudLayer/SafeAreaMargin/BottomLeftHud/DemolishButton
 @onready var _squad_dock_panel: PanelContainer = $HudLayer/SafeAreaMargin/SquadDockPanel
@@ -100,6 +101,7 @@ func _ready() -> void:
 	_camera.register_ui_blocker(_anchor_button)
 	_camera.register_ui_blocker(_fire_harpoons_button)
 	_camera.register_ui_blocker(_summon_rival_button)
+	_camera.register_ui_blocker(_mute_button)
 	_camera.register_ui_blocker(_build_sawmill_button)
 	_camera.register_ui_blocker(_demolish_button)
 	_camera.register_ui_blocker(_squad_dock_panel)
@@ -125,6 +127,7 @@ func _ready() -> void:
 	_anchor_button.pressed.connect(_on_anchor_button_pressed)
 	_fire_harpoons_button.pressed.connect(_on_fire_harpoons_pressed)
 	_summon_rival_button.pressed.connect(_on_summon_rival_pressed)
+	_mute_button.pressed.connect(_on_mute_button_pressed)
 	_build_sawmill_button.toggled.connect(_on_build_sawmill_toggled)
 	_demolish_button.toggled.connect(_on_demolish_toggled)
 	_target_mode_button.toggled.connect(_on_target_mode_toggled)
@@ -132,6 +135,8 @@ func _ready() -> void:
 	_rifleman_button.pressed.connect(func() -> void: _on_recruit_pressed("rifleman"))
 	_breacher_button.pressed.connect(func() -> void: _on_recruit_pressed("breacher"))
 	_result_action_button.pressed.connect(_on_result_action_pressed)
+
+	_mute_button.set_muted_visual(AudioManager.is_muted)
 
 	_status_alert_panel.visible = false
 	_fire_harpoons_button.visible = false
@@ -286,9 +291,17 @@ func _tick_combat(delta: float) -> void:
 		)
 
 
+func _on_mute_button_pressed() -> void:
+	var muted_now: bool = AudioManager.toggle_mute()
+	_mute_button.set_muted_visual(muted_now)
+	if not muted_now:
+		AudioManager.play_sfx("ui_click")
+
+
 func _on_summon_rival_pressed() -> void:
 	if _battle_result_overlay.visible:
 		return
+	AudioManager.play_sfx("ui_click")
 	_spawn_rival_titan()
 
 
@@ -368,6 +381,8 @@ func _on_recruit_pressed(unit_type: String) -> void:
 			_show_status_alert("Need %d Lumber" % l_cost)
 		return
 
+	AudioManager.play_sfx("ui_click")
+
 	var spawn_base: Vector2 = _titan_chassis.get_deck_center_world()
 	if _harpoon_bridge.is_bridge_ready():
 		spawn_base = _harpoon_bridge.get_player_bridge_entry_world()
@@ -411,6 +426,7 @@ func _on_combat_unit_died(unit: CombatUnit) -> void:
 
 
 func _on_target_mode_toggled(toggled_on: bool) -> void:
+	AudioManager.play_sfx("ui_click")
 	if toggled_on:
 		_target_mode = CombatUnit.TargetMode.FOCUS_FURNACE
 		_target_mode_button.text = "Target: Heart Furnace"
@@ -442,6 +458,7 @@ func _on_enemy_furnace_destroyed() -> void:
 		return
 	_battle_active = false
 	_last_result_was_victory = true
+	AudioManager.play_sfx("victory_fanfare")
 
 	_clear_all_combat_units()
 	_combat_vfx.clear_all()
@@ -474,6 +491,7 @@ func _on_player_furnace_destroyed() -> void:
 		return
 	_battle_active = false
 	_last_result_was_victory = false
+	AudioManager.play_sfx("defeat_chord")
 
 	_result_title_label.text = "DEFEAT"
 	_result_title_label.add_theme_color_override("font_color", Color("#C95A5A"))
@@ -483,6 +501,7 @@ func _on_player_furnace_destroyed() -> void:
 
 
 func _on_result_action_pressed() -> void:
+	AudioManager.play_sfx("ui_click")
 	_battle_result_overlay.visible = false
 	if _last_result_was_victory:
 		return

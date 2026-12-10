@@ -81,6 +81,7 @@ func start_cycle() -> void:
 		return
 	is_producing = true
 	_cycle_elapsed = 0.0
+	AudioManager.play_sfx("sawmill_buzz")
 	set_process(true)
 	queue_redraw()
 

@@ -86,6 +86,7 @@ func fire_harpoons(player_titan: TitanChassis, enemy_titan: EnemyTitan) -> void:
 	_bridge_progress = 0.0
 	visible = true
 	set_process(true)
+	AudioManager.play_sfx("harpoon_launch")
 	_sync_anchor_points()
 	queue_redraw()
 
@@ -125,6 +126,7 @@ func _process(delta: float) -> void:
 			if _harpoon_progress >= 1.0:
 				state = GrappleState.REELING_IN
 				_phase_elapsed = 0.0
+				AudioManager.play_sfx("harpoon_lock")
 		GrappleState.REELING_IN:
 			_phase_elapsed += delta
 			var t: float = clampf(_phase_elapsed / _reel_duration, 0.0, 1.0)
@@ -139,6 +141,7 @@ func _process(delta: float) -> void:
 			_bridge_progress = clampf(_phase_elapsed / _bridge_duration, 0.0, 1.0)
 			if _bridge_progress >= 1.0:
 				state = GrappleState.LOCKED
+				AudioManager.play_sfx("bridge_drop")
 				bridge_locked.emit()
 		GrappleState.LOCKED:
 			pass

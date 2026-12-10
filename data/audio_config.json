@@ -1,0 +1,35 @@
+{
+  "sample_rate": 22050,
+  "sfx_pool_size": 14,
+  "buses": {
+    "master_db": -2.0,
+    "ambience_db": -10.0,
+    "sfx_db": -3.0
+  },
+  "ambience": {
+    "wind_volume_db": -8.0,
+    "boiler_idle_volume_db": -13.0,
+    "boiler_march_volume_db": -5.5,
+    "boiler_idle_pitch": 0.92,
+    "boiler_march_pitch": 1.18,
+    "boiler_transition_speed": 3.5
+  },
+  "sfx": {
+    "leg_step": { "volume_db": -3.0, "pitch_min": 0.86, "pitch_max": 1.04, "cooldown_sec": 0.14 },
+    "anchor_slam": { "volume_db": -1.5, "pitch_min": 0.94, "pitch_max": 1.04, "cooldown_sec": 0.1 },
+    "ramp_clank": { "volume_db": -4.0, "pitch_min": 0.95, "pitch_max": 1.06, "cooldown_sec": 0.1 },
+    "axe_chop": { "volume_db": -7.5, "pitch_min": 0.88, "pitch_max": 1.16, "cooldown_sec": 0.08 },
+    "sawmill_buzz": { "volume_db": -9.5, "pitch_min": 0.94, "pitch_max": 1.08, "cooldown_sec": 0.25 },
+    "deposit_chime": { "volume_db": -6.0, "pitch_min": 0.96, "pitch_max": 1.08, "cooldown_sec": 0.08 },
+    "harpoon_launch": { "volume_db": -2.0, "pitch_min": 0.95, "pitch_max": 1.06, "cooldown_sec": 0.1 },
+    "harpoon_lock": { "volume_db": -1.5, "pitch_min": 0.94, "pitch_max": 1.04, "cooldown_sec": 0.1 },
+    "bridge_drop": { "volume_db": -1.5, "pitch_min": 0.92, "pitch_max": 1.03, "cooldown_sec": 0.1 },
+    "sword_slash": { "volume_db": -6.5, "pitch_min": 0.88, "pitch_max": 1.16, "cooldown_sec": 0.05 },
+    "rifle_shot": { "volume_db": -5.5, "pitch_min": 0.9, "pitch_max": 1.14, "cooldown_sec": 0.05 },
+    "breacher_blast": { "volume_db": -3.0, "pitch_min": 0.88, "pitch_max": 1.06, "cooldown_sec": 0.08 },
+    "furnace_pulse": { "volume_db": -4.5, "pitch_min": 0.92, "pitch_max": 1.08, "cooldown_sec": 0.1 },
+    "victory_fanfare": { "volume_db": -2.5, "pitch_min": 1.0, "pitch_max": 1.0, "cooldown_sec": 0.5 },
+    "defeat_chord": { "volume_db": -2.5, "pitch_min": 1.0, "pitch_max": 1.0, "cooldown_sec": 0.5 },
+    "ui_click": { "volume_db": -10.0, "pitch_min": 0.96, "pitch_max": 1.06, "cooldown_sec": 0.04 }
+  }
+}

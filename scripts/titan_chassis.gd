@@ -139,6 +139,8 @@ var _furnace_hit_flash: float = 0.0
 var _show_harpoon_ring: bool = false
 var _harpoon_ring_radius: float = 1600.0
 var _harpoon_ring_color: Color = Color("#C88A6B", 0.28)
+var _last_step_half: int = -1
+var _anchor_slam_played: bool = false
 
 
 func _ready() -> void:
@@ -358,6 +360,7 @@ func _on_building_production_completed(_building: DeckBuilding, produced_planks:
 	if produced_planks > 0:
 		planks += produced_planks
 		planks_changed.emit(planks)
+		AudioManager.play_sfx("deposit_chime")
 	_kick_idle_buildings()
 
 
@@ -431,6 +434,7 @@ func take_furnace_damage(amount: int) -> void:
 		return
 	furnace_hp = maxi(0, furnace_hp - maxi(0, amount))
 	_furnace_hit_flash = 0.14
+	AudioManager.play_sfx("furnace_pulse")
 	queue_redraw()
 	if furnace_hp <= 0:
 		player_furnace_destroyed.emit()
@@ -542,9 +546,11 @@ func drop_anchor() -> void:
 	is_marching = false
 	movement_halted.emit()
 	_area_cleared_notified = false
+	_anchor_slam_played = false
 
 	anchor_state = AnchorState.DROPPING
 	anchor_state_changed.emit(anchor_state)
+	AudioManager.play_sfx("ramp_clank")
 	queue_redraw()
 
 
@@ -563,6 +569,7 @@ func raise_anchor() -> void:
 	if _active_workers.is_empty():
 		anchor_state = AnchorState.RAISING
 		anchor_state_changed.emit(anchor_state)
+		AudioManager.play_sfx("ramp_clank")
 		return
 
 	anchor_state = AnchorState.RECALLING
@@ -626,16 +633,25 @@ func _process(delta: float) -> void:
 
 			var cycle_rate: float = leg_cycle_speed * (current_speed / maxf(1.0, move_speed))
 			_walk_phase = fmod(_walk_phase + cycle_rate * delta, TAU)
+			var step_half: int = int(floor(_walk_phase / PI))
+			if step_half != _last_step_half:
+				_last_step_half = step_half
+				AudioManager.play_sfx("leg_step")
 			_walk_blend = minf(1.0, _walk_blend + delta * 6.0)
 			needs_redraw = true
 	elif _walk_blend > 0.0:
 		_walk_blend = maxf(0.0, _walk_blend - delta * 6.0)
 		needs_redraw = true
 
+	AudioManager.set_titan_marching(is_marching)
+
 	# Terrain Anchor & Boarding Ramp deploy/retract state machine
 	if anchor_state == AnchorState.DROPPING:
 		_anchor_progress = minf(1.0, _anchor_progress + delta / anchor_drop_duration_sec)
 		_ramp_progress = minf(1.0, _ramp_progress + delta / ramp_deploy_duration_sec)
+		if not _anchor_slam_played and _anchor_progress >= 0.9:
+			_anchor_slam_played = true
+			AudioManager.play_sfx("anchor_slam")
 		needs_redraw = true
 
 		if _anchor_progress >= 1.0 and _ramp_progress >= 1.0:
@@ -727,6 +743,7 @@ func _on_worker_lumber_deposited(worker: DeckWorker, amount: int) -> void:
 	if amount > 0:
 		lumber += amount
 		lumber_changed.emit(lumber)
+		AudioManager.play_sfx("deposit_chime")
 		_kick_idle_buildings()
 
 	if not is_instance_valid(worker) or anchor_state != AnchorState.ANCHORED:
@@ -751,6 +768,7 @@ func _on_worker_returned_to_deck(worker: DeckWorker) -> void:
 	if anchor_state == AnchorState.RECALLING and _active_workers.is_empty():
 		anchor_state = AnchorState.RAISING
 		anchor_state_changed.emit(anchor_state)
+		AudioManager.play_sfx("ramp_clank")
 
 
 func _get_worker_clearing_offset(index: int) -> Vector2:

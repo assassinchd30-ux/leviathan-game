@@ -205,7 +205,10 @@ func _process_chopping(delta: float) -> void:
 		return
 
 	_chop_elapsed += delta
+	var prev_phase: float = _chop_swing_phase
 	_chop_swing_phase = fmod(_chop_swing_phase + delta * 10.5, TAU)
+	if _chop_swing_phase < prev_phase:
+		AudioManager.play_sfx("axe_chop")
 	queue_redraw()
 
 	if _chop_elapsed >= chop_duration_sec:

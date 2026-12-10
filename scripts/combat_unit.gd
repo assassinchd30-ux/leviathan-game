@@ -234,6 +234,13 @@ func _perform_attack(
 		dmg = int(round(float(attack_damage) * furnace_damage_multiplier))
 		heavy = furnace_damage_multiplier > 1.25
 
+	if role == "ranged":
+		AudioManager.play_sfx("rifle_shot")
+	elif role == "demolisher":
+		AudioManager.play_sfx("breacher_blast")
+	else:
+		AudioManager.play_sfx("sword_slash")
+
 	if vfx != null:
 		if role == "ranged":
 			var muzzle: Vector2 = global_position + Vector2(_facing_dir * 16.0, -18.0)

@@ -121,6 +121,7 @@ func take_furnace_damage(amount: int) -> void:
 		return
 	current_hp = maxi(0, current_hp - maxi(0, amount))
 	_hit_flash_timer = 0.14
+	AudioManager.play_sfx("furnace_pulse")
 	queue_redraw()
 	if current_hp <= 0:
 		furnace_destroyed.emit()
