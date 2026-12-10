@@ -75,6 +75,12 @@ func get_default_state() -> Dictionary:
 			"max_coal": 100.0,
 			"lumber": 0,
 			"planks": 0,
+			"food": 40.0,
+			"max_food": 100.0,
+			"eggs": 2,
+			"forage": 4,
+			"morale": 75.0,
+			"max_morale": 100.0,
 			"furnace_hp": 600,
 			"furnace_max_hp": 600,
 			"is_marching": false,
@@ -224,6 +230,8 @@ func get_slot_summary(slot_id: String) -> Dictionary:
 		"coal": ceili(float(titan.get("coal", 0.0))),
 		"lumber": int(titan.get("lumber", 0)),
 		"planks": int(titan.get("planks", 0)),
+		"food": ceili(float(titan.get("food", 40.0))),
+		"morale": int(round(float(titan.get("morale", 75.0)))),
 	}
 
 

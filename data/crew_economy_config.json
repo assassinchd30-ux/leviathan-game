@@ -1,0 +1,101 @@
+{
+  "starting_food": 40.0,
+  "max_food": 100.0,
+  "starting_eggs": 2,
+  "starting_forage": 4,
+  "starting_morale": 75.0,
+  "max_morale": 100.0,
+  "hunger_drain_per_sec": 0.65,
+  "ration_food_value": 18.0,
+  "ration_morale_bonus": 8.0,
+  "hungry_morale_drain_per_sec": 1.8,
+  "fed_morale_regen_per_sec": 0.25,
+  "starving_worker_speed_multiplier": 0.55,
+  "high_morale_threshold": 80.0,
+  "high_morale_worker_bonus": 1.15,
+  "forage_per_timber_trip": 2,
+  "low_coal_threshold": 25.0,
+  "speech_duration_sec": 3.0,
+  "speech_cooldown_sec": 5.0,
+  "buildings": {
+    "poultry_coop": {
+      "display_name": "Poultry Coop",
+      "footprint_x": 2,
+      "footprint_y": 2,
+      "lumber_cost": 15,
+      "planks_cost": 0,
+      "weight_tons": 8.0,
+      "input_lumber": 1,
+      "input_forage": 1,
+      "output_eggs": 2,
+      "cycle_duration_sec": 4.0,
+      "colors": {
+        "roof": "#332B24",
+        "wall_left": "#26201B",
+        "wall_right": "#1C1814",
+        "outline": "#F4EFE6",
+        "accent": "#C88A6B",
+        "progress_bg": "#141518",
+        "progress_fill": "#C88A6B"
+      }
+    },
+    "mess_kitchen": {
+      "display_name": "Mess Kitchen",
+      "footprint_x": 2,
+      "footprint_y": 2,
+      "lumber_cost": 15,
+      "planks_cost": 2,
+      "weight_tons": 14.0,
+      "input_eggs": 2,
+      "input_forage": 2,
+      "output_rations": 1,
+      "cycle_duration_sec": 4.5,
+      "colors": {
+        "roof": "#2B2428",
+        "wall_left": "#211C20",
+        "wall_right": "#171418",
+        "outline": "#F4EFE6",
+        "accent": "#C88A6B",
+        "progress_bg": "#141518",
+        "progress_fill": "#C88A6B"
+      }
+    }
+  },
+  "speech_lines": {
+    "marching": [
+      "Full steam ahead!",
+      "Legs holding steady.",
+      "Keep the boiler fed.",
+      "Timber ridge dead ahead."
+    ],
+    "drop_anchor": [
+      "Anchors down — grab the axes!",
+      "Ramp's clear, move out!",
+      "Fresh timber and berries out there."
+    ],
+    "low_coal": [
+      "Coal's running thin!",
+      "Boiler pressure dropping!",
+      "We need fuel soon, boss."
+    ],
+    "rations_served": [
+      "Hot rations! Best meal all week.",
+      "Eggs and berries — hits the spot!",
+      "Bellies full, spirits high!"
+    ],
+    "heavy_tilt": [
+      "Whoa — deck's listing hard!",
+      "Check the Port/Starboard trim!",
+      "Too much weight on one side!"
+    ],
+    "rival_spotted": [
+      "Rival Titan on the horizon!",
+      "Man the harpoons!",
+      "Crimson hull inbound!"
+    ],
+    "hungry": [
+      "No rations left — we're slowing down.",
+      "Stomachs are empty, captain."
+    ]
+  }
+}

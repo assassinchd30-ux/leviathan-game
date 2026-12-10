@@ -12,6 +12,8 @@ enum AnchorState {
 signal coal_changed(current_coal: float, max_coal: float)
 signal lumber_changed(total_lumber: int)
 signal planks_changed(total_planks: int)
+signal crew_economy_changed(current_food: float, max_food_val: float, total_eggs: int, total_forage: int, current_morale: float, max_morale_val: float)
+signal crew_speech_event(event_key: String)
 signal balance_changed(port_tons: float, starboard_tons: float, normalized_balance: float, speed_penalty_ratio: float)
 signal out_of_coal
 signal destination_reached
@@ -27,6 +29,7 @@ const TITAN_CONFIG_PATH: String = "res://data/titan_config.json"
 const ANCHOR_CONFIG_PATH: String = "res://data/anchor_config.json"
 const HARVEST_CONFIG_PATH: String = "res://data/harvest_config.json"
 const BUILDINGS_CONFIG_PATH: String = "res://data/buildings_config.json"
+const CREW_ECONOMY_CONFIG_PATH: String = "res://data/crew_economy_config.json"
 
 var deck_elevation_y: float = -52.0
 var hull_padding: float = 48.0
@@ -74,14 +77,32 @@ var anchor_harvest_radius: float = 920.0
 var _harvest_config: Dictionary = {}
 var _range_ring_color: Color = Color("#C88A6B", 0.18)
 
-# Building & Port/Starboard balance parameters loaded from /data/buildings_config.json
+# Building & Port/Starboard balance parameters loaded from /data/buildings_config.json & /data/crew_economy_config.json
 var demolish_refund_ratio: float = 0.5
-var sawmill_config: Dictionary = {}
+var _building_configs: Dictionary = {}
 var max_imbalance_tons: float = 36.0
 var tilt_threshold_tons: float = 6.0
 var max_tilt_degrees: float = 4.8
 var max_speed_penalty_ratio: float = 0.45
 var tilt_smoothing: float = 6.5
+
+# Crew food, pantry, and morale parameters loaded from /data/crew_economy_config.json
+var food: float = 40.0
+var max_food: float = 100.0
+var eggs: int = 2
+var forage: int = 4
+var morale: float = 75.0
+var max_morale: float = 100.0
+var hunger_drain_per_sec: float = 0.65
+var ration_food_value: float = 18.0
+var ration_morale_bonus: float = 8.0
+var hungry_morale_drain_per_sec: float = 1.8
+var fed_morale_regen_per_sec: float = 0.25
+var starving_worker_speed_multiplier: float = 0.55
+var high_morale_threshold: float = 80.0
+var high_morale_worker_bonus: float = 1.15
+var forage_per_timber_trip: int = 2
+var low_coal_threshold: float = 25.0
 
 var port_weight_tons: float = 0.0
 var starboard_weight_tons: float = 0.0
@@ -141,6 +162,11 @@ var _harpoon_ring_radius: float = 1600.0
 var _harpoon_ring_color: Color = Color("#C88A6B", 0.28)
 var _last_step_half: int = -1
 var _anchor_slam_played: bool = false
+var _last_emitted_food_int: int = -1
+var _last_emitted_morale_int: int = -1
+var _low_coal_notified: bool = false
+var _hungry_notified: bool = false
+var _heavy_tilt_notified: bool = false
 
 
 func _ready() -> void:
@@ -248,10 +274,13 @@ func load_config() -> void:
 	planks = maxi(0, int(bldg_root.get("starting_planks", planks)))
 	demolish_refund_ratio = clampf(float(bldg_root.get("demolish_refund_ratio", demolish_refund_ratio)), 0.0, 1.0)
 
+	_building_configs.clear()
 	var buildings_raw: Variant = bldg_root.get("buildings", {})
-	var buildings_dict: Dictionary = buildings_raw if buildings_raw is Dictionary else {}
-	var sawmill_raw: Variant = buildings_dict.get("sawmill", {})
-	sawmill_config = sawmill_raw if sawmill_raw is Dictionary else {}
+	if buildings_raw is Dictionary:
+		for k in (buildings_raw as Dictionary).keys():
+			var entry: Variant = (buildings_raw as Dictionary)[k]
+			if entry is Dictionary:
+				_building_configs[str(k)] = (entry as Dictionary).duplicate(true)
 
 	var bal_raw: Variant = bldg_root.get("balance", {})
 	var bal: Dictionary = bal_raw if bal_raw is Dictionary else {}
@@ -260,6 +289,32 @@ func load_config() -> void:
 	max_tilt_degrees = clampf(float(bal.get("max_tilt_degrees", max_tilt_degrees)), 0.0, 12.0)
 	max_speed_penalty_ratio = clampf(float(bal.get("max_speed_penalty_ratio", max_speed_penalty_ratio)), 0.0, 0.85)
 	tilt_smoothing = maxf(1.0, float(bal.get("tilt_smoothing", tilt_smoothing)))
+
+	# Crew food, poultry/kitchen supply chain, and morale config
+	var crew_cfg: Dictionary = _read_json_dict(CREW_ECONOMY_CONFIG_PATH)
+	max_food = maxf(10.0, float(crew_cfg.get("max_food", max_food)))
+	food = clampf(float(crew_cfg.get("starting_food", food)), 0.0, max_food)
+	eggs = maxi(0, int(crew_cfg.get("starting_eggs", eggs)))
+	forage = maxi(0, int(crew_cfg.get("starting_forage", forage)))
+	max_morale = maxf(10.0, float(crew_cfg.get("max_morale", max_morale)))
+	morale = clampf(float(crew_cfg.get("starting_morale", morale)), 0.0, max_morale)
+	hunger_drain_per_sec = maxf(0.0, float(crew_cfg.get("hunger_drain_per_sec", hunger_drain_per_sec)))
+	ration_food_value = maxf(1.0, float(crew_cfg.get("ration_food_value", ration_food_value)))
+	ration_morale_bonus = maxf(0.0, float(crew_cfg.get("ration_morale_bonus", ration_morale_bonus)))
+	hungry_morale_drain_per_sec = maxf(0.0, float(crew_cfg.get("hungry_morale_drain_per_sec", hungry_morale_drain_per_sec)))
+	fed_morale_regen_per_sec = maxf(0.0, float(crew_cfg.get("fed_morale_regen_per_sec", fed_morale_regen_per_sec)))
+	starving_worker_speed_multiplier = clampf(float(crew_cfg.get("starving_worker_speed_multiplier", starving_worker_speed_multiplier)), 0.25, 1.0)
+	high_morale_threshold = clampf(float(crew_cfg.get("high_morale_threshold", high_morale_threshold)), 0.0, max_morale)
+	high_morale_worker_bonus = clampf(float(crew_cfg.get("high_morale_worker_bonus", high_morale_worker_bonus)), 1.0, 1.8)
+	forage_per_timber_trip = maxi(0, int(crew_cfg.get("forage_per_timber_trip", forage_per_timber_trip)))
+	low_coal_threshold = maxf(0.0, float(crew_cfg.get("low_coal_threshold", low_coal_threshold)))
+
+	var crew_bldgs_raw: Variant = crew_cfg.get("buildings", {})
+	if crew_bldgs_raw is Dictionary:
+		for k in (crew_bldgs_raw as Dictionary).keys():
+			var entry: Variant = (crew_bldgs_raw as Dictionary)[k]
+			if entry is Dictionary:
+				_building_configs[str(k)] = (entry as Dictionary).duplicate(true)
 
 
 func mount_deck(deck_grid: IsoDeckGrid, building_container: Node2D) -> void:
@@ -283,36 +338,58 @@ func set_forest_ground(forest_ground: TimberForestGround) -> void:
 	_forest_ground = forest_ground
 
 
-func get_sawmill_footprint() -> Vector2i:
+func get_building_config(building_id: String) -> Dictionary:
+	var cfg: Variant = _building_configs.get(building_id, {})
+	return cfg as Dictionary if cfg is Dictionary else {}
+
+
+func get_building_footprint(building_id: String) -> Vector2i:
+	var cfg: Dictionary = get_building_config(building_id)
 	return Vector2i(
-		maxi(1, int(sawmill_config.get("footprint_x", 2))),
-		maxi(1, int(sawmill_config.get("footprint_y", 2)))
+		maxi(1, int(cfg.get("footprint_x", 2))),
+		maxi(1, int(cfg.get("footprint_y", 2)))
 	)
 
 
-func get_sawmill_cost() -> int:
-	return maxi(0, int(sawmill_config.get("lumber_cost", 20)))
+func get_building_lumber_cost(building_id: String) -> int:
+	return maxi(0, int(get_building_config(building_id).get("lumber_cost", 15)))
 
 
-func try_place_sawmill(origin: Vector2i) -> Dictionary:
+func get_building_planks_cost(building_id: String) -> int:
+	return maxi(0, int(get_building_config(building_id).get("planks_cost", 0)))
+
+
+func get_building_display_name(building_id: String) -> String:
+	return str(get_building_config(building_id).get("display_name", building_id.capitalize()))
+
+
+func can_afford_building(building_id: String) -> bool:
+	return can_afford(get_building_lumber_cost(building_id), get_building_planks_cost(building_id))
+
+
+func try_place_building(building_id: String, origin: Vector2i) -> Dictionary:
 	if _mounted_deck == null or _building_container == null:
 		return { "ok": false, "reason": "Deck not ready" }
 
-	var footprint: Vector2i = get_sawmill_footprint()
+	var cfg: Dictionary = get_building_config(building_id)
+	if cfg.is_empty():
+		return { "ok": false, "reason": "Unknown building" }
+
+	var footprint: Vector2i = get_building_footprint(building_id)
 	if not _mounted_deck.can_place_footprint(origin, footprint):
 		return { "ok": false, "reason": "Space occupied" }
 
-	var cost: int = get_sawmill_cost()
-	if lumber < cost:
-		return { "ok": false, "reason": "Need %d Lumber" % cost }
-
-	lumber -= cost
-	lumber_changed.emit(lumber)
+	var l_cost: int = get_building_lumber_cost(building_id)
+	var p_cost: int = get_building_planks_cost(building_id)
+	if not spend_resources(l_cost, p_cost):
+		if p_cost > 0:
+			return { "ok": false, "reason": "Need %dL, %dP" % [l_cost, p_cost] }
+		return { "ok": false, "reason": "Need %d Lumber" % l_cost }
 
 	var bldg := DeckBuilding.new()
 	bldg.position = _mounted_deck.get_footprint_center_local(origin, footprint)
 	_building_container.add_child(bldg)
-	bldg.setup("sawmill", origin, sawmill_config, _mounted_deck.tile_width, _mounted_deck.tile_height)
+	bldg.setup(building_id, origin, cfg, _mounted_deck.tile_width, _mounted_deck.tile_height)
 	bldg.production_completed.connect(_on_building_production_completed)
 
 	_mounted_deck.register_building(bldg)
@@ -332,35 +409,108 @@ func try_demolish_at(tile: Vector2i) -> Dictionary:
 	if bldg == null:
 		return { "ok": false }
 
-	var refund: int = int(round(float(bldg.lumber_cost) * demolish_refund_ratio))
+	var bldg_name: String = bldg.display_name
+	var refund_lumber: int = int(round(float(bldg.lumber_cost) * demolish_refund_ratio))
+	var refund_planks: int = int(round(float(bldg.planks_cost) * demolish_refund_ratio))
 	_mounted_deck.unregister_building(bldg)
 	_placed_buildings.erase(bldg)
 	bldg.queue_free()
 
-	if refund > 0:
-		lumber += refund
+	if refund_lumber > 0:
+		lumber += refund_lumber
 		lumber_changed.emit(lumber)
+	if refund_planks > 0:
+		planks += refund_planks
+		planks_changed.emit(planks)
+	if refund_lumber > 0 or refund_planks > 0:
 		_kick_idle_buildings()
 
 	_recalculate_balance()
-	return { "ok": true, "refund": refund }
+	return {
+		"ok": true,
+		"display_name": bldg_name,
+		"refund_lumber": refund_lumber,
+		"refund_planks": refund_planks,
+	}
+
+
+func get_worker_speed_multiplier() -> float:
+	if food <= 0.0:
+		return starving_worker_speed_multiplier
+	if morale >= high_morale_threshold:
+		return high_morale_worker_bonus
+	return 1.0
+
+
+func get_speech_anchor() -> Dictionary:
+	var valid_workers: Array[DeckWorker] = []
+	for worker in _active_workers:
+		if is_instance_valid(worker):
+			valid_workers.append(worker)
+	if not valid_workers.is_empty():
+		var chosen: DeckWorker = valid_workers[randi() % valid_workers.size()]
+		return { "node": chosen, "offset": Vector2(0.0, -44.0) }
+	return {
+		"node": self,
+		"offset": Vector2(randf_range(-160.0, 160.0), deck_elevation_y - 36.0),
+	}
+
+
+func _emit_crew_economy() -> void:
+	_last_emitted_food_int = ceili(food)
+	_last_emitted_morale_int = int(round(morale))
+	crew_economy_changed.emit(food, max_food, eggs, forage, morale, max_morale)
 
 
 func _kick_idle_buildings() -> void:
 	for bldg in _placed_buildings:
 		if not is_instance_valid(bldg) or bldg.is_producing:
 			continue
-		if lumber >= bldg.input_lumber:
-			lumber -= bldg.input_lumber
-			lumber_changed.emit(lumber)
-			bldg.start_cycle()
+
+		if bldg.building_id == "sawmill":
+			if lumber >= bldg.input_lumber:
+				lumber -= bldg.input_lumber
+				lumber_changed.emit(lumber)
+				bldg.start_cycle()
+		elif bldg.building_id == "poultry_coop":
+			if bldg.input_lumber > 0 and lumber >= bldg.input_lumber:
+				lumber -= bldg.input_lumber
+				lumber_changed.emit(lumber)
+				bldg.start_cycle()
+			elif bldg.input_forage > 0 and forage >= bldg.input_forage:
+				forage -= bldg.input_forage
+				_emit_crew_economy()
+				bldg.start_cycle()
+		elif bldg.building_id == "mess_kitchen":
+			if eggs >= bldg.input_eggs and forage >= bldg.input_forage:
+				eggs -= bldg.input_eggs
+				forage -= bldg.input_forage
+				_emit_crew_economy()
+				bldg.start_cycle()
 
 
-func _on_building_production_completed(_building: DeckBuilding, produced_planks: int) -> void:
-	if produced_planks > 0:
-		planks += produced_planks
+func _on_building_production_completed(building: DeckBuilding) -> void:
+	if not is_instance_valid(building):
+		return
+
+	if building.output_planks > 0:
+		planks += building.output_planks
 		planks_changed.emit(planks)
 		AudioManager.play_sfx("deposit_chime")
+
+	if building.output_eggs > 0:
+		eggs += building.output_eggs
+		_emit_crew_economy()
+		AudioManager.play_sfx("deposit_chime")
+
+	if building.output_rations > 0:
+		food = minf(max_food, food + ration_food_value * float(building.output_rations))
+		morale = minf(max_morale, morale + ration_morale_bonus * float(building.output_rations))
+		_hungry_notified = false
+		_emit_crew_economy()
+		AudioManager.play_sfx("deposit_chime")
+		crew_speech_event.emit("rations_served")
+
 	_kick_idle_buildings()
 
 
@@ -396,10 +546,14 @@ func _recalculate_balance() -> void:
 	if abs_imb < tilt_threshold_tons:
 		_target_tilt_rad = 0.0
 		speed_penalty_ratio = 0.0
+		_heavy_tilt_notified = false
 	else:
 		var severity: float = clampf(abs_imb / max_imbalance_tons, 0.0, 1.0)
 		_target_tilt_rad = deg_to_rad(signf(imbalance) * severity * max_tilt_degrees)
 		speed_penalty_ratio = severity * max_speed_penalty_ratio
+		if not _heavy_tilt_notified:
+			_heavy_tilt_notified = true
+			crew_speech_event.emit("heavy_tilt")
 
 	balance_changed.emit(port_weight_tons, starboard_weight_tons, normalized, speed_penalty_ratio)
 
@@ -496,6 +650,12 @@ func serialize_state() -> Dictionary:
 		"max_coal": max_coal,
 		"lumber": lumber,
 		"planks": planks,
+		"food": food,
+		"max_food": max_food,
+		"eggs": eggs,
+		"forage": forage,
+		"morale": morale,
+		"max_morale": max_morale,
 		"furnace_hp": furnace_hp,
 		"furnace_max_hp": furnace_max_hp,
 		"is_marching": is_marching,
@@ -535,6 +695,15 @@ func restore_state(data: Dictionary) -> void:
 	coal = clampf(float(data.get("coal", max_coal)), 0.0, max_coal)
 	lumber = maxi(0, int(data.get("lumber", 0)))
 	planks = maxi(0, int(data.get("planks", 0)))
+	max_food = maxf(10.0, float(data.get("max_food", max_food)))
+	food = clampf(float(data.get("food", 40.0)), 0.0, max_food)
+	eggs = maxi(0, int(data.get("eggs", 2)))
+	forage = maxi(0, int(data.get("forage", 4)))
+	max_morale = maxf(10.0, float(data.get("max_morale", max_morale)))
+	morale = clampf(float(data.get("morale", 75.0)), 0.0, max_morale)
+	_low_coal_notified = coal <= low_coal_threshold
+	_hungry_notified = food <= 0.0
+
 	furnace_max_hp = maxi(1, int(data.get("furnace_max_hp", furnace_max_hp)))
 	furnace_hp = clampi(int(data.get("furnace_hp", furnace_max_hp)), 0, furnace_max_hp)
 	_furnace_hit_flash = 0.0
@@ -556,14 +725,19 @@ func restore_state(data: Dictionary) -> void:
 	_walk_blend = 0.0
 	_show_harpoon_ring = false
 
-	# Restore placed Sawmills and their active milling cycles
+	# Restore placed deck buildings (Sawmills, Poultry Coops, Mess Kitchens) and their active cycles
 	var bldgs_raw: Variant = data.get("buildings", [])
 	if bldgs_raw is Array and _mounted_deck != null and _building_container != null:
-		var footprint: Vector2i = get_sawmill_footprint()
 		for item in bldgs_raw as Array:
 			if not (item is Dictionary):
 				continue
 			var b_dict: Dictionary = item as Dictionary
+			var b_id: String = str(b_dict.get("building_id", "sawmill"))
+			var cfg: Dictionary = get_building_config(b_id)
+			if cfg.is_empty():
+				b_id = "sawmill"
+				cfg = get_building_config("sawmill")
+			var footprint: Vector2i = get_building_footprint(b_id)
 			var org_raw: Variant = b_dict.get("origin", [0, 0])
 			if not (org_raw is Array) or (org_raw as Array).size() < 2:
 				continue
@@ -576,9 +750,9 @@ func restore_state(data: Dictionary) -> void:
 			bldg.position = _mounted_deck.get_footprint_center_local(origin, footprint)
 			_building_container.add_child(bldg)
 			bldg.setup(
-				str(b_dict.get("building_id", "sawmill")),
+				b_id,
 				origin,
-				sawmill_config,
+				cfg,
 				_mounted_deck.tile_width,
 				_mounted_deck.tile_height
 			)
@@ -590,10 +764,12 @@ func restore_state(data: Dictionary) -> void:
 			_mounted_deck.register_building(bldg)
 			_placed_buildings.append(bldg)
 
+	_heavy_tilt_notified = true
 	_recalculate_balance()
 	rotation = float(data.get("rotation", _target_tilt_rad))
 
 	# Restore active Workers
+	var w_mult: float = get_worker_speed_multiplier()
 	var workers_raw: Variant = data.get("workers", [])
 	if workers_raw is Array and _worker_container != null:
 		var deck_spawn_world: Vector2 = to_global(_get_worker_deck_spawn_local())
@@ -616,6 +792,7 @@ func restore_state(data: Dictionary) -> void:
 				ramp_top_world,
 				ramp_foot_world
 			)
+			worker.set_speed_multiplier(w_mult)
 			worker.set_meta("slot_index", slot_idx)
 			worker.ready_for_task.connect(_on_worker_ready_for_task)
 			worker.lumber_deposited.connect(_on_worker_lumber_deposited)
@@ -630,7 +807,9 @@ func restore_state(data: Dictionary) -> void:
 	coal_changed.emit(coal, max_coal)
 	lumber_changed.emit(lumber)
 	planks_changed.emit(planks)
+	_emit_crew_economy()
 	anchor_state_changed.emit(anchor_state)
+	_kick_idle_buildings()
 	queue_redraw()
 
 
@@ -689,8 +868,11 @@ func command_walk_to(world_pos: Vector2) -> bool:
 	if clamped.distance_to(position) <= arrival_threshold_px:
 		return false
 
+	var was_marching: bool = is_marching
 	target_position = clamped
 	is_marching = true
+	if not was_marching:
+		crew_speech_event.emit("marching")
 	return true
 
 
@@ -706,6 +888,7 @@ func drop_anchor() -> void:
 	anchor_state = AnchorState.DROPPING
 	anchor_state_changed.emit(anchor_state)
 	AudioManager.play_sfx("ramp_clank")
+	crew_speech_event.emit("drop_anchor")
 	queue_redraw()
 
 
@@ -740,6 +923,26 @@ func _process(delta: float) -> void:
 	if _furnace_hit_flash > 0.0:
 		_furnace_hit_flash = maxf(0.0, _furnace_hit_flash - delta)
 		needs_redraw = true
+
+	# Crew Food hunger drain, Morale update, and Worker speed modifier
+	if hunger_drain_per_sec > 0.0:
+		food = maxf(0.0, food - hunger_drain_per_sec * delta)
+	if food <= 0.0:
+		morale = maxf(0.0, morale - hungry_morale_drain_per_sec * delta)
+		if not _hungry_notified:
+			_hungry_notified = true
+			crew_speech_event.emit("hungry")
+	else:
+		_hungry_notified = false
+		morale = minf(max_morale, morale + fed_morale_regen_per_sec * delta)
+
+	var w_mult: float = get_worker_speed_multiplier()
+	for worker in _active_workers:
+		if is_instance_valid(worker):
+			worker.set_speed_multiplier(w_mult)
+
+	if ceili(food) != _last_emitted_food_int or int(round(morale)) != _last_emitted_morale_int:
+		_emit_crew_economy()
 
 	# Smooth Port / Starboard chassis tilt
 	if not is_equal_approx(rotation, _target_tilt_rad):
@@ -782,6 +985,9 @@ func _process(delta: float) -> void:
 			if burned > 0.0:
 				coal = maxf(0.0, coal - burned)
 				coal_changed.emit(coal, max_coal)
+				if coal <= low_coal_threshold and coal > 0.0 and not _low_coal_notified:
+					_low_coal_notified = true
+					crew_speech_event.emit("low_coal")
 				if coal <= 0.0:
 					is_marching = false
 					out_of_coal.emit()
@@ -797,6 +1003,9 @@ func _process(delta: float) -> void:
 	elif _walk_blend > 0.0:
 		_walk_blend = maxf(0.0, _walk_blend - delta * 6.0)
 		needs_redraw = true
+
+	if coal > low_coal_threshold + 5.0:
+		_low_coal_notified = false
 
 	AudioManager.set_titan_marching(is_marching)
 
@@ -855,6 +1064,7 @@ func _spawn_next_worker() -> void:
 		ramp_top_world,
 		ramp_foot_world
 	)
+	worker.set_speed_multiplier(get_worker_speed_multiplier())
 	worker.set_meta("slot_index", _spawn_index)
 	_spawn_index += 1
 
@@ -898,6 +1108,9 @@ func _on_worker_lumber_deposited(worker: DeckWorker, amount: int) -> void:
 	if amount > 0:
 		lumber += amount
 		lumber_changed.emit(lumber)
+		if forage_per_timber_trip > 0:
+			forage += forage_per_timber_trip
+			_emit_crew_economy()
 		AudioManager.play_sfx("deposit_chime")
 		_kick_idle_buildings()
 

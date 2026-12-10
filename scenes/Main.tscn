@@ -1,4 +1,4 @@
-[gd_scene load_steps=23 format=3]
+[gd_scene load_steps=24 format=3]
 
 [ext_resource type="Script" path="res://scripts/main.gd" id="1_main"]
 [ext_resource type="Script" path="res://scripts/iso_deck_grid.gd" id="2_grid"]
@@ -12,6 +12,7 @@
 [ext_resource type="Script" path="res://scripts/combat_vfx_layer.gd" id="10_vfx"]
 [ext_resource type="Script" path="res://ui/sound_toggle_button.gd" id="11_mute"]
 [ext_resource type="Script" path="res://ui/pause_toggle_button.gd" id="12_pause"]
+[ext_resource type="Script" path="res://scripts/speech_bubble_layer.gd" id="13_speech"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_badge"]
 content_margin_left = 14.0
@@ -210,6 +211,10 @@ y_sort_enabled = true
 z_index = 25
 script = ExtResource("10_vfx")
 
+[node name="SpeechBubbleLayer" type="Node2D" parent="World"]
+z_index = 30
+script = ExtResource("13_speech")
+
 [node name="Camera2D" type="Camera2D" parent="."]
 process_mode = 1
 script = ExtResource("6_camera")
@@ -231,37 +236,37 @@ layout_mode = 2
 size_flags_horizontal = 0
 size_flags_vertical = 0
 mouse_filter = 2
-theme_override_constants/separation = 10
+theme_override_constants/separation = 8
 
-[node name="TopRow" type="HBoxContainer" parent="HudLayer/SafeAreaMargin/TopLeftHud"]
+[node name="TopRow1" type="HBoxContainer" parent="HudLayer/SafeAreaMargin/TopLeftHud"]
 layout_mode = 2
 mouse_filter = 2
-theme_override_constants/separation = 10
+theme_override_constants/separation = 8
 
-[node name="CoalPanel" type="PanelContainer" parent="HudLayer/SafeAreaMargin/TopLeftHud/TopRow"]
+[node name="CoalPanel" type="PanelContainer" parent="HudLayer/SafeAreaMargin/TopLeftHud/TopRow1"]
 layout_mode = 2
 size_flags_vertical = 0
 mouse_filter = 2
 theme_override_styles/panel = SubResource("StyleBoxFlat_badge")
 
-[node name="CoalVBox" type="VBoxContainer" parent="HudLayer/SafeAreaMargin/TopLeftHud/TopRow/CoalPanel"]
+[node name="CoalVBox" type="VBoxContainer" parent="HudLayer/SafeAreaMargin/TopLeftHud/TopRow1/CoalPanel"]
 layout_mode = 2
 mouse_filter = 2
 theme_override_constants/separation = 6
 
-[node name="CoalHeader" type="HBoxContainer" parent="HudLayer/SafeAreaMargin/TopLeftHud/TopRow/CoalPanel/CoalVBox"]
+[node name="CoalHeader" type="HBoxContainer" parent="HudLayer/SafeAreaMargin/TopLeftHud/TopRow1/CoalPanel/CoalVBox"]
 layout_mode = 2
 mouse_filter = 2
 theme_override_constants/separation = 12
 
-[node name="CoalTitleLabel" type="Label" parent="HudLayer/SafeAreaMargin/TopLeftHud/TopRow/CoalPanel/CoalVBox/CoalHeader"]
+[node name="CoalTitleLabel" type="Label" parent="HudLayer/SafeAreaMargin/TopLeftHud/TopRow1/CoalPanel/CoalVBox/CoalHeader"]
 layout_mode = 2
 mouse_filter = 2
 theme_override_colors/font_color = Color(0.784314, 0.541176, 0.419608, 1)
 theme_override_font_sizes/font_size = 18
 text = "COAL"
 
-[node name="CoalValueLabel" type="Label" parent="HudLayer/SafeAreaMargin/TopLeftHud/TopRow/CoalPanel/CoalVBox/CoalHeader"]
+[node name="CoalValueLabel" type="Label" parent="HudLayer/SafeAreaMargin/TopLeftHud/TopRow1/CoalPanel/CoalVBox/CoalHeader"]
 layout_mode = 2
 size_flags_horizontal = 10
 mouse_filter = 2
@@ -269,7 +274,7 @@ theme_override_colors/font_color = Color(0.956863, 0.937255, 0.901961, 1)
 theme_override_font_sizes/font_size = 18
 text = "100 / 100"
 
-[node name="CoalBar" type="ProgressBar" parent="HudLayer/SafeAreaMargin/TopLeftHud/TopRow/CoalPanel/CoalVBox"]
+[node name="CoalBar" type="ProgressBar" parent="HudLayer/SafeAreaMargin/TopLeftHud/TopRow1/CoalPanel/CoalVBox"]
 custom_minimum_size = Vector2(170, 10)
 layout_mode = 2
 mouse_filter = 2
@@ -278,69 +283,140 @@ theme_override_styles/fill = SubResource("StyleBoxFlat_bar_fill")
 value = 100.0
 show_percentage = false
 
-[node name="LumberPanel" type="PanelContainer" parent="HudLayer/SafeAreaMargin/TopLeftHud/TopRow"]
+[node name="LumberPanel" type="PanelContainer" parent="HudLayer/SafeAreaMargin/TopLeftHud/TopRow1"]
 custom_minimum_size = Vector2(114, 0)
 layout_mode = 2
 size_flags_vertical = 0
 mouse_filter = 2
 theme_override_styles/panel = SubResource("StyleBoxFlat_badge")
 
-[node name="LumberVBox" type="VBoxContainer" parent="HudLayer/SafeAreaMargin/TopLeftHud/TopRow/LumberPanel"]
+[node name="LumberVBox" type="VBoxContainer" parent="HudLayer/SafeAreaMargin/TopLeftHud/TopRow1/LumberPanel"]
 layout_mode = 2
 mouse_filter = 2
 theme_override_constants/separation = 2
 
-[node name="LumberTitleLabel" type="Label" parent="HudLayer/SafeAreaMargin/TopLeftHud/TopRow/LumberPanel/LumberVBox"]
+[node name="LumberTitleLabel" type="Label" parent="HudLayer/SafeAreaMargin/TopLeftHud/TopRow1/LumberPanel/LumberVBox"]
 layout_mode = 2
 mouse_filter = 2
 theme_override_colors/font_color = Color(0.784314, 0.541176, 0.419608, 1)
 theme_override_font_sizes/font_size = 15
 text = "LUMBER"
 
-[node name="LumberValueLabel" type="Label" parent="HudLayer/SafeAreaMargin/TopLeftHud/TopRow/LumberPanel/LumberVBox"]
+[node name="LumberValueLabel" type="Label" parent="HudLayer/SafeAreaMargin/TopLeftHud/TopRow1/LumberPanel/LumberVBox"]
 layout_mode = 2
 mouse_filter = 2
 theme_override_colors/font_color = Color(0.956863, 0.937255, 0.901961, 1)
 theme_override_font_sizes/font_size = 22
 text = "0"
 
-[node name="PlanksPanel" type="PanelContainer" parent="HudLayer/SafeAreaMargin/TopLeftHud/TopRow"]
+[node name="PlanksPanel" type="PanelContainer" parent="HudLayer/SafeAreaMargin/TopLeftHud/TopRow1"]
 custom_minimum_size = Vector2(114, 0)
 layout_mode = 2
 size_flags_vertical = 0
 mouse_filter = 2
 theme_override_styles/panel = SubResource("StyleBoxFlat_badge")
 
-[node name="PlanksVBox" type="VBoxContainer" parent="HudLayer/SafeAreaMargin/TopLeftHud/TopRow/PlanksPanel"]
+[node name="PlanksVBox" type="VBoxContainer" parent="HudLayer/SafeAreaMargin/TopLeftHud/TopRow1/PlanksPanel"]
 layout_mode = 2
 mouse_filter = 2
 theme_override_constants/separation = 2
 
-[node name="PlanksTitleLabel" type="Label" parent="HudLayer/SafeAreaMargin/TopLeftHud/TopRow/PlanksPanel/PlanksVBox"]
+[node name="PlanksTitleLabel" type="Label" parent="HudLayer/SafeAreaMargin/TopLeftHud/TopRow1/PlanksPanel/PlanksVBox"]
 layout_mode = 2
 mouse_filter = 2
 theme_override_colors/font_color = Color(0.784314, 0.541176, 0.419608, 1)
 theme_override_font_sizes/font_size = 15
 text = "PLANKS"
 
-[node name="PlanksValueLabel" type="Label" parent="HudLayer/SafeAreaMargin/TopLeftHud/TopRow/PlanksPanel/PlanksVBox"]
+[node name="PlanksValueLabel" type="Label" parent="HudLayer/SafeAreaMargin/TopLeftHud/TopRow1/PlanksPanel/PlanksVBox"]
 layout_mode = 2
 mouse_filter = 2
 theme_override_colors/font_color = Color(0.956863, 0.937255, 0.901961, 1)
 theme_override_font_sizes/font_size = 22
 text = "0"
 
-[node name="TileCoordPanel" type="PanelContainer" parent="HudLayer/SafeAreaMargin/TopLeftHud/TopRow"]
+[node name="TopRow2" type="HBoxContainer" parent="HudLayer/SafeAreaMargin/TopLeftHud"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 8
+
+[node name="FoodPanel" type="PanelContainer" parent="HudLayer/SafeAreaMargin/TopLeftHud/TopRow2"]
+custom_minimum_size = Vector2(198, 0)
 layout_mode = 2
 size_flags_vertical = 0
 mouse_filter = 2
 theme_override_styles/panel = SubResource("StyleBoxFlat_badge")
 
-[node name="TileCoordLabel" type="Label" parent="HudLayer/SafeAreaMargin/TopLeftHud/TopRow/TileCoordPanel"]
+[node name="FoodVBox" type="VBoxContainer" parent="HudLayer/SafeAreaMargin/TopLeftHud/TopRow2/FoodPanel"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 2
+
+[node name="FoodHeader" type="HBoxContainer" parent="HudLayer/SafeAreaMargin/TopLeftHud/TopRow2/FoodPanel/FoodVBox"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 10
+
+[node name="FoodTitleLabel" type="Label" parent="HudLayer/SafeAreaMargin/TopLeftHud/TopRow2/FoodPanel/FoodVBox/FoodHeader"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.784314, 0.541176, 0.419608, 1)
+theme_override_font_sizes/font_size = 15
+text = "FOOD"
+
+[node name="FoodValueLabel" type="Label" parent="HudLayer/SafeAreaMargin/TopLeftHud/TopRow2/FoodPanel/FoodVBox/FoodHeader"]
+layout_mode = 2
+size_flags_horizontal = 10
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.956863, 0.937255, 0.901961, 1)
+theme_override_font_sizes/font_size = 16
+text = "40 / 100"
+
+[node name="PantryValueLabel" type="Label" parent="HudLayer/SafeAreaMargin/TopLeftHud/TopRow2/FoodPanel/FoodVBox"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.956863, 0.937255, 0.901961, 0.78)
+theme_override_font_sizes/font_size = 13
+text = "Eggs 2  |  Forage 4"
+
+[node name="MoralePanel" type="PanelContainer" parent="HudLayer/SafeAreaMargin/TopLeftHud/TopRow2"]
+custom_minimum_size = Vector2(114, 0)
+layout_mode = 2
+size_flags_vertical = 0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_badge")
+
+[node name="MoraleVBox" type="VBoxContainer" parent="HudLayer/SafeAreaMargin/TopLeftHud/TopRow2/MoralePanel"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 2
+
+[node name="MoraleTitleLabel" type="Label" parent="HudLayer/SafeAreaMargin/TopLeftHud/TopRow2/MoralePanel/MoraleVBox"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.784314, 0.541176, 0.419608, 1)
+theme_override_font_sizes/font_size = 15
+text = "MORALE"
+
+[node name="MoraleValueLabel" type="Label" parent="HudLayer/SafeAreaMargin/TopLeftHud/TopRow2/MoralePanel/MoraleVBox"]
 layout_mode = 2
 mouse_filter = 2
 theme_override_colors/font_color = Color(0.956863, 0.937255, 0.901961, 1)
-theme_override_font_sizes/font_size = 22
+theme_override_font_sizes/font_size = 20
+text = "75%"
+
+[node name="TileCoordPanel" type="PanelContainer" parent="HudLayer/SafeAreaMargin/TopLeftHud/TopRow2"]
+custom_minimum_size = Vector2(114, 0)
+layout_mode = 2
+size_flags_vertical = 0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_badge")
+
+[node name="TileCoordLabel" type="Label" parent="HudLayer/SafeAreaMargin/TopLeftHud/TopRow2/TileCoordPanel"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.956863, 0.937255, 0.901961, 1)
+theme_override_font_sizes/font_size = 18
 text = "Tile: --"
 
 [node name="StatusAlertPanel" type="PanelContainer" parent="HudLayer/SafeAreaMargin/TopLeftHud"]
@@ -441,15 +517,25 @@ theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
 theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_pressed")
 script = ExtResource("12_pause")
 
-[node name="BottomLeftHud" type="HBoxContainer" parent="HudLayer/SafeAreaMargin"]
+[node name="BottomLeftHud" type="VBoxContainer" parent="HudLayer/SafeAreaMargin"]
 layout_mode = 2
 size_flags_horizontal = 0
 size_flags_vertical = 8
 mouse_filter = 2
-theme_override_constants/separation = 10
+theme_override_constants/separation = 8
 
-[node name="BuildSawmillButton" type="Button" parent="HudLayer/SafeAreaMargin/BottomLeftHud"]
-custom_minimum_size = Vector2(226, 66)
+[node name="BuildDrawerPanel" type="PanelContainer" parent="HudLayer/SafeAreaMargin/BottomLeftHud"]
+visible = false
+layout_mode = 2
+size_flags_horizontal = 0
+theme_override_styles/panel = SubResource("StyleBoxFlat_badge")
+
+[node name="BuildDrawerVBox" type="VBoxContainer" parent="HudLayer/SafeAreaMargin/BottomLeftHud/BuildDrawerPanel"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="BuildSawmillButton" type="Button" parent="HudLayer/SafeAreaMargin/BottomLeftHud/BuildDrawerPanel/BuildDrawerVBox"]
+custom_minimum_size = Vector2(248, 52)
 layout_mode = 2
 focus_mode = 0
 toggle_mode = true
@@ -457,15 +543,15 @@ theme_override_colors/font_color = Color(0.956863, 0.937255, 0.901961, 1)
 theme_override_colors/font_hover_color = Color(0.956863, 0.937255, 0.901961, 1)
 theme_override_colors/font_pressed_color = Color(0.0784314, 0.0823529, 0.0941176, 1)
 theme_override_colors/font_hover_pressed_color = Color(0.0784314, 0.0823529, 0.0941176, 1)
-theme_override_font_sizes/font_size = 20
-theme_override_styles/normal = SubResource("StyleBoxFlat_btn_normal")
+theme_override_font_sizes/font_size = 18
+theme_override_styles/normal = SubResource("StyleBoxFlat_squad_btn")
 theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
 theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_pressed")
 theme_override_styles/disabled = SubResource("StyleBoxFlat_btn_disabled")
-text = "Build Sawmill (20)"
+text = "Sawmill (20L)"
 
-[node name="DemolishButton" type="Button" parent="HudLayer/SafeAreaMargin/BottomLeftHud"]
-custom_minimum_size = Vector2(134, 66)
+[node name="BuildCoopButton" type="Button" parent="HudLayer/SafeAreaMargin/BottomLeftHud/BuildDrawerPanel/BuildDrawerVBox"]
+custom_minimum_size = Vector2(248, 52)
 layout_mode = 2
 focus_mode = 0
 toggle_mode = true
@@ -473,12 +559,61 @@ theme_override_colors/font_color = Color(0.956863, 0.937255, 0.901961, 1)
 theme_override_colors/font_hover_color = Color(0.956863, 0.937255, 0.901961, 1)
 theme_override_colors/font_pressed_color = Color(0.0784314, 0.0823529, 0.0941176, 1)
 theme_override_colors/font_hover_pressed_color = Color(0.0784314, 0.0823529, 0.0941176, 1)
-theme_override_font_sizes/font_size = 20
+theme_override_font_sizes/font_size = 18
+theme_override_styles/normal = SubResource("StyleBoxFlat_squad_btn")
+theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_pressed")
+theme_override_styles/disabled = SubResource("StyleBoxFlat_btn_disabled")
+text = "Poultry Coop (15L)"
+
+[node name="BuildKitchenButton" type="Button" parent="HudLayer/SafeAreaMargin/BottomLeftHud/BuildDrawerPanel/BuildDrawerVBox"]
+custom_minimum_size = Vector2(248, 52)
+layout_mode = 2
+focus_mode = 0
+toggle_mode = true
+theme_override_colors/font_color = Color(0.956863, 0.937255, 0.901961, 1)
+theme_override_colors/font_hover_color = Color(0.956863, 0.937255, 0.901961, 1)
+theme_override_colors/font_pressed_color = Color(0.0784314, 0.0823529, 0.0941176, 1)
+theme_override_colors/font_hover_pressed_color = Color(0.0784314, 0.0823529, 0.0941176, 1)
+theme_override_font_sizes/font_size = 18
+theme_override_styles/normal = SubResource("StyleBoxFlat_squad_btn")
+theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_pressed")
+theme_override_styles/disabled = SubResource("StyleBoxFlat_btn_disabled")
+text = "Mess Kitchen (15L 2P)"
+
+[node name="DemolishButton" type="Button" parent="HudLayer/SafeAreaMargin/BottomLeftHud/BuildDrawerPanel/BuildDrawerVBox"]
+custom_minimum_size = Vector2(248, 48)
+layout_mode = 2
+focus_mode = 0
+toggle_mode = true
+theme_override_colors/font_color = Color(0.956863, 0.937255, 0.901961, 1)
+theme_override_colors/font_hover_color = Color(0.956863, 0.937255, 0.901961, 1)
+theme_override_colors/font_pressed_color = Color(0.0784314, 0.0823529, 0.0941176, 1)
+theme_override_colors/font_hover_pressed_color = Color(0.0784314, 0.0823529, 0.0941176, 1)
+theme_override_font_sizes/font_size = 18
+theme_override_styles/normal = SubResource("StyleBoxFlat_squad_btn")
+theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_pressed")
+theme_override_styles/disabled = SubResource("StyleBoxFlat_btn_disabled")
+text = "Remove Building"
+
+[node name="BuildDrawerToggleButton" type="Button" parent="HudLayer/SafeAreaMargin/BottomLeftHud"]
+custom_minimum_size = Vector2(204, 62)
+layout_mode = 2
+size_flags_horizontal = 0
+focus_mode = 0
+toggle_mode = true
+theme_override_colors/font_color = Color(0.956863, 0.937255, 0.901961, 1)
+theme_override_colors/font_hover_color = Color(0.956863, 0.937255, 0.901961, 1)
+theme_override_colors/font_pressed_color = Color(0.0784314, 0.0823529, 0.0941176, 1)
+theme_override_colors/font_hover_pressed_color = Color(0.0784314, 0.0823529, 0.0941176, 1)
+theme_override_font_sizes/font_size = 22
 theme_override_styles/normal = SubResource("StyleBoxFlat_btn_normal")
 theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
 theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_pressed")
 theme_override_styles/disabled = SubResource("StyleBoxFlat_btn_disabled")
-text = "Remove"
+text = "Build  ▲"
 
 [node name="SquadDockPanel" type="PanelContainer" parent="HudLayer/SafeAreaMargin"]
 layout_mode = 2

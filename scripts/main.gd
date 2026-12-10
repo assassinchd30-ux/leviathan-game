@@ -2,6 +2,7 @@ extends Node2D
 
 const ENEMY_CONFIG_PATH: String = "res://data/enemy_titan_config.json"
 const COMBAT_CONFIG_PATH: String = "res://data/combat_config.json"
+const CREW_ECONOMY_CONFIG_PATH: String = "res://data/crew_economy_config.json"
 
 @onready var _background: ColorRect = $BackgroundLayer/Background
 @onready var _forest_ground: TimberForestGround = $World/TimberForestGround
@@ -13,13 +14,17 @@ const COMBAT_CONFIG_PATH: String = "res://data/combat_config.json"
 @onready var _harpoon_bridge: HarpoonBridge = $World/YSortLayer/HarpoonBridge
 @onready var _combat_layer: Node2D = $World/CombatLayer
 @onready var _combat_vfx: CombatVfxLayer = $World/CombatVfxLayer
+@onready var _speech_bubbles: SpeechBubbleLayer = $World/SpeechBubbleLayer
 @onready var _camera: CameraController = $Camera2D
 @onready var _safe_area_margin: SafeAreaMargin = $HudLayer/SafeAreaMargin
-@onready var _coal_value_label: Label = $HudLayer/SafeAreaMargin/TopLeftHud/TopRow/CoalPanel/CoalVBox/CoalHeader/CoalValueLabel
-@onready var _coal_bar: ProgressBar = $HudLayer/SafeAreaMargin/TopLeftHud/TopRow/CoalPanel/CoalVBox/CoalBar
-@onready var _lumber_value_label: Label = $HudLayer/SafeAreaMargin/TopLeftHud/TopRow/LumberPanel/LumberVBox/LumberValueLabel
-@onready var _planks_value_label: Label = $HudLayer/SafeAreaMargin/TopLeftHud/TopRow/PlanksPanel/PlanksVBox/PlanksValueLabel
-@onready var _tile_coord_label: Label = $HudLayer/SafeAreaMargin/TopLeftHud/TopRow/TileCoordPanel/TileCoordLabel
+@onready var _coal_value_label: Label = $HudLayer/SafeAreaMargin/TopLeftHud/TopRow1/CoalPanel/CoalVBox/CoalHeader/CoalValueLabel
+@onready var _coal_bar: ProgressBar = $HudLayer/SafeAreaMargin/TopLeftHud/TopRow1/CoalPanel/CoalVBox/CoalBar
+@onready var _lumber_value_label: Label = $HudLayer/SafeAreaMargin/TopLeftHud/TopRow1/LumberPanel/LumberVBox/LumberValueLabel
+@onready var _planks_value_label: Label = $HudLayer/SafeAreaMargin/TopLeftHud/TopRow1/PlanksPanel/PlanksVBox/PlanksValueLabel
+@onready var _food_value_label: Label = $HudLayer/SafeAreaMargin/TopLeftHud/TopRow2/FoodPanel/FoodVBox/FoodHeader/FoodValueLabel
+@onready var _pantry_value_label: Label = $HudLayer/SafeAreaMargin/TopLeftHud/TopRow2/FoodPanel/FoodVBox/PantryValueLabel
+@onready var _morale_value_label: Label = $HudLayer/SafeAreaMargin/TopLeftHud/TopRow2/MoralePanel/MoraleVBox/MoraleValueLabel
+@onready var _tile_coord_label: Label = $HudLayer/SafeAreaMargin/TopLeftHud/TopRow2/TileCoordPanel/TileCoordLabel
 @onready var _status_alert_panel: PanelContainer = $HudLayer/SafeAreaMargin/TopLeftHud/StatusAlertPanel
 @onready var _status_alert_label: Label = $HudLayer/SafeAreaMargin/TopLeftHud/StatusAlertPanel/StatusAlertLabel
 @onready var _port_weight_label: Label = $HudLayer/SafeAreaMargin/BalancePanel/BalanceVBox/BalanceHeader/PortWeightLabel
@@ -29,8 +34,12 @@ const COMBAT_CONFIG_PATH: String = "res://data/combat_config.json"
 @onready var _summon_rival_button: Button = $HudLayer/SafeAreaMargin/TopRightHud/SummonRivalButton
 @onready var _mute_button: SoundToggleButton = $HudLayer/SafeAreaMargin/TopRightHud/MuteButton
 @onready var _pause_button: PauseToggleButton = $HudLayer/SafeAreaMargin/TopRightHud/PauseButton
-@onready var _build_sawmill_button: Button = $HudLayer/SafeAreaMargin/BottomLeftHud/BuildSawmillButton
-@onready var _demolish_button: Button = $HudLayer/SafeAreaMargin/BottomLeftHud/DemolishButton
+@onready var _build_drawer_panel: PanelContainer = $HudLayer/SafeAreaMargin/BottomLeftHud/BuildDrawerPanel
+@onready var _build_sawmill_button: Button = $HudLayer/SafeAreaMargin/BottomLeftHud/BuildDrawerPanel/BuildDrawerVBox/BuildSawmillButton
+@onready var _build_coop_button: Button = $HudLayer/SafeAreaMargin/BottomLeftHud/BuildDrawerPanel/BuildDrawerVBox/BuildCoopButton
+@onready var _build_kitchen_button: Button = $HudLayer/SafeAreaMargin/BottomLeftHud/BuildDrawerPanel/BuildDrawerVBox/BuildKitchenButton
+@onready var _demolish_button: Button = $HudLayer/SafeAreaMargin/BottomLeftHud/BuildDrawerPanel/BuildDrawerVBox/DemolishButton
+@onready var _build_drawer_toggle_button: Button = $HudLayer/SafeAreaMargin/BottomLeftHud/BuildDrawerToggleButton
 @onready var _squad_dock_panel: PanelContainer = $HudLayer/SafeAreaMargin/SquadDockPanel
 @onready var _target_mode_button: Button = $HudLayer/SafeAreaMargin/SquadDockPanel/SquadVBox/SquadHeader/TargetModeButton
 @onready var _vanguard_button: Button = $HudLayer/SafeAreaMargin/SquadDockPanel/SquadVBox/SquadButtons/VanguardButton
@@ -51,9 +60,13 @@ const COMBAT_CONFIG_PATH: String = "res://data/combat_config.json"
 @onready var _pause_feedback_label: Label = $HudLayer/PauseMenuOverlay/PauseCenter/PauseCard/PauseVBox/PauseFeedbackLabel
 
 var _alert_tween: Tween = null
-var _build_mode: bool = false
+var _selected_build_id: String = ""
 var _demolish_mode: bool = false
 var _pause_tab_mode: String = "save"
+
+var _speech_lines: Dictionary = {}
+var _speech_duration_sec: float = 3.0
+var _speech_cooldown_sec: float = 5.0
 
 var _enemy_config: Dictionary = {}
 var _enemy_titan: EnemyTitan = null
@@ -92,6 +105,7 @@ var _checkpoint_titan_pos: Vector2 = Vector2.ZERO
 func _ready() -> void:
 	_load_enemy_config()
 	_load_combat_config()
+	_load_crew_economy_config()
 
 	_background.color = _deck_grid.background_color
 	_tile_coord_label.add_theme_color_override("font_color", _deck_grid.label_text_color)
@@ -112,8 +126,8 @@ func _ready() -> void:
 	_camera.register_ui_blocker(_summon_rival_button)
 	_camera.register_ui_blocker(_mute_button)
 	_camera.register_ui_blocker(_pause_button)
-	_camera.register_ui_blocker(_build_sawmill_button)
-	_camera.register_ui_blocker(_demolish_button)
+	_camera.register_ui_blocker(_build_drawer_toggle_button)
+	_camera.register_ui_blocker(_build_drawer_panel)
 	_camera.register_ui_blocker(_squad_dock_panel)
 	_camera.register_ui_blocker(_battle_result_overlay)
 	_camera.register_ui_blocker(_pause_overlay)
@@ -124,6 +138,8 @@ func _ready() -> void:
 	_titan_chassis.coal_changed.connect(_on_coal_changed)
 	_titan_chassis.lumber_changed.connect(_on_lumber_changed)
 	_titan_chassis.planks_changed.connect(_on_planks_changed)
+	_titan_chassis.crew_economy_changed.connect(_on_crew_economy_changed)
+	_titan_chassis.crew_speech_event.connect(_on_crew_speech_event)
 	_titan_chassis.balance_changed.connect(_on_balance_changed)
 	_titan_chassis.out_of_coal.connect(_on_out_of_coal)
 	_titan_chassis.destination_reached.connect(_on_destination_reached)
@@ -144,7 +160,10 @@ func _ready() -> void:
 	_quick_save_button.pressed.connect(_on_quick_save_pressed)
 	_save_tab_button.pressed.connect(func() -> void: _set_pause_tab("save"))
 	_load_tab_button.pressed.connect(func() -> void: _set_pause_tab("load"))
-	_build_sawmill_button.toggled.connect(_on_build_sawmill_toggled)
+	_build_drawer_toggle_button.toggled.connect(_on_build_drawer_toggled)
+	_build_sawmill_button.toggled.connect(func(on: bool) -> void: _on_build_option_toggled("sawmill", on))
+	_build_coop_button.toggled.connect(func(on: bool) -> void: _on_build_option_toggled("poultry_coop", on))
+	_build_kitchen_button.toggled.connect(func(on: bool) -> void: _on_build_option_toggled("mess_kitchen", on))
 	_demolish_button.toggled.connect(_on_demolish_toggled)
 	_target_mode_button.toggled.connect(_on_target_mode_toggled)
 	_vanguard_button.pressed.connect(func() -> void: _on_recruit_pressed("vanguard"))
@@ -155,6 +174,7 @@ func _ready() -> void:
 	_mute_button.set_muted_visual(AudioManager.is_muted)
 	_status_alert_panel.visible = false
 	_fire_harpoons_button.visible = false
+	_build_drawer_panel.visible = false
 	_battle_result_overlay.visible = false
 	_pause_overlay.visible = false
 	_pause_feedback_label.text = ""
@@ -164,6 +184,14 @@ func _ready() -> void:
 	_on_coal_changed(_titan_chassis.coal, _titan_chassis.max_coal)
 	_on_lumber_changed(_titan_chassis.lumber)
 	_on_planks_changed(_titan_chassis.planks)
+	_on_crew_economy_changed(
+		_titan_chassis.food,
+		_titan_chassis.max_food,
+		_titan_chassis.eggs,
+		_titan_chassis.forage,
+		_titan_chassis.morale,
+		_titan_chassis.max_morale
+	)
 	_on_balance_changed(0.0, 0.0, 0.0, 0.0)
 	_on_anchor_state_changed(_titan_chassis.anchor_state)
 
@@ -210,6 +238,14 @@ func _load_combat_config() -> void:
 	_salvage_coal = maxf(0.0, float(salvage.get("coal", _salvage_coal)))
 	_salvage_lumber = maxi(0, int(salvage.get("lumber", _salvage_lumber)))
 	_salvage_planks = maxi(0, int(salvage.get("planks", _salvage_planks)))
+
+
+func _load_crew_economy_config() -> void:
+	var cfg: Dictionary = _read_json_dict(CREW_ECONOMY_CONFIG_PATH)
+	_speech_duration_sec = maxf(1.5, float(cfg.get("speech_duration_sec", _speech_duration_sec)))
+	_speech_cooldown_sec = maxf(1.0, float(cfg.get("speech_cooldown_sec", _speech_cooldown_sec)))
+	var lines_raw: Variant = cfg.get("speech_lines", {})
+	_speech_lines = lines_raw if lines_raw is Dictionary else {}
 
 
 func _process(delta: float) -> void:
@@ -330,10 +366,12 @@ func _build_slot_row(summary: Dictionary, is_save_mode: bool) -> PanelContainer:
 	detail_lbl.add_theme_font_size_override("font_size", 16)
 	detail_lbl.add_theme_color_override("font_color", Color("#F4EFE6", 0.85 if exists else 0.45))
 	if exists:
-		detail_lbl.text = "Coal %d   |   Lumber %d   |   Planks %d" % [
+		detail_lbl.text = "Coal %d  |  Lumber %d  |  Planks %d  |  Food %d  |  Morale %d%%" % [
 			int(summary.get("coal", 0)),
 			int(summary.get("lumber", 0)),
 			int(summary.get("planks", 0)),
+			int(summary.get("food", 40)),
+			int(summary.get("morale", 75)),
 		]
 	else:
 		detail_lbl.text = "No saved game data"
@@ -442,18 +480,16 @@ func _serialize_game_state() -> Dictionary:
 
 func _restore_game_state(data: Dictionary) -> void:
 	# Reset transient UI / build previews cleanly
-	_build_mode = false
-	_demolish_mode = false
-	_build_sawmill_button.set_pressed_no_signal(false)
-	_demolish_button.set_pressed_no_signal(false)
-	_deck_grid.set_show_balance_spine(false)
-	_deck_grid.clear_placement_preview()
+	_clear_build_selection()
+	_build_drawer_panel.visible = false
+	_build_drawer_toggle_button.set_pressed_no_signal(false)
 	_update_build_button_labels()
 	_battle_result_overlay.visible = false
 
-	# Clear active combat units, VFX, bridge, and enemy Titan before restoring
+	# Clear active combat units, VFX, speech bubbles, bridge, and enemy Titan before restoring
 	_clear_all_combat_units()
 	_combat_vfx.clear_all()
+	_speech_bubbles.clear_all()
 	_harpoon_bridge.reset_grapple()
 	if _enemy_titan != null and is_instance_valid(_enemy_titan):
 		_enemy_titan.queue_free()
@@ -693,6 +729,7 @@ func _spawn_rival_titan() -> void:
 
 	_summon_rival_button.text = "Reset Rival"
 	_show_status_alert("Rival Titan approaching!")
+	_on_crew_speech_event("rival_spotted")
 
 
 func _on_fire_harpoons_pressed() -> void:
@@ -865,6 +902,7 @@ func _on_result_action_pressed() -> void:
 
 	_clear_all_combat_units()
 	_combat_vfx.clear_all()
+	_speech_bubbles.clear_all()
 	_harpoon_bridge.reset_grapple()
 
 	if _enemy_titan != null and is_instance_valid(_enemy_titan):
@@ -913,15 +951,38 @@ static func _diamond_edge_distance(dir: Vector2, hw: float, hh: float) -> float:
 	return 1.0 / denom
 
 
-func _on_build_sawmill_toggled(toggled_on: bool) -> void:
-	AudioManager.play_sfx("ui_click")
-	_build_mode = toggled_on
-	if _build_mode and _demolish_mode:
-		_demolish_button.set_pressed_no_signal(false)
-		_demolish_mode = false
+func _clear_build_selection() -> void:
+	_selected_build_id = ""
+	_demolish_mode = false
+	_build_sawmill_button.set_pressed_no_signal(false)
+	_build_coop_button.set_pressed_no_signal(false)
+	_build_kitchen_button.set_pressed_no_signal(false)
+	_demolish_button.set_pressed_no_signal(false)
+	_deck_grid.set_show_balance_spine(false)
+	_deck_grid.clear_placement_preview()
 
-	_deck_grid.set_show_balance_spine(_build_mode or _demolish_mode)
-	if not _build_mode:
+
+func _on_build_drawer_toggled(toggled_on: bool) -> void:
+	AudioManager.play_sfx("ui_click")
+	_build_drawer_panel.visible = toggled_on
+	if not toggled_on:
+		_clear_build_selection()
+	_update_build_button_labels()
+
+
+func _on_build_option_toggled(building_id: String, toggled_on: bool) -> void:
+	AudioManager.play_sfx("ui_click")
+	if toggled_on:
+		_selected_build_id = building_id
+		_demolish_mode = false
+		_build_sawmill_button.set_pressed_no_signal(building_id == "sawmill")
+		_build_coop_button.set_pressed_no_signal(building_id == "poultry_coop")
+		_build_kitchen_button.set_pressed_no_signal(building_id == "mess_kitchen")
+		_demolish_button.set_pressed_no_signal(false)
+		_deck_grid.set_show_balance_spine(true)
+	elif _selected_build_id == building_id:
+		_selected_build_id = ""
+		_deck_grid.set_show_balance_spine(_demolish_mode)
 		_deck_grid.clear_placement_preview()
 	_update_build_button_labels()
 
@@ -929,19 +990,37 @@ func _on_build_sawmill_toggled(toggled_on: bool) -> void:
 func _on_demolish_toggled(toggled_on: bool) -> void:
 	AudioManager.play_sfx("ui_click")
 	_demolish_mode = toggled_on
-	if _demolish_mode and _build_mode:
+	if _demolish_mode:
+		_selected_build_id = ""
 		_build_sawmill_button.set_pressed_no_signal(false)
-		_build_mode = false
+		_build_coop_button.set_pressed_no_signal(false)
+		_build_kitchen_button.set_pressed_no_signal(false)
 		_deck_grid.clear_placement_preview()
 
-	_deck_grid.set_show_balance_spine(_build_mode or _demolish_mode)
+	_deck_grid.set_show_balance_spine(not _selected_build_id.is_empty() or _demolish_mode)
 	_update_build_button_labels()
 
 
+func _format_build_button_label(building_id: String) -> String:
+	var b_name: String = _titan_chassis.get_building_display_name(building_id)
+	if _selected_build_id == building_id:
+		return "Placing: %s" % b_name
+	var l_cost: int = _titan_chassis.get_building_lumber_cost(building_id)
+	var p_cost: int = _titan_chassis.get_building_planks_cost(building_id)
+	if p_cost > 0:
+		return "%s (%dL %dP)" % [b_name, l_cost, p_cost]
+	return "%s (%dL)" % [b_name, l_cost]
+
+
 func _update_build_button_labels() -> void:
-	var cost: int = _titan_chassis.get_sawmill_cost()
-	_build_sawmill_button.text = "Placing: Sawmill" if _build_mode else "Build Sawmill (%d)" % cost
-	_demolish_button.text = "Removing..." if _demolish_mode else "Remove"
+	if _build_drawer_panel.visible:
+		_build_drawer_toggle_button.text = "Build  ▼"
+	else:
+		_build_drawer_toggle_button.text = "Build  ▲"
+	_build_sawmill_button.text = _format_build_button_label("sawmill")
+	_build_coop_button.text = _format_build_button_label("poultry_coop")
+	_build_kitchen_button.text = _format_build_button_label("mess_kitchen")
+	_demolish_button.text = "Removing..." if _demolish_mode else "Remove Building"
 
 
 func _on_camera_short_tap(screen_pos: Vector2) -> void:
@@ -951,13 +1030,13 @@ func _on_camera_short_tap(screen_pos: Vector2) -> void:
 	var tapped_tile: Vector2i = _deck_grid.screen_to_grid(screen_pos)
 	var on_deck: bool = _deck_grid.is_in_bounds(tapped_tile)
 
-	if _build_mode:
+	if not _selected_build_id.is_empty():
 		if not on_deck:
 			_deck_grid.clear_placement_preview()
 			return
-		var footprint: Vector2i = _titan_chassis.get_sawmill_footprint()
+		var footprint: Vector2i = _titan_chassis.get_building_footprint(_selected_build_id)
 		var origin: Vector2i = _deck_grid.clamp_footprint_origin(tapped_tile, footprint)
-		var result: Dictionary = _titan_chassis.try_place_sawmill(origin)
+		var result: Dictionary = _titan_chassis.try_place_building(_selected_build_id, origin)
 		if bool(result.get("ok", false)):
 			AudioManager.play_sfx("ui_click")
 			_deck_grid.clear_placement_preview()
@@ -971,8 +1050,13 @@ func _on_camera_short_tap(screen_pos: Vector2) -> void:
 		var dem_res: Dictionary = _titan_chassis.try_demolish_at(tapped_tile)
 		if bool(dem_res.get("ok", false)):
 			AudioManager.play_sfx("ui_click")
-			var refund: int = int(dem_res.get("refund", 0))
-			_show_status_alert("Sawmill removed (+%d Lumber)" % refund)
+			var b_name: String = str(dem_res.get("display_name", "Building"))
+			var ref_l: int = int(dem_res.get("refund_lumber", 0))
+			var ref_p: int = int(dem_res.get("refund_planks", 0))
+			if ref_p > 0:
+				_show_status_alert("%s removed (+%dL, +%dP)" % [b_name, ref_l, ref_p])
+			else:
+				_show_status_alert("%s removed (+%d Lumber)" % [b_name, ref_l])
 		else:
 			_show_status_alert("No building on tile")
 		return
@@ -996,14 +1080,14 @@ func _on_camera_pointer_hover(screen_pos: Vector2) -> void:
 	if _battle_result_overlay.visible or _pause_overlay.visible:
 		return
 
-	if _build_mode:
+	if not _selected_build_id.is_empty():
 		var tile: Vector2i = _deck_grid.screen_to_grid(screen_pos)
 		if _deck_grid.is_in_bounds(tile):
-			var footprint: Vector2i = _titan_chassis.get_sawmill_footprint()
+			var footprint: Vector2i = _titan_chassis.get_building_footprint(_selected_build_id)
 			var origin: Vector2i = _deck_grid.clamp_footprint_origin(tile, footprint)
 			var is_valid: bool = (
 				_deck_grid.can_place_footprint(origin, footprint)
-				and _titan_chassis.lumber >= _titan_chassis.get_sawmill_cost()
+				and _titan_chassis.can_afford_building(_selected_build_id)
 			)
 			_deck_grid.set_placement_preview(true, origin, footprint, is_valid)
 		else:
@@ -1060,6 +1144,49 @@ func _on_lumber_changed(total_lumber: int) -> void:
 
 func _on_planks_changed(total_planks: int) -> void:
 	_planks_value_label.text = "%d" % total_planks
+
+
+func _on_crew_economy_changed(
+	current_food: float,
+	max_food_val: float,
+	total_eggs: int,
+	total_forage: int,
+	current_morale: float,
+	_max_morale_val: float
+) -> void:
+	var food_int: int = ceili(current_food)
+	var max_food_int: int = int(round(max_food_val))
+	_food_value_label.text = "%d / %d" % [food_int, max_food_int]
+	_food_value_label.add_theme_color_override("font_color", Color("#C95A5A") if food_int <= 0 else Color("#F4EFE6"))
+	_pantry_value_label.text = "Eggs %d  |  Forage %d" % [total_eggs, total_forage]
+
+	var morale_pct: int = int(round(current_morale))
+	_morale_value_label.text = "%d%%" % morale_pct
+	if food_int <= 0 or morale_pct < 40:
+		_morale_value_label.add_theme_color_override("font_color", Color("#C95A5A"))
+	elif morale_pct >= int(round(_titan_chassis.high_morale_threshold)):
+		_morale_value_label.add_theme_color_override("font_color", Color("#C88A6B"))
+	else:
+		_morale_value_label.add_theme_color_override("font_color", Color("#F4EFE6"))
+
+
+func _on_crew_speech_event(event_key: String) -> void:
+	var pool_raw: Variant = _speech_lines.get(event_key, [])
+	if not (pool_raw is Array) or (pool_raw as Array).is_empty():
+		return
+	var pool: Array = pool_raw as Array
+	var line: String = str(pool[randi() % pool.size()])
+	var anchor_info: Dictionary = _titan_chassis.get_speech_anchor()
+	var anchor_node: Node2D = anchor_info.get("node", _titan_chassis) as Node2D
+	var anchor_offset: Vector2 = anchor_info.get("offset", Vector2(0.0, -88.0)) as Vector2
+	_speech_bubbles.show_bubble(
+		line,
+		anchor_node,
+		anchor_offset,
+		_speech_duration_sec,
+		event_key,
+		_speech_cooldown_sec
+	)
 
 
 func _on_balance_changed(

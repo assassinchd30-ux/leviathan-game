@@ -20,6 +20,7 @@ var chop_duration_sec: float = 2.0
 var carry_capacity: int = 10
 var lumber_payout_per_trip: int = 10
 var chop_interact_distance: float = 40.0
+var speed_multiplier: float = 1.0
 
 var state: WorkerState = WorkerState.EXITING_RAMP
 var carried_lumber: int = 0
@@ -241,6 +242,10 @@ func _clear_tree_assignment() -> void:
 	_chop_swing_phase = 0.0
 
 
+func set_speed_multiplier(mult: float) -> void:
+	speed_multiplier = clampf(mult, 0.25, 2.0)
+
+
 func _process(delta: float) -> void:
 	if state == WorkerState.CHOPPING:
 		_process_chopping(delta)
@@ -253,7 +258,7 @@ func _process(delta: float) -> void:
 	var target: Vector2 = _waypoints[0]
 	var to_target: Vector2 = target - global_position
 	var dist: float = to_target.length()
-	var step: float = walk_speed * delta
+	var step: float = walk_speed * speed_multiplier * delta
 
 	if absf(to_target.x) > 1.0:
 		_facing_dir = 1.0 if to_target.x >= 0.0 else -1.0
@@ -267,7 +272,7 @@ func _process(delta: float) -> void:
 	else:
 		global_position += (to_target / dist) * step
 
-	_step_phase = fmod(_step_phase + delta * 11.0, TAU)
+	_step_phase = fmod(_step_phase + delta * 11.0 * speed_multiplier, TAU)
 	queue_redraw()
 
 
@@ -277,9 +282,9 @@ func _process_chopping(delta: float) -> void:
 		ready_for_task.emit(self)
 		return
 
-	_chop_elapsed += delta
+	_chop_elapsed += delta * speed_multiplier
 	var prev_phase: float = _chop_swing_phase
-	_chop_swing_phase = fmod(_chop_swing_phase + delta * 10.5, TAU)
+	_chop_swing_phase = fmod(_chop_swing_phase + delta * 10.5 * speed_multiplier, TAU)
 	if _chop_swing_phase < prev_phase:
 		AudioManager.play_sfx("axe_chop")
 	queue_redraw()
