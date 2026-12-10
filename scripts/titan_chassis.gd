@@ -955,6 +955,78 @@ func tick_turrets(
 			bldg.tick_turret(delta, enemy_units, enemy_titan, vfx_layer, Callable(self, "_consume_turret_ammo"))
 
 
+func tick_building_repairs(delta: float) -> void:
+	var any_recovered: bool = false
+	for bldg in _placed_buildings:
+		if is_instance_valid(bldg):
+			if bldg.tick_repair(delta):
+				any_recovered = true
+	if any_recovered:
+		_kick_idle_buildings()
+
+
+func get_deck_tactical_profile() -> Dictionary:
+	var port_sponsons: int = 0
+	var stbd_sponsons: int = 0
+	var heavy_armories: int = 0
+	var economy_buildings: int = 0
+	for bldg in _placed_buildings:
+		if not is_instance_valid(bldg):
+			continue
+		if not bldg.sponson_id.is_empty():
+			if bldg.sponson_side == "port":
+				port_sponsons += 1
+			else:
+				stbd_sponsons += 1
+		elif bldg.building_id == "heavy_armory":
+			heavy_armories += 1
+		elif bldg.building_id in ["sawmill", "granary_stockpile", "poultry_coop", "mess_kitchen", "smeltery"]:
+			economy_buildings += 1
+	return {
+		"port_sponsons": port_sponsons,
+		"stbd_sponsons": stbd_sponsons,
+		"heavy_armories": heavy_armories,
+		"economy_buildings": economy_buildings,
+		"furnace_tier": furnace_tier,
+		"anchored": anchor_state == AnchorState.ANCHORED,
+		"low_coal": coal < max_coal * 0.35,
+		"low_food": food < max_food * 0.30,
+	}
+
+
+func find_exposed_deck_building(from_world_pos: Vector2) -> DeckBuilding:
+	# Prioritize high-value exposed deck economy structures (Sawmills, Granaries, Coops, Kitchens)
+	var best_priority: DeckBuilding = null
+	var best_priority_d2: float = INF
+	var best_any: DeckBuilding = null
+	var best_any_d2: float = INF
+	for bldg in _placed_buildings:
+		if not is_instance_valid(bldg) or bldg.is_disabled or bldg.is_turret:
+			continue
+		var d2: float = from_world_pos.distance_squared_to(bldg.global_position)
+		if bldg.building_id in ["sawmill", "granary_stockpile", "poultry_coop", "mess_kitchen"]:
+			if d2 < best_priority_d2:
+				best_priority_d2 = d2
+				best_priority = bldg
+		if d2 < best_any_d2:
+			best_any_d2 = d2
+			best_any = bldg
+	return best_priority if best_priority != null else best_any
+
+
+func find_active_sponson_target(from_world_pos: Vector2) -> DeckBuilding:
+	var best: DeckBuilding = null
+	var best_d2: float = INF
+	for bldg in _placed_buildings:
+		if not is_instance_valid(bldg) or bldg.is_disabled or not bldg.is_turret:
+			continue
+		var d2: float = from_world_pos.distance_squared_to(bldg.global_position)
+		if d2 < best_d2:
+			best_d2 = d2
+			best = bldg
+	return best
+
+
 func _consume_turret_ammo(coal_cost: float, steel_cost: int) -> bool:
 	if coal < coal_cost or steel < steel_cost:
 		return false
@@ -1255,7 +1327,7 @@ func _emit_crew_economy() -> void:
 
 func _kick_idle_buildings() -> void:
 	for bldg in _placed_buildings:
-		if not is_instance_valid(bldg) or bldg.is_producing or bldg.is_turret or bldg.is_utility:
+		if not is_instance_valid(bldg) or bldg.is_producing or bldg.is_turret or bldg.is_utility or bldg.is_disabled:
 			continue
 
 		if bldg.building_id == "sawmill":

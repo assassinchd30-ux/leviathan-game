@@ -118,6 +118,17 @@ func get_default_state() -> Dictionary:
 			"rates": {},
 			"refresh_timer": 35.0,
 		},
+		"director": {
+			"expedition_day": 1,
+			"day_elapsed_sec": 0.0,
+			"active_doctrine_id": "",
+			"active_doctrine_name": "",
+			"scout_warning_active": false,
+			"scout_warning_timer": 0.0,
+			"scout_direction_label": "East",
+			"scout_spawn_dir": [1.0, -0.22],
+			"pending_doctrine_id": "",
+		},
 		"diplomacy": {
 			"reputations": {},
 			"raided_outposts": [],
@@ -262,6 +273,7 @@ func get_slot_summary(slot_id: String) -> Dictionary:
 
 	var titan: Dictionary = data.get("titan", {}) as Dictionary
 	var story: Dictionary = data.get("story", {}) as Dictionary
+	var director: Dictionary = data.get("director", {}) as Dictionary
 	return {
 		"exists": true,
 		"slot_id": slot_id,
@@ -270,6 +282,7 @@ func get_slot_summary(slot_id: String) -> Dictionary:
 		"saved_at": str(data.get("saved_at", "Unknown")),
 		"biome": str(data.get("biome", default_biome)),
 		"sector_index": int(data.get("sector_index", 0)),
+		"expedition_day": maxi(1, int(director.get("expedition_day", 1))),
 		"coal": ceili(float(titan.get("coal", 0.0))),
 		"lumber": int(titan.get("lumber", 0)),
 		"planks": int(titan.get("planks", 0)),

@@ -6,6 +6,7 @@ const CREW_ECONOMY_CONFIG_PATH: String = "res://data/crew_economy_config.json"
 const DIPLOMACY_CONFIG_PATH: String = "res://data/diplomacy_upgrades_config.json"
 const STORY_CONFIG_PATH: String = "res://data/campaign_story_config.json"
 const LOGISTICS_CONFIG_PATH: String = "res://data/logistics_housing_config.json"
+const AI_DIRECTOR_CONFIG_PATH: String = "res://data/ai_director_config.json"
 
 @onready var _background: ColorRect = $BackgroundLayer/Background
 @onready var _forest_ground: TimberForestGround = $World/TimberForestGround
@@ -39,7 +40,10 @@ const LOGISTICS_CONFIG_PATH: String = "res://data/logistics_housing_config.json"
 @onready var _balance_status_label: Label = $HudLayer/SafeAreaMargin/TopCenterHud/BalancePanel/BalanceVBox/BalanceHeader/BalanceStatusLabel
 @onready var _starboard_weight_label: Label = $HudLayer/SafeAreaMargin/TopCenterHud/BalancePanel/BalanceVBox/BalanceHeader/StarboardWeightLabel
 @onready var _balance_meter_bar: BalanceMeterBar = $HudLayer/SafeAreaMargin/TopCenterHud/BalancePanel/BalanceVBox/BalanceMeterBar
-@onready var _sector_banner_label: Label = $HudLayer/SafeAreaMargin/TopCenterHud/SectorBannerPanel/SectorBannerLabel
+@onready var _day_badge_label: Label = $HudLayer/SafeAreaMargin/TopCenterHud/TopCenterStatusRow/DayBadgePanel/DayBadgeLabel
+@onready var _sector_banner_label: Label = $HudLayer/SafeAreaMargin/TopCenterHud/TopCenterStatusRow/SectorBannerPanel/SectorBannerLabel
+@onready var _scout_alert_panel: PanelContainer = $HudLayer/SafeAreaMargin/TopCenterHud/ScoutAlertPanel
+@onready var _scout_alert_label: Label = $HudLayer/SafeAreaMargin/TopCenterHud/ScoutAlertPanel/ScoutAlertLabel
 @onready var _market_button: Button = $HudLayer/SafeAreaMargin/TopRightHud/TopRightRow/MarketButton
 @onready var _comms_toggle_button: Button = $HudLayer/SafeAreaMargin/TopRightHud/TopRightRow/CommsToggleButton
 @onready var _radar_toggle_button: Button = $HudLayer/SafeAreaMargin/TopRightHud/TopRightRow/RadarToggleButton
@@ -135,6 +139,35 @@ var _market_min_mult: float = 0.75
 var _market_max_mult: float = 1.35
 var _market_sell_ratio: float = 0.78
 
+var _director_config: Dictionary = {}
+var _doctrines: Dictionary = {}
+var _expedition_day: int = 1
+var _day_duration_sec: float = 65.0
+var _day_elapsed_sec: float = 0.0
+var _scout_warning_lead_sec: float = 15.0
+var _day_hp_scale: float = 0.22
+var _day_armor_scale: float = 0.06
+var _max_armor_reduction: float = 0.38
+var _squad_bonus_interval: int = 2
+var _max_bonus_squad: int = 3
+var _unit_hp_scale: float = 0.12
+var _unit_dmg_scale: float = 0.08
+var _cf_range: float = 1750.0
+var _cf_cooldown: float = 3.2
+var _cf_base_dmg: int = 22
+var _cf_dmg_per_day: int = 4
+var _building_repair_sec: float = 12.0
+var _defender_leash_px: float = 270.0
+
+var _active_doctrine_id: String = ""
+var _active_doctrine_name: String = ""
+var _scout_warning_active: bool = false
+var _scout_warning_timer: float = 0.0
+var _scout_direction_label: String = "East"
+var _scout_spawn_dir: Vector2 = Vector2(1.0, -0.22)
+var _pending_doctrine_id: String = ""
+var _scout_pulse_phase: float = 0.0
+
 var _diplomacy_config: Dictionary = {}
 var _rep_tiers: Array[Dictionary] = []
 var _rep_min: int = -100
@@ -204,6 +237,7 @@ func _ready() -> void:
 	_load_diplomacy_config()
 	_load_story_config()
 	_load_market_config()
+	_load_director_config()
 
 	_background.color = _deck_grid.background_color
 	_tile_coord_label.add_theme_color_override("font_color", _deck_grid.label_text_color)
@@ -324,6 +358,7 @@ func _ready() -> void:
 
 	_mute_button.set_muted_visual(AudioManager.is_muted)
 	_status_alert_panel.visible = false
+	_scout_alert_panel.visible = false
 	_hail_outpost_button.visible = false
 	_fire_harpoons_button.visible = false
 	_build_drawer_panel.visible = false
@@ -343,6 +378,7 @@ func _ready() -> void:
 	_refresh_floor_selector()
 	_update_squad_dock_labels()
 	_update_logistics_hud()
+	_update_day_badge()
 	_on_active_tile_changed(_deck_grid.active_tile)
 	_on_coal_changed(_titan_chassis.coal, _titan_chassis.max_coal)
 	_on_lumber_changed(_titan_chassis.lumber)
@@ -504,6 +540,8 @@ func _build_radar_snapshot() -> Dictionary:
 		"outpost_pos": outpost.global_position if outpost_active else Vector2.ZERO,
 		"outpost_color": outpost.accent_color if outpost_active else Color("#C88A6B"),
 		"outpost_raided": _is_outpost_raided(outpost.outpost_id) if outpost_active else false,
+		"scout_warning_active": _scout_warning_active,
+		"scout_spawn_dir": _scout_spawn_dir,
 		"nodes": _forest_ground.get_radar_nodes(),
 	}
 
@@ -1492,9 +1530,12 @@ func _transition_to_sector_index(target_index: int, is_loop: bool = false) -> vo
 
 	_rival_spawned = false
 	_battle_active = false
+	_scout_warning_active = false
+	_scout_warning_timer = 0.0
 	_gateway_prompt_dismissed = false
 	_fire_harpoons_button.visible = false
-	_summon_rival_button.text = "Summon Rival"
+	_refresh_scout_alert_banner()
+	_update_day_badge()
 	_destination_marker.hide_marker()
 
 	var next_cfg: Dictionary = _forest_ground.load_sector(target_index, _ysort_layer)
@@ -1819,6 +1860,187 @@ func _update_logistics_hud() -> void:
 		_market_button.modulate = Color(0.82, 0.78, 0.74, 0.65)
 
 
+func _load_director_config() -> void:
+	_director_config = _read_json_dict(AI_DIRECTOR_CONFIG_PATH)
+	var clock_raw: Variant = _director_config.get("day_clock", {})
+	var clock: Dictionary = clock_raw if clock_raw is Dictionary else {}
+	_expedition_day = maxi(1, int(clock.get("starting_day", 1)))
+	_day_duration_sec = maxf(20.0, float(clock.get("day_duration_sec", _day_duration_sec)))
+	_scout_warning_lead_sec = maxf(5.0, float(clock.get("scout_warning_lead_sec", _scout_warning_lead_sec)))
+	_day_hp_scale = maxf(0.0, float(clock.get("hp_scale_per_day", _day_hp_scale)))
+	_day_armor_scale = maxf(0.0, float(clock.get("armor_reduction_per_day", _day_armor_scale)))
+	_max_armor_reduction = clampf(float(clock.get("max_armor_reduction", _max_armor_reduction)), 0.0, 0.55)
+	_squad_bonus_interval = maxi(1, int(clock.get("squad_bonus_every_n_days", _squad_bonus_interval)))
+	_max_bonus_squad = maxi(0, int(clock.get("max_bonus_squad_units", _max_bonus_squad)))
+	_unit_hp_scale = maxf(0.0, float(clock.get("unit_hp_scale_per_day", _unit_hp_scale)))
+	_unit_dmg_scale = maxf(0.0, float(clock.get("unit_dmg_scale_per_day", _unit_dmg_scale)))
+
+	var cf_raw: Variant = _director_config.get("enemy_counterfire", {})
+	var cf: Dictionary = cf_raw if cf_raw is Dictionary else {}
+	_cf_range = maxf(600.0, float(cf.get("range_px", _cf_range)))
+	_cf_cooldown = maxf(1.2, float(cf.get("cooldown_sec", _cf_cooldown)))
+	_cf_base_dmg = maxi(6, int(cf.get("base_damage", _cf_base_dmg)))
+	_cf_dmg_per_day = maxi(0, int(cf.get("damage_per_day", _cf_dmg_per_day)))
+	_building_repair_sec = maxf(4.0, float(cf.get("building_repair_time_sec", _building_repair_sec)))
+	_defender_leash_px = maxf(120.0, float(cf.get("defender_engage_leash_px", _defender_leash_px)))
+
+	_doctrines.clear()
+	var doc_raw: Variant = _director_config.get("doctrines", {})
+	if doc_raw is Dictionary:
+		for dk in (doc_raw as Dictionary).keys():
+			var dv: Variant = (doc_raw as Dictionary)[dk]
+			if dv is Dictionary:
+				_doctrines[str(dk)] = (dv as Dictionary).duplicate(true)
+
+
+func _get_doctrine_cfg(doc_id: String) -> Dictionary:
+	if _doctrines.has(doc_id):
+		return _doctrines[doc_id] as Dictionary
+	return {
+		"id": "dreadnought_vanguard",
+		"name": "Dreadnought Vanguard",
+		"callout": "Balanced warband closing for full boarding assault",
+		"titan_hp_multiplier": 1.15,
+		"bonus_armor": 0.06,
+		"speed_multiplier": 1.0,
+		"counterfire_cooldown_multiplier": 1.0,
+		"initial_squad": ["vanguard", "rifleman", "breacher"],
+		"reinforce_pool": ["vanguard", "rifleman", "breacher"],
+	}
+
+
+func _update_day_badge() -> void:
+	_day_badge_label.text = "DAY %d" % _expedition_day
+	if _scout_warning_active:
+		_summon_rival_button.text = "Launch Raid Now"
+	else:
+		_summon_rival_button.text = "Next Day Raid"
+
+
+func _refresh_scout_alert_banner() -> void:
+	if not _scout_warning_active:
+		_scout_alert_panel.visible = false
+		return
+	var doc: Dictionary = _get_doctrine_cfg(_pending_doctrine_id)
+	var doc_name: String = str(doc.get("name", "Raider"))
+	_scout_alert_panel.visible = true
+	_scout_alert_label.text = "SCOUT ALERT (DAY %d): %s Warband from %s in %ds!" % [
+		_expedition_day,
+		doc_name,
+		_scout_direction_label,
+		maxi(1, ceili(_scout_warning_timer)),
+	]
+
+
+func _select_adaptive_doctrine() -> Dictionary:
+	var profile: Dictionary = _titan_chassis.get_deck_tactical_profile()
+	var port_sp: int = int(profile.get("port_sponsons", 0))
+	var stbd_sp: int = int(profile.get("stbd_sponsons", 0))
+	var armories: int = int(profile.get("heavy_armories", 0))
+	var f_tier: int = int(profile.get("furnace_tier", 1))
+	var is_anchored: bool = bool(profile.get("anchored", false))
+	var low_coal: bool = bool(profile.get("low_coal", false))
+	var low_food: bool = bool(profile.get("low_food", false))
+
+	var chosen_id: String = "dreadnought_vanguard"
+	var spawn_dir := Vector2(1.0, -0.22).normalized()
+	var dir_label: String = "East"
+
+	if armories >= 1 or f_tier >= 2:
+		chosen_id = "siege_breaker"
+	elif port_sp != stbd_sp or (port_sp + stbd_sp) > 0:
+		chosen_id = "flank_broadside"
+		# Target whichever flank (Port=West vs Starboard=East) has fewer mounted weapon sponsons!
+		if port_sp < stbd_sp:
+			spawn_dir = Vector2(-1.0, 0.22).normalized()
+			dir_label = "West (Port)"
+		elif stbd_sp < port_sp:
+			spawn_dir = Vector2(1.0, -0.22).normalized()
+			dir_label = "East (Starboard)"
+		else:
+			if _titan_chassis.global_position.x > 500.0:
+				spawn_dir = Vector2(-1.0, 0.22).normalized()
+				dir_label = "West (Port)"
+			else:
+				spawn_dir = Vector2(1.0, -0.22).normalized()
+				dir_label = "East (Starboard)"
+	elif is_anchored or low_coal or low_food:
+		chosen_id = "raider_harasser"
+	elif _expedition_day >= 3:
+		chosen_id = "dreadnought_vanguard"
+	else:
+		chosen_id = "raider_harasser"
+
+	if chosen_id != "flank_broadside":
+		if _titan_chassis.global_position.x > 500.0:
+			spawn_dir = Vector2(-1.0, -0.22).normalized()
+			dir_label = "West"
+		else:
+			spawn_dir = Vector2(1.0, -0.22).normalized()
+			dir_label = "East"
+
+	return {
+		"doctrine_id": chosen_id,
+		"spawn_dir": spawn_dir,
+		"dir_label": dir_label,
+	}
+
+
+func _begin_scout_warning() -> void:
+	var plan: Dictionary = _select_adaptive_doctrine()
+	_pending_doctrine_id = str(plan.get("doctrine_id", "dreadnought_vanguard"))
+	_scout_spawn_dir = plan.get("spawn_dir", Vector2(1.0, -0.22)) as Vector2
+	_scout_direction_label = str(plan.get("dir_label", "East"))
+	_scout_warning_active = true
+	_scout_warning_timer = _scout_warning_lead_sec
+	_rival_spawned = true
+
+	var doc: Dictionary = _get_doctrine_cfg(_pending_doctrine_id)
+	AudioManager.play_sfx("harpoon_lock")
+	_refresh_scout_alert_banner()
+	_update_day_badge()
+	_show_status_alert("Day %d: %s — %s" % [
+		_expedition_day,
+		str(doc.get("name", "Warband")),
+		str(doc.get("callout", "Prepare defenses!")),
+	])
+	_on_crew_speech_event("rival_spotted")
+	if _radar_drawer_panel.visible:
+		_radar_minimap.refresh_now()
+
+
+func _tick_expedition_day_and_director(delta: float) -> void:
+	_titan_chassis.tick_building_repairs(delta)
+
+	# Advance Expedition Day clock continuously while active
+	_day_elapsed_sec += delta
+	if _day_elapsed_sec >= _day_duration_sec:
+		_day_elapsed_sec -= _day_duration_sec
+		_expedition_day += 1
+		_update_day_badge()
+		if _enemy_titan == null and not _scout_warning_active:
+			_begin_scout_warning()
+		else:
+			_show_status_alert("Expedition Day %d — Raiders grow stronger!" % _expedition_day)
+
+	# Initial patrol countdown triggers a Scout Warning rather than a silent spawn
+	if not _rival_spawned and not _scout_warning_active and _enemy_titan == null:
+		_auto_spawn_timer -= delta
+		if _auto_spawn_timer <= 0.0:
+			_begin_scout_warning()
+
+	if _scout_warning_active:
+		_scout_pulse_phase = fmod(_scout_pulse_phase + delta * 5.2, TAU)
+		_scout_alert_panel.modulate = Color(1.0, 0.88 + 0.12 * sin(_scout_pulse_phase), 0.88 + 0.12 * sin(_scout_pulse_phase), 1.0)
+		_scout_warning_timer -= delta
+		if _scout_warning_timer <= 0.0:
+			_scout_warning_active = false
+			_scout_alert_panel.visible = false
+			_spawn_rival_titan(_pending_doctrine_id, _scout_spawn_dir)
+		else:
+			_refresh_scout_alert_banner()
+
+
 func _process(delta: float) -> void:
 	if get_tree().paused or _pause_overlay.visible or _outpost_overlay.visible or _market_overlay.visible:
 		return
@@ -1838,11 +2060,7 @@ func _process(delta: float) -> void:
 	_update_outpost_proximity()
 	_tick_allied_tribute(delta)
 	_tick_market_rates(delta)
-
-	if not _rival_spawned:
-		_auto_spawn_timer -= delta
-		if _auto_spawn_timer <= 0.0:
-			_spawn_rival_titan()
+	_tick_expedition_day_and_director(delta)
 
 	_update_harpoon_range_check()
 	_titan_chassis.tick_turrets(delta, _enemy_units, _enemy_titan, _combat_vfx)
@@ -1945,13 +2163,13 @@ func _build_slot_row(summary: Dictionary, is_save_mode: bool) -> PanelContainer:
 	detail_lbl.add_theme_font_size_override("font_size", 15)
 	detail_lbl.add_theme_color_override("font_color", Color("#F4EFE6", 0.85 if exists else 0.45))
 	if exists:
-		detail_lbl.text = "Coal %d | L %d | P %d | O %d | S %d | Rel %d | Core T%d | F%d | M %d%%" % [
+		detail_lbl.text = "Day %d | Coal %d | L %d | P %d | O %d | S %d | Core T%d | F%d | M %d%%" % [
+			int(summary.get("expedition_day", 1)),
 			int(summary.get("coal", 0)),
 			int(summary.get("lumber", 0)),
 			int(summary.get("planks", 0)),
 			int(summary.get("ore", 0)),
 			int(summary.get("steel", 0)),
-			int(summary.get("relics", 0)),
 			int(summary.get("furnace_tier", 1)),
 			int(summary.get("unlocked_floors", 1)),
 			int(summary.get("morale", 75)),
@@ -2069,6 +2287,17 @@ func _serialize_game_state() -> Dictionary:
 			"rates": _market_rates.duplicate(true),
 			"refresh_timer": _market_refresh_timer,
 		},
+		"director": {
+			"expedition_day": _expedition_day,
+			"day_elapsed_sec": _day_elapsed_sec,
+			"active_doctrine_id": _active_doctrine_id,
+			"active_doctrine_name": _active_doctrine_name,
+			"scout_warning_active": _scout_warning_active,
+			"scout_warning_timer": _scout_warning_timer,
+			"scout_direction_label": _scout_direction_label,
+			"scout_spawn_dir": [_scout_spawn_dir.x, _scout_spawn_dir.y],
+			"pending_doctrine_id": _pending_doctrine_id,
+		},
 		"diplomacy": {
 			"reputations": _outpost_reputations.duplicate(true),
 			"raided_outposts": raided_arr,
@@ -2137,6 +2366,35 @@ func _restore_game_state(data: Dictionary) -> void:
 		if r_raw is Dictionary:
 			for rk in (r_raw as Dictionary).keys():
 				_market_rates[str(rk)] = clampf(float((r_raw as Dictionary)[rk]), _market_min_mult, _market_max_mult)
+
+	# 0a2. Restore Expedition Day Clock, Active AI Director Doctrine & Pending Scout Alert
+	_expedition_day = 1
+	_day_elapsed_sec = 0.0
+	_active_doctrine_id = ""
+	_active_doctrine_name = ""
+	_scout_warning_active = false
+	_scout_warning_timer = 0.0
+	_scout_direction_label = "East"
+	_scout_spawn_dir = Vector2(1.0, -0.22).normalized()
+	_pending_doctrine_id = ""
+	var dir_raw: Variant = data.get("director", {})
+	if dir_raw is Dictionary:
+		var d_dict: Dictionary = dir_raw as Dictionary
+		_expedition_day = maxi(1, int(d_dict.get("expedition_day", 1)))
+		_day_elapsed_sec = clampf(float(d_dict.get("day_elapsed_sec", 0.0)), 0.0, _day_duration_sec)
+		_active_doctrine_id = str(d_dict.get("active_doctrine_id", ""))
+		_active_doctrine_name = str(d_dict.get("active_doctrine_name", ""))
+		_scout_warning_active = bool(d_dict.get("scout_warning_active", false))
+		_scout_warning_timer = maxf(0.0, float(d_dict.get("scout_warning_timer", 0.0)))
+		_scout_direction_label = str(d_dict.get("scout_direction_label", "East"))
+		_pending_doctrine_id = str(d_dict.get("pending_doctrine_id", ""))
+		var sd_raw: Variant = d_dict.get("scout_spawn_dir", [1.0, -0.22])
+		if sd_raw is Array and (sd_raw as Array).size() >= 2:
+			var s_arr: Array = sd_raw as Array
+			var s_vec := Vector2(float(s_arr[0]), float(s_arr[1]))
+			_scout_spawn_dir = s_vec.normalized() if s_vec.length_squared() > 0.01 else Vector2(1.0, -0.22).normalized()
+	_update_day_badge()
+	_refresh_scout_alert_banner()
 
 	# 0. Restore Rival Culture Outpost reputations, raided flags, and escort claims
 	_load_diplomacy_config()
@@ -2254,9 +2512,6 @@ func _restore_game_state(data: Dictionary) -> void:
 		_enemy_titan.setup(_enemy_config, _titan_chassis)
 		_enemy_titan.restore_state(e_dict)
 		_enemy_titan.furnace_destroyed.connect(_on_enemy_furnace_destroyed)
-		_summon_rival_button.text = "Reset Rival"
-	else:
-		_summon_rival_button.text = "Summon Rival"
 
 	var bridge_raw: Variant = combat.get("harpoon_bridge", {})
 	if bridge_raw is Dictionary and _enemy_titan != null:
@@ -2297,6 +2552,8 @@ func _restore_game_state(data: Dictionary) -> void:
 	_radar_toggle_button.set_pressed_no_signal(radar_open)
 	_radar_toggle_button.text = "Radar  ▲" if radar_open else "Radar  ▼"
 	_radar_minimap.set_active(radar_open)
+	_update_day_badge()
+	_refresh_scout_alert_banner()
 	_update_logistics_hud()
 
 
@@ -2312,6 +2569,12 @@ func _restore_combat_unit(u_dict: Dictionary, team: CombatUnit.Team) -> void:
 		unit.global_position = Vector2(float(arr[0]), float(arr[1]))
 	_combat_layer.add_child(unit)
 	unit.setup(u_type, team, cfg, _combat_colors)
+	if team == CombatUnit.Team.ENEMY:
+		var day_idx: int = maxi(0, _expedition_day - 1)
+		unit.apply_day_scaling(
+			1.0 + float(day_idx) * _unit_hp_scale,
+			1.0 + float(day_idx) * _unit_dmg_scale
+		)
 	unit.current_hp = clampi(int(u_dict.get("current_hp", unit.max_hp)), 1, unit.max_hp)
 	unit.died.connect(_on_combat_unit_died)
 	unit.queue_redraw()
@@ -2351,14 +2614,24 @@ func _update_harpoon_range_check() -> void:
 
 
 func _tick_combat(delta: float) -> void:
+	if _enemy_titan != null and is_instance_valid(_enemy_titan):
+		var disabled_sponson: DeckBuilding = _enemy_titan.tick_counterfire(delta, _titan_chassis, _combat_vfx)
+		if disabled_sponson != null:
+			_show_status_alert("%s suppressed — repairing (%ds)!" % [disabled_sponson.display_name, int(round(_building_repair_sec))])
+
 	var bridge_ready: bool = _battle_active and _harpoon_bridge.is_bridge_ready() and _enemy_titan != null and is_instance_valid(_enemy_titan)
 
 	if bridge_ready:
+		var day_bonus_cap: int = mini(_max_bonus_squad, (_expedition_day - 1) / maxi(1, _squad_bonus_interval))
+		var effective_max_enemies: int = _max_active_enemies + day_bonus_cap
 		_enemy_reinforce_timer -= delta * _sector_reinforce_mult
 		if _enemy_reinforce_timer <= 0.0:
 			_enemy_reinforce_timer = _enemy_reinforce_interval_sec
-			if _enemy_units.size() < _max_active_enemies:
-				var reinforce_type: String = "vanguard" if (_enemy_units.size() % 2 == 0) else "rifleman"
+			if _enemy_units.size() < effective_max_enemies:
+				var doc: Dictionary = _get_doctrine_cfg(_active_doctrine_id)
+				var pool_raw: Variant = doc.get("reinforce_pool", ["vanguard", "rifleman"])
+				var pool: Array = pool_raw as Array if (pool_raw is Array and not (pool_raw as Array).is_empty()) else ["vanguard", "rifleman"]
+				var reinforce_type: String = str(pool[_enemy_units.size() % pool.size()])
 				_spawn_enemy_unit(reinforce_type, _enemy_units.size())
 
 	var p_entry: Vector2 = _harpoon_bridge.get_player_bridge_entry_world() if bridge_ready else Vector2.ZERO
@@ -2368,6 +2641,7 @@ func _tick_combat(delta: float) -> void:
 
 	var enemy_furnace_cb: Callable = Callable(_enemy_titan, "take_furnace_damage") if bridge_ready else Callable()
 	var player_furnace_cb: Callable = Callable(_titan_chassis, "take_furnace_damage")
+	var exposed_bldg_cb: Callable = Callable(_titan_chassis, "find_exposed_deck_building")
 
 	for unit in _player_units.duplicate():
 		if not is_instance_valid(unit) or unit.is_dead:
@@ -2399,7 +2673,10 @@ func _tick_combat(delta: float) -> void:
 			e_entry,
 			player_furnace_pos,
 			player_furnace_cb,
-			_combat_vfx
+			_combat_vfx,
+			exposed_bldg_cb,
+			_defender_leash_px,
+			_building_repair_sec
 		)
 
 
@@ -2411,15 +2688,26 @@ func _on_mute_button_pressed() -> void:
 
 
 func _on_summon_rival_pressed() -> void:
-	if _battle_result_overlay.visible or _pause_overlay.visible:
+	if _battle_result_overlay.visible or _pause_overlay.visible or _outpost_overlay.visible or _market_overlay.visible:
 		return
 	AudioManager.play_sfx("ui_click")
-	_spawn_rival_titan()
+	if _scout_warning_active:
+		# Second tap during warning launches the warband immediately for fast testing
+		_scout_warning_active = false
+		_scout_warning_timer = 0.0
+		_scout_alert_panel.visible = false
+		_spawn_rival_titan(_pending_doctrine_id, _scout_spawn_dir)
+		return
+	_expedition_day += 1
+	_day_elapsed_sec = 0.0
+	_begin_scout_warning()
 
 
-func _spawn_rival_titan() -> void:
+func _spawn_rival_titan(doctrine_override_id: String = "", spawn_dir_override: Vector2 = Vector2.ZERO) -> void:
 	_rival_spawned = true
 	_battle_active = false
+	_scout_warning_active = false
+	_scout_alert_panel.visible = false
 	_clear_enemy_units()
 	_combat_vfx.clear_all()
 
@@ -2433,25 +2721,59 @@ func _spawn_rival_titan() -> void:
 		_enemy_titan.queue_free()
 		_enemy_titan = null
 
-	var spawn_dir := Vector2(1.0, -0.22).normalized()
-	if _titan_chassis.global_position.x > 500.0:
-		spawn_dir = Vector2(-1.0, -0.22).normalized()
+	var doc_id: String = doctrine_override_id
+	var spawn_dir: Vector2 = spawn_dir_override
+	if doc_id.is_empty() or spawn_dir.length_squared() < 0.01:
+		var plan: Dictionary = _select_adaptive_doctrine()
+		if doc_id.is_empty():
+			doc_id = str(plan.get("doctrine_id", "dreadnought_vanguard"))
+		if spawn_dir.length_squared() < 0.01:
+			spawn_dir = plan.get("spawn_dir", Vector2(1.0, -0.22)) as Vector2
+	spawn_dir = spawn_dir.normalized()
+
+	var doc: Dictionary = _get_doctrine_cfg(doc_id)
+	_active_doctrine_id = doc_id
+	_active_doctrine_name = str(doc.get("name", "Warband"))
+
+	var day_steps: int = maxi(0, _expedition_day - 1)
+	var hp_scale: float = (1.0 + float(day_steps) * _day_hp_scale) * float(doc.get("titan_hp_multiplier", 1.0))
+	var scaled_hp: int = maxi(200, int(round(float(_enemy_furnace_max_hp) * hp_scale)))
+	var armor_val: float = minf(_max_armor_reduction, float(day_steps) * _day_armor_scale + float(doc.get("bonus_armor", 0.0)))
+	var speed_mult: float = float(doc.get("speed_multiplier", 1.0))
+	var cf_cd: float = _cf_cooldown * float(doc.get("counterfire_cooldown_multiplier", 1.0))
+	var cf_dmg: int = _cf_base_dmg + day_steps * _cf_dmg_per_day
 
 	var spawn_pos: Vector2 = _titan_chassis.global_position + spawn_dir * _patrol_spawn_distance
 	_enemy_titan = EnemyTitan.new()
 	_enemy_titan.global_position = spawn_pos
 	_ysort_layer.add_child(_enemy_titan)
 	_enemy_titan.setup(_enemy_config, _titan_chassis)
-	_enemy_titan.set_furnace_max_hp(_enemy_furnace_max_hp)
+	_enemy_titan.apply_director_profile(
+		_expedition_day,
+		_active_doctrine_id,
+		_active_doctrine_name,
+		scaled_hp,
+		armor_val,
+		speed_mult,
+		_cf_range,
+		cf_cd,
+		cf_dmg,
+		_building_repair_sec
+	)
 	_enemy_titan.furnace_destroyed.connect(_on_enemy_furnace_destroyed)
 
-	_summon_rival_button.text = "Reset Rival"
-	_show_status_alert("Rival Titan approaching!")
+	_update_day_badge()
+	_show_status_alert("Day %d %s Titan incoming (%d HP, %d%% Armor)!" % [
+		_expedition_day,
+		_active_doctrine_name,
+		scaled_hp,
+		int(round(armor_val * 100.0)),
+	])
 	_on_crew_speech_event("rival_spotted")
 
 
 func _on_fire_harpoons_pressed() -> void:
-	if _enemy_titan == null or not is_instance_valid(_enemy_titan) or _pause_overlay.visible or _outpost_overlay.visible:
+	if _enemy_titan == null or not is_instance_valid(_enemy_titan) or _pause_overlay.visible or _outpost_overlay.visible or _market_overlay.visible:
 		return
 	if _harpoon_bridge.state != HarpoonBridge.GrappleState.IDLE:
 		return
@@ -2471,8 +2793,14 @@ func _on_bridge_locked() -> void:
 	_fire_harpoons_button.text = "Harpoons Locked"
 	_fire_harpoons_button.disabled = true
 
-	for i in range(_initial_enemy_squad.size()):
-		_spawn_enemy_unit(_initial_enemy_squad[i], i)
+	var doc: Dictionary = _get_doctrine_cfg(_active_doctrine_id)
+	var sq_raw: Variant = doc.get("initial_squad", _initial_enemy_squad)
+	var sq_list: Array = sq_raw as Array if (sq_raw is Array and not (sq_raw as Array).is_empty()) else _initial_enemy_squad
+	var bonus_cnt: int = mini(_max_bonus_squad, (_expedition_day - 1) / maxi(1, _squad_bonus_interval))
+	var total_spawns: int = sq_list.size() + bonus_cnt
+	for i in range(total_spawns):
+		var u_type: String = str(sq_list[i % sq_list.size()])
+		_spawn_enemy_unit(u_type, i)
 
 	# Allied sector outpost sends an escort defender to reinforce the boarding assault
 	var o_cfg: Dictionary = _forest_ground.get_active_outpost_config()
@@ -2487,7 +2815,7 @@ func _on_bridge_locked() -> void:
 			_show_status_alert("Boarding Bridge locked — Allied %s escort joined!" % str(o_cfg.get("short_name", "Outpost")))
 			return
 
-	_show_status_alert("Boarding Bridge locked — deploy squad!")
+	_show_status_alert("Boarding Bridge locked (%s) — deploy squad!" % _active_doctrine_name)
 
 
 func _on_recruit_pressed(unit_type: String) -> void:
@@ -2551,6 +2879,9 @@ func _spawn_enemy_unit(unit_type: String, slot_index: int) -> void:
 	unit.global_position = furnace_pos + offset
 	_combat_layer.add_child(unit)
 	unit.setup(unit_type, CombatUnit.Team.ENEMY, cfg, _combat_colors)
+	var day_steps: int = maxi(0, _expedition_day - 1)
+	if day_steps > 0:
+		unit.apply_day_scaling(1.0 + float(day_steps) * _unit_hp_scale, 1.0 + float(day_steps) * _unit_dmg_scale)
 	unit.died.connect(_on_combat_unit_died)
 	_enemy_units.append(unit)
 
@@ -2604,7 +2935,7 @@ func _on_enemy_furnace_destroyed() -> void:
 	_titan_chassis.set_grappled(false)
 	_titan_chassis.restore_furnace_hp()
 	_fire_harpoons_button.visible = false
-	_summon_rival_button.text = "Summon Rival"
+	_update_day_badge()
 
 	if _enemy_titan != null and is_instance_valid(_enemy_titan):
 		_enemy_titan.queue_free()
@@ -2662,8 +2993,11 @@ func _on_result_action_pressed() -> void:
 	_titan_chassis.restore_checkpoint_resources(_checkpoint_coal, _checkpoint_lumber, _checkpoint_planks)
 	_destination_marker.hide_marker()
 
+	_scout_warning_active = false
+	_scout_warning_timer = 0.0
 	_fire_harpoons_button.visible = false
-	_summon_rival_button.text = "Summon Rival"
+	_refresh_scout_alert_banner()
+	_update_day_badge()
 	_camera.focus_world_position(_deck_grid.get_grid_center_global(), false)
 	_show_status_alert("Restored from Checkpoint")
 

@@ -617,18 +617,50 @@ layout_mode = 2
 mouse_filter = 2
 script = ExtResource("8_balance")
 
-[node name="SectorBannerPanel" type="PanelContainer" parent="HudLayer/SafeAreaMargin/TopCenterHud"]
+[node name="TopCenterStatusRow" type="HBoxContainer" parent="HudLayer/SafeAreaMargin/TopCenterHud"]
 layout_mode = 2
 size_flags_horizontal = 4
 mouse_filter = 2
+theme_override_constants/separation = 6
+
+[node name="DayBadgePanel" type="PanelContainer" parent="HudLayer/SafeAreaMargin/TopCenterHud/TopCenterStatusRow"]
+layout_mode = 2
+mouse_filter = 2
 theme_override_styles/panel = SubResource("StyleBoxFlat_badge")
 
-[node name="SectorBannerLabel" type="Label" parent="HudLayer/SafeAreaMargin/TopCenterHud/SectorBannerPanel"]
+[node name="DayBadgeLabel" type="Label" parent="HudLayer/SafeAreaMargin/TopCenterHud/TopCenterStatusRow/DayBadgePanel"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.784314, 0.541176, 0.419608, 1)
+theme_override_font_sizes/font_size = 15
+text = "DAY 1"
+
+[node name="SectorBannerPanel" type="PanelContainer" parent="HudLayer/SafeAreaMargin/TopCenterHud/TopCenterStatusRow"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_badge")
+
+[node name="SectorBannerLabel" type="Label" parent="HudLayer/SafeAreaMargin/TopCenterHud/TopCenterStatusRow/SectorBannerPanel"]
 layout_mode = 2
 mouse_filter = 2
 theme_override_colors/font_color = Color(0.956863, 0.937255, 0.901961, 0.92)
 theme_override_font_sizes/font_size = 14
 text = "SECTOR 1 — TIMBER FOREST  •  Low Hazard"
+horizontal_alignment = 1
+
+[node name="ScoutAlertPanel" type="PanelContainer" parent="HudLayer/SafeAreaMargin/TopCenterHud"]
+visible = false
+layout_mode = 2
+size_flags_horizontal = 4
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_alert")
+
+[node name="ScoutAlertLabel" type="Label" parent="HudLayer/SafeAreaMargin/TopCenterHud/ScoutAlertPanel"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.956863, 0.937255, 0.901961, 1)
+theme_override_font_sizes/font_size = 16
+text = "SCOUT ALERT: Raider Warband approaching from East in 15s!"
 horizontal_alignment = 1
 
 [node name="TopRightHud" type="VBoxContainer" parent="HudLayer/SafeAreaMargin"]
@@ -645,13 +677,13 @@ mouse_filter = 2
 theme_override_constants/separation = 6
 
 [node name="MarketButton" type="Button" parent="HudLayer/SafeAreaMargin/TopRightHud/TopRightRow"]
-custom_minimum_size = Vector2(102, 54)
+custom_minimum_size = Vector2(96, 54)
 layout_mode = 2
 focus_mode = 0
 theme_override_colors/font_color = Color(0.956863, 0.937255, 0.901961, 1)
 theme_override_colors/font_hover_color = Color(0.956863, 0.937255, 0.901961, 1)
 theme_override_colors/font_pressed_color = Color(0.0784314, 0.0823529, 0.0941176, 1)
-theme_override_font_sizes/font_size = 17
+theme_override_font_sizes/font_size = 16
 theme_override_styles/normal = SubResource("StyleBoxFlat_btn_normal")
 theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
 theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_pressed")
@@ -659,7 +691,7 @@ theme_override_styles/disabled = SubResource("StyleBoxFlat_btn_disabled")
 text = "Market"
 
 [node name="CommsToggleButton" type="Button" parent="HudLayer/SafeAreaMargin/TopRightHud/TopRightRow"]
-custom_minimum_size = Vector2(118, 54)
+custom_minimum_size = Vector2(110, 54)
 layout_mode = 2
 focus_mode = 0
 toggle_mode = true
@@ -667,14 +699,14 @@ theme_override_colors/font_color = Color(0.956863, 0.937255, 0.901961, 1)
 theme_override_colors/font_hover_color = Color(0.956863, 0.937255, 0.901961, 1)
 theme_override_colors/font_pressed_color = Color(0.0784314, 0.0823529, 0.0941176, 1)
 theme_override_colors/font_hover_pressed_color = Color(0.0784314, 0.0823529, 0.0941176, 1)
-theme_override_font_sizes/font_size = 17
+theme_override_font_sizes/font_size = 16
 theme_override_styles/normal = SubResource("StyleBoxFlat_btn_normal")
 theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
 theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_pressed")
 text = "Comms"
 
 [node name="RadarToggleButton" type="Button" parent="HudLayer/SafeAreaMargin/TopRightHud/TopRightRow"]
-custom_minimum_size = Vector2(108, 54)
+custom_minimum_size = Vector2(104, 54)
 layout_mode = 2
 focus_mode = 0
 toggle_mode = true
@@ -682,25 +714,25 @@ theme_override_colors/font_color = Color(0.956863, 0.937255, 0.901961, 1)
 theme_override_colors/font_hover_color = Color(0.956863, 0.937255, 0.901961, 1)
 theme_override_colors/font_pressed_color = Color(0.0784314, 0.0823529, 0.0941176, 1)
 theme_override_colors/font_hover_pressed_color = Color(0.0784314, 0.0823529, 0.0941176, 1)
-theme_override_font_sizes/font_size = 17
+theme_override_font_sizes/font_size = 16
 theme_override_styles/normal = SubResource("StyleBoxFlat_btn_normal")
 theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
 theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_pressed")
 text = "Radar  ▼"
 
 [node name="SummonRivalButton" type="Button" parent="HudLayer/SafeAreaMargin/TopRightHud/TopRightRow"]
-custom_minimum_size = Vector2(142, 54)
+custom_minimum_size = Vector2(148, 54)
 layout_mode = 2
 focus_mode = 0
 theme_override_colors/font_color = Color(0.956863, 0.937255, 0.901961, 1)
 theme_override_colors/font_hover_color = Color(0.956863, 0.937255, 0.901961, 1)
 theme_override_colors/font_pressed_color = Color(0.0784314, 0.0823529, 0.0941176, 1)
-theme_override_font_sizes/font_size = 17
+theme_override_font_sizes/font_size = 16
 theme_override_styles/normal = SubResource("StyleBoxFlat_btn_normal")
 theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
 theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_pressed")
 theme_override_styles/disabled = SubResource("StyleBoxFlat_btn_disabled")
-text = "Summon Rival"
+text = "Next Day Raid"
 
 [node name="MuteButton" type="Button" parent="HudLayer/SafeAreaMargin/TopRightHud/TopRightRow"]
 custom_minimum_size = Vector2(54, 54)

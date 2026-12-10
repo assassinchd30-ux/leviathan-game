@@ -16,6 +16,8 @@ var _outpost_active: bool = false
 var _outpost_pos: Vector2 = Vector2.ZERO
 var _outpost_color: Color = Color("#C88A6B")
 var _outpost_raided: bool = false
+var _scout_warning_active: bool = false
+var _scout_spawn_dir: Vector2 = Vector2.RIGHT
 var _nodes: Array[Dictionary] = []
 
 var _data_provider: Callable = Callable()
@@ -58,6 +60,9 @@ func refresh_now() -> void:
 			var o_col: Variant = d.get("outpost_color", Color("#C88A6B"))
 			_outpost_color = o_col as Color if o_col is Color else Color("#C88A6B")
 			_outpost_raided = bool(d.get("outpost_raided", false))
+			_scout_warning_active = bool(d.get("scout_warning_active", false))
+			var s_dir: Variant = d.get("scout_spawn_dir", Vector2.RIGHT)
+			_scout_spawn_dir = (s_dir as Vector2).normalized() if (s_dir is Vector2 and (s_dir as Vector2).length_squared() > 0.01) else Vector2.RIGHT
 			var raw_nodes: Variant = d.get("nodes", [])
 			_nodes.clear()
 			if raw_nodes is Array:
@@ -91,9 +96,10 @@ func _draw() -> void:
 	var rect := Rect2(Vector2.ZERO, size)
 	var map_rect := rect.grow(-4.0)
 
-	# Matte charcoal radar screen & rose-gold frame
+	# Matte charcoal radar screen & rose-gold (or pulsing crimson alert) frame
+	var alert_pulse: float = 0.55 + 0.45 * sin(_pulse_phase * 2.1)
 	draw_rect(rect, Color("#101215", 0.96))
-	draw_rect(rect, Color("#C88A6B", 0.75), false, 1.5)
+	draw_rect(rect, Color("#D64545", 0.92 * alert_pulse) if _scout_warning_active else Color("#C88A6B", 0.75), false, 2.0 if _scout_warning_active else 1.5)
 
 	# Subtle radar crosshairs and concentric range ring
 	var center: Vector2 = map_rect.get_center()
@@ -158,6 +164,16 @@ func _draw() -> void:
 			true
 		)
 		draw_circle(out_pt, 1.8, Color("#141518") if _outpost_raided else Color("#F4EFE6"))
+
+	# Urgent Early-Warning Scout Alert incoming raid radar pulse & bearing arrow
+	if _scout_warning_active:
+		var incoming_world: Vector2 = _titan_pos + _scout_spawn_dir * 1650.0
+		var edge_pt: Vector2 = _world_to_map(incoming_world, map_rect)
+		var sweep_r: float = lerpf(8.0, 26.0, fmod(_pulse_phase / TAU, 1.0))
+		draw_arc(edge_pt, sweep_r, 0.0, TAU, 24, Color("#E05A3F", (1.0 - fmod(_pulse_phase / TAU, 1.0)) * 0.85), 2.0, true)
+		draw_line(edge_pt, titan_pt, Color("#E05A3F", 0.55 * alert_pulse), 1.6, true)
+		draw_circle(edge_pt, 5.2, Color("#D64545", alert_pulse))
+		draw_arc(edge_pt, 5.2, 0.0, TAU, 12, Color("#F4EFE6", 0.95), 1.3, true)
 
 	# Approaching Enemy Titan crimson blip
 	if _enemy_active:

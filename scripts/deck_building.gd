@@ -46,6 +46,14 @@ var _granary_food_fill: float = 0.25
 var _granary_wood_fill: float = 0.25
 var _granary_metal_fill: float = 0.15
 
+# Structural integrity & reactive raid damage/auto-repair state
+var max_hp: int = 180
+var current_hp: int = 180
+var is_disabled: bool = false
+var repair_duration_sec: float = 12.0
+var _repair_timer: float = 0.0
+var _hit_flash: float = 0.0
+
 # Turret & Heavy Broadside Cannon parameters
 var is_turret: bool = false
 var is_heavy_cannon: bool = false
@@ -145,6 +153,12 @@ func setup(
 
 	is_turret = bool(cfg.get("is_turret", false))
 	is_heavy_cannon = bool(cfg.get("is_heavy_cannon", false))
+	var default_hp: int = 170 if is_heavy_cannon else (140 if is_turret else (240 if (id == "heavy_armory" or id == "granary_stockpile") else 180))
+	max_hp = maxi(40, int(cfg.get("max_hp", default_hp)))
+	current_hp = max_hp
+	is_disabled = false
+	_repair_timer = 0.0
+	_hit_flash = 0.0
 	turret_range = maxf(240.0, float(cfg.get("range_px", turret_range)))
 	turret_damage = maxi(1, int(cfg.get("damage_per_shot", turret_damage)))
 	burst_shots = maxi(1, int(cfg.get("burst_shots", burst_shots)))
@@ -173,6 +187,51 @@ func setup(
 
 	set_process(false)
 	queue_redraw()
+
+
+func take_building_damage(amount: int, vfx_layer: CombatVfxLayer = null, repair_sec: float = 12.0) -> bool:
+	if is_disabled or amount <= 0:
+		return false
+	current_hp = maxi(0, current_hp - amount)
+	_hit_flash = 0.16
+	if vfx_layer != null:
+		vfx_layer.spawn_damage_tick(global_position + Vector2(0.0, -32.0), amount, Color("#E07A48"), amount >= 24)
+	if current_hp <= 0:
+		is_disabled = true
+		is_producing = false
+		_burst_shots_left = 0
+		repair_duration_sec = maxf(4.0, repair_sec)
+		_repair_timer = repair_duration_sec
+		set_process(false)
+		queue_redraw()
+		return true
+	queue_redraw()
+	return false
+
+
+func tick_repair(delta: float) -> bool:
+	var needs_redraw: bool = false
+	if _hit_flash > 0.0:
+		_hit_flash = maxf(0.0, _hit_flash - delta)
+		needs_redraw = true
+
+	var recovered: bool = false
+	if is_disabled:
+		_repair_timer = maxf(0.0, _repair_timer - delta)
+		needs_redraw = true
+		if _repair_timer <= 0.0:
+			is_disabled = false
+			current_hp = max_hp
+			recovered = true
+	elif current_hp < max_hp:
+		# Slow passive deck-crew patching outside disabled state
+		if randf() < delta * 0.4:
+			current_hp = mini(max_hp, current_hp + 2)
+			needs_redraw = true
+
+	if needs_redraw:
+		queue_redraw()
+	return recovered
 
 
 func set_granary_fill(food_ratio: float, wood_ratio: float, metal_ratio: float) -> void:
@@ -211,7 +270,7 @@ func tick_turret(
 	vfx_layer: CombatVfxLayer,
 	consume_ammo_cb: Callable
 ) -> void:
-	if not is_turret:
+	if not is_turret or is_disabled:
 		return
 
 	var redraw_needed: bool = false
@@ -468,6 +527,28 @@ func _draw() -> void:
 			1.0
 		)
 
+	# 5. Structural HP / Repair bar when damaged or temporarily disabled by enemy raiders
+	if is_disabled or current_hp < max_hp or _hit_flash > 0.0:
+		_draw_structural_status_bar(top_y_min - 31.0)
+
+
+func _draw_structural_status_bar(y_pos: float) -> void:
+	var w: float = 76.0
+	var h: float = 7.0
+	var pos := Vector2(-w * 0.5, y_pos)
+	draw_rect(Rect2(pos, Vector2(w, h)), Color("#141518", 0.94))
+	if is_disabled:
+		var rep_frac: float = clampf(1.0 - (_repair_timer / maxf(1.0, repair_duration_sec)), 0.0, 1.0)
+		if rep_frac > 0.01:
+			draw_rect(Rect2(pos + Vector2(1.0, 1.0), Vector2((w - 2.0) * rep_frac, h - 2.0)), Color("#D99B66"))
+		draw_rect(Rect2(pos, Vector2(w, h)), Color("#C95A5A", 0.95), false, 1.4)
+	else:
+		var hp_frac: float = clampf(float(current_hp) / float(maxi(1, max_hp)), 0.0, 1.0)
+		if hp_frac > 0.01:
+			var col: Color = Color("#F4EFE6") if _hit_flash > 0.0 else (Color("#C88A6B") if hp_frac > 0.45 else Color("#C95A5A"))
+			draw_rect(Rect2(pos + Vector2(1.0, 1.0), Vector2((w - 2.0) * hp_frac, h - 2.0)), col)
+		draw_rect(Rect2(pos, Vector2(w, h)), Color("#F4EFE6", 0.85), false, 1.1)
+
 
 func _draw_sponson_weapon(cell_locals: Array[Vector2]) -> void:
 	var hw: float = _tile_width * 0.45
@@ -488,7 +569,7 @@ func _draw_sponson_weapon(cell_locals: Array[Vector2]) -> void:
 
 		draw_colored_polygon(PackedVector2Array([b_left, b_bottom, r_bottom, r_left]), _wall_left)
 		draw_colored_polygon(PackedVector2Array([b_bottom, b_right, r_right, r_bottom]), _wall_right)
-		draw_colored_polygon(PackedVector2Array([r_top, r_right, r_bottom, r_left]), _roof_color)
+		draw_colored_polygon(PackedVector2Array([r_top, r_right, r_bottom, r_left]), Color("#C95A5A", 0.45) if _hit_flash > 0.0 else _roof_color)
 		draw_polyline(PackedVector2Array([r_top, r_right, r_bottom, r_left, r_top]), _outline_color, 1.8, true)
 		draw_polyline(PackedVector2Array([b_left, b_bottom, b_right]), Color(_outline_color, 0.78), 1.6, true)
 
@@ -496,7 +577,7 @@ func _draw_sponson_weapon(cell_locals: Array[Vector2]) -> void:
 	var pivot := Vector2(0.0, -wall_h - 6.0)
 	var cupola_r: float = 21.0 if is_heavy_cannon else 16.0
 	draw_circle(pivot, cupola_r, _wall_left)
-	draw_arc(pivot, cupola_r, 0.0, TAU, 20, _accent_color, 2.6 if is_heavy_cannon else 2.2, true)
+	draw_arc(pivot, cupola_r, 0.0, TAU, 20, Color("#C95A5A") if is_disabled else _accent_color, 2.6 if is_heavy_cannon else 2.2, true)
 
 	var dir := Vector2(cos(_turret_angle), sin(_turret_angle))
 	var perp := Vector2(-dir.y, dir.x)
@@ -504,21 +585,24 @@ func _draw_sponson_weapon(cell_locals: Array[Vector2]) -> void:
 	var barrel_len: float = 38.0 if is_heavy_cannon else 28.0
 	var barrel_w: float = 5.4 if is_heavy_cannon else 3.4
 
-	draw_line(pivot + perp * spread + dir * 4.0, pivot + perp * spread + dir * barrel_len, _outline_color, barrel_w, true)
-	draw_line(pivot - perp * spread + dir * 4.0, pivot - perp * spread + dir * barrel_len, _outline_color, barrel_w, true)
+	draw_line(pivot + perp * spread + dir * 4.0, pivot + perp * spread + dir * barrel_len, Color(_outline_color, 0.45 if is_disabled else 1.0), barrel_w, true)
+	draw_line(pivot - perp * spread + dir * 4.0, pivot - perp * spread + dir * barrel_len, Color(_outline_color, 0.45 if is_disabled else 1.0), barrel_w, true)
 	draw_line(pivot + dir * (barrel_len * 0.56) - perp * (spread + 3.0), pivot + dir * (barrel_len * 0.56) + perp * (spread + 3.0), _accent_color, 3.2 if is_heavy_cannon else 2.4, true)
 	if is_heavy_cannon:
 		# Heavy muzzle brake collars
 		draw_circle(pivot + perp * spread + dir * barrel_len, 3.8, _accent_color)
 		draw_circle(pivot - perp * spread + dir * barrel_len, 3.8, _accent_color)
 
-	draw_circle(pivot, 9.0 if is_heavy_cannon else 7.0, _accent_color)
+	draw_circle(pivot, 9.0 if is_heavy_cannon else 7.0, Color("#C95A5A") if is_disabled else _accent_color)
 	draw_circle(pivot, 3.5, _outline_color)
 
-	if _muzzle_flash > 0.0:
+	if _muzzle_flash > 0.0 and not is_disabled:
 		var tip: Vector2 = pivot + dir * (barrel_len + 4.0)
 		draw_circle(tip, 15.0 if is_heavy_cannon else 10.0, Color(_accent_color, 0.72))
 		draw_circle(tip, 8.0 if is_heavy_cannon else 5.5, _outline_color)
+
+	if is_disabled or current_hp < max_hp or _hit_flash > 0.0:
+		_draw_structural_status_bar(-wall_h - 38.0)
 
 
 func _draw_sawmill_details(anchor_c: Vector2, front_c: Vector2, wall_h: float) -> void:

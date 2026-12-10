@@ -19,6 +19,14 @@ var leg_width: float = 34.0
 
 var max_hp: int = 1000
 var current_hp: int = 1000
+var armor_reduction: float = 0.0
+var expedition_day: int = 1
+var doctrine_id: String = "dreadnought_vanguard"
+var doctrine_name: String = "Dreadnought Vanguard"
+var counterfire_range: float = 1750.0
+var counterfire_cooldown: float = 3.2
+var counterfire_damage: int = 22
+var building_repair_sec: float = 12.0
 var approach_speed: float = 150.0
 var leg_cycle_speed: float = 4.0
 var leg_stride_x: float = 32.0
@@ -34,6 +42,8 @@ var _walk_blend: float = 0.0
 var _move_dir: Vector2 = Vector2.LEFT
 var _furnace_pulse: float = 0.0
 var _hit_flash_timer: float = 0.0
+var _counterfire_timer: float = 2.0
+var _counterfire_flash: float = 0.0
 
 var _shadow_color: Color = Color("#0B0C0E", 0.5)
 var _hull_top: Color = Color("#26181B")
@@ -95,6 +105,34 @@ func setup(cfg: Dictionary, target_titan: TitanChassis) -> void:
 	_hp_outline = Color(str(colors.get("hp_outline", "#F4EFE6")))
 
 	state = EnemyState.APPROACHING
+	_counterfire_timer = 1.6
+	queue_redraw()
+
+
+func apply_director_profile(
+	day_num: int,
+	p_doctrine_id: String,
+	p_doctrine_name: String,
+	scaled_max_hp: int,
+	p_armor_reduction: float,
+	speed_mult: float,
+	cf_range: float,
+	cf_cooldown: float,
+	cf_damage: int,
+	repair_sec: float
+) -> void:
+	expedition_day = maxi(1, day_num)
+	doctrine_id = p_doctrine_id
+	doctrine_name = p_doctrine_name
+	max_hp = maxi(100, scaled_max_hp)
+	current_hp = max_hp
+	armor_reduction = clampf(p_armor_reduction, 0.0, 0.55)
+	approach_speed = maxf(40.0, approach_speed * maxf(0.5, speed_mult))
+	counterfire_range = maxf(600.0, cf_range)
+	counterfire_cooldown = maxf(1.2, cf_cooldown)
+	counterfire_damage = maxi(6, cf_damage)
+	building_repair_sec = maxf(4.0, repair_sec)
+	_counterfire_timer = minf(2.0, counterfire_cooldown)
 	queue_redraw()
 
 
@@ -117,14 +155,51 @@ func set_furnace_max_hp(hp: int) -> void:
 
 
 func take_furnace_damage(amount: int) -> void:
-	if current_hp <= 0:
+	if current_hp <= 0 or amount <= 0:
 		return
-	current_hp = maxi(0, current_hp - maxi(0, amount))
+	var mitigated: int = maxi(1, int(round(float(amount) * (1.0 - armor_reduction))))
+	current_hp = maxi(0, current_hp - mitigated)
 	_hit_flash_timer = 0.14
 	AudioManager.play_sfx("furnace_pulse")
 	queue_redraw()
 	if current_hp <= 0:
 		furnace_destroyed.emit()
+
+
+func tick_counterfire(delta: float, target_titan: TitanChassis, vfx: CombatVfxLayer) -> DeckBuilding:
+	if current_hp <= 0 or target_titan == null or not is_instance_valid(target_titan):
+		return null
+	if _counterfire_flash > 0.0:
+		_counterfire_flash = maxf(0.0, _counterfire_flash - delta)
+	_counterfire_timer -= delta
+	if _counterfire_timer > 0.0:
+		return null
+
+	var origin_world: Vector2 = get_deck_center_world() + Vector2(0.0, -24.0)
+	var sponson: DeckBuilding = target_titan.find_active_sponson_target(origin_world)
+	if sponson != null and origin_world.distance_to(sponson.global_position) <= counterfire_range + hull_half_width:
+		_counterfire_timer = counterfire_cooldown
+		_counterfire_flash = 0.16
+		AudioManager.play_sfx("breacher_blast")
+		if vfx != null:
+			vfx.spawn_tracer(origin_world, sponson.global_position + Vector2(0.0, -22.0), Color("#E05A3F"))
+		if sponson.take_building_damage(counterfire_damage, vfx, building_repair_sec):
+			return sponson
+		return null
+
+	# If grappled and no active sponsons remain, shell the player Heart Furnace lightly
+	if state == EnemyState.GRAPPLED:
+		var furnace_pos: Vector2 = target_titan.get_furnace_world_pos()
+		if origin_world.distance_to(furnace_pos) <= counterfire_range + hull_half_width:
+			_counterfire_timer = counterfire_cooldown * 1.25
+			_counterfire_flash = 0.16
+			AudioManager.play_sfx("rifle_shot")
+			var chip_dmg: int = maxi(4, int(round(float(counterfire_damage) * 0.45)))
+			if vfx != null:
+				vfx.spawn_tracer(origin_world, furnace_pos, Color("#E05A3F"))
+				vfx.spawn_damage_tick(furnace_pos + Vector2(0.0, -26.0), chip_dmg, Color("#E07A48"), false)
+			target_titan.take_furnace_damage(chip_dmg)
+	return null
 
 
 func lock_for_grapple() -> void:
@@ -136,6 +211,12 @@ func serialize_state() -> Dictionary:
 		"position": [global_position.x, global_position.y],
 		"current_hp": current_hp,
 		"max_hp": max_hp,
+		"armor_reduction": armor_reduction,
+		"expedition_day": expedition_day,
+		"doctrine_id": doctrine_id,
+		"doctrine_name": doctrine_name,
+		"counterfire_damage": counterfire_damage,
+		"counterfire_cooldown": counterfire_cooldown,
 		"state": int(state),
 	}
 
@@ -147,6 +228,12 @@ func restore_state(data: Dictionary) -> void:
 		global_position = Vector2(float(arr[0]), float(arr[1]))
 	max_hp = maxi(1, int(data.get("max_hp", max_hp)))
 	current_hp = clampi(int(data.get("current_hp", max_hp)), 0, max_hp)
+	armor_reduction = clampf(float(data.get("armor_reduction", 0.0)), 0.0, 0.55)
+	expedition_day = maxi(1, int(data.get("expedition_day", 1)))
+	doctrine_id = str(data.get("doctrine_id", doctrine_id))
+	doctrine_name = str(data.get("doctrine_name", doctrine_name))
+	counterfire_damage = maxi(6, int(data.get("counterfire_damage", counterfire_damage)))
+	counterfire_cooldown = maxf(1.2, float(data.get("counterfire_cooldown", counterfire_cooldown)))
 	state = int(data.get("state", int(EnemyState.APPROACHING))) as EnemyState
 	_walk_blend = 0.0
 	queue_redraw()

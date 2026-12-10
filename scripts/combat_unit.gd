@@ -83,6 +83,13 @@ func setup(
 	queue_redraw()
 
 
+func apply_day_scaling(hp_mult: float, dmg_mult: float) -> void:
+	max_hp = maxi(20, int(round(float(max_hp) * maxf(0.5, hp_mult))))
+	current_hp = max_hp
+	attack_damage = maxi(2, int(round(float(attack_damage) * maxf(0.5, dmg_mult))))
+	queue_redraw()
+
+
 func take_damage(amount: int, vfx: CombatVfxLayer = null) -> void:
 	if is_dead:
 		return
@@ -106,7 +113,10 @@ func tick_combat(
 	enemy_entry: Vector2,
 	target_furnace_pos: Vector2,
 	furnace_callback: Callable,
-	vfx: CombatVfxLayer
+	vfx: CombatVfxLayer,
+	exposed_building_provider: Callable = Callable(),
+	defender_leash_px: float = 270.0,
+	building_repair_sec: float = 12.0
 ) -> void:
 	if is_dead:
 		return
@@ -130,11 +140,25 @@ func tick_combat(
 			queue_redraw()
 		return
 
-	# Choose target: enemy squad member vs Heart Furnace
+	# Choose target: enemy squad member vs exposed deck building (for enemy raiders) vs Heart Furnace
 	var target_unit: CombatUnit = null
+	var target_building: DeckBuilding = null
 	var focus_furnace: bool = (team == Team.PLAYER and target_mode == TargetMode.FOCUS_FURNACE)
 	if not focus_furnace:
 		target_unit = _find_nearest_enemy(enemies)
+
+	# Reactive enemy boarding AI: if defenders fall back beyond engagement leash (or none exist),
+	# re-target exposed economy/deck buildings (Sawmills, Granaries, Coops) before the Heart Furnace!
+	if team == Team.ENEMY and exposed_building_provider.is_valid():
+		var defender_far: bool = (
+			target_unit == null
+			or global_position.distance_to(target_unit.global_position) > defender_leash_px
+		)
+		if defender_far:
+			var cand: Variant = exposed_building_provider.call(global_position)
+			if cand is DeckBuilding and is_instance_valid(cand) and not (cand as DeckBuilding).is_disabled:
+				target_building = cand as DeckBuilding
+				target_unit = null
 
 	var goal_pos: Vector2 = target_furnace_pos
 	var attacking_furnace: bool = true
@@ -144,6 +168,10 @@ func tick_combat(
 		goal_pos = target_unit.global_position
 		attacking_furnace = false
 		engage_range = attack_range
+	elif target_building != null:
+		goal_pos = target_building.global_position
+		attacking_furnace = false
+		engage_range = attack_range + 44.0
 
 	var to_goal: Vector2 = goal_pos - global_position
 	var dist_to_goal: float = to_goal.length()
@@ -154,7 +182,7 @@ func tick_combat(
 			_facing_dir = 1.0 if to_goal.x >= 0.0 else -1.0
 
 		if _attack_timer <= 0.0:
-			_perform_attack(target_unit, attacking_furnace, goal_pos, furnace_callback, vfx)
+			_perform_attack(target_unit, target_building, attacking_furnace, goal_pos, furnace_callback, vfx, building_repair_sec)
 			needs_redraw = true
 	else:
 		# Navigate via Boarding Bridge waypoints whenever crossing between the two Titans
@@ -218,10 +246,12 @@ func _find_nearest_enemy(enemies: Array[CombatUnit]) -> CombatUnit:
 
 func _perform_attack(
 	target_unit: CombatUnit,
+	target_building: DeckBuilding,
 	attacking_furnace: bool,
 	goal_pos: Vector2,
 	furnace_callback: Callable,
-	vfx: CombatVfxLayer
+	vfx: CombatVfxLayer,
+	building_repair_sec: float = 12.0
 ) -> void:
 	_attack_timer = attack_cooldown_sec
 	_attack_anim_timer = 0.2
@@ -230,7 +260,7 @@ func _perform_attack(
 	var dmg: int = attack_damage
 	var heavy: bool = false
 
-	if attacking_furnace:
+	if attacking_furnace or target_building != null:
 		dmg = int(round(float(attack_damage) * furnace_damage_multiplier))
 		heavy = furnace_damage_multiplier > 1.25
 
@@ -255,6 +285,8 @@ func _perform_attack(
 			furnace_callback.call(dmg)
 		if vfx != null:
 			vfx.spawn_damage_tick(goal_pos + Vector2(0.0, -24.0), dmg, _dmg_heavy if heavy else _dmg_normal, heavy)
+	elif target_building != null and is_instance_valid(target_building):
+		target_building.take_building_damage(dmg, vfx, building_repair_sec)
 	elif target_unit != null and is_instance_valid(target_unit):
 		target_unit.take_damage(dmg, vfx)
 

@@ -1,0 +1,68 @@
+{
+  "day_clock": {
+    "starting_day": 1,
+    "day_duration_sec": 65.0,
+    "scout_warning_lead_sec": 15.0,
+    "hp_scale_per_day": 0.22,
+    "armor_reduction_per_day": 0.06,
+    "max_armor_reduction": 0.38,
+    "squad_bonus_every_n_days": 2,
+    "max_bonus_squad_units": 3,
+    "unit_hp_scale_per_day": 0.12,
+    "unit_dmg_scale_per_day": 0.08
+  },
+  "enemy_counterfire": {
+    "range_px": 1750.0,
+    "cooldown_sec": 3.2,
+    "base_damage": 22,
+    "damage_per_day": 4,
+    "building_repair_time_sec": 12.0,
+    "defender_engage_leash_px": 270.0
+  },
+  "doctrines": {
+    "siege_breaker": {
+      "id": "siege_breaker",
+      "name": "Siege Breaker",
+      "callout": "Heavy rams & Breacher squads deployed against fortified core",
+      "titan_hp_multiplier": 1.18,
+      "bonus_armor": 0.08,
+      "speed_multiplier": 0.94,
+      "counterfire_cooldown_multiplier": 1.0,
+      "initial_squad": ["breacher", "breacher", "vanguard", "rifleman"],
+      "reinforce_pool": ["breacher", "vanguard", "rifleman"]
+    },
+    "flank_broadside": {
+      "id": "flank_broadside",
+      "name": "Flank & Broadside",
+      "callout": "Targeting your lighter sponson flank with gunnery suppression",
+      "titan_hp_multiplier": 1.05,
+      "bonus_armor": 0.04,
+      "speed_multiplier": 1.14,
+      "counterfire_cooldown_multiplier": 0.8,
+      "initial_squad": ["rifleman", "rifleman", "vanguard", "breacher"],
+      "reinforce_pool": ["rifleman", "vanguard", "breacher"]
+    },
+    "raider_harasser": {
+      "id": "raider_harasser",
+      "name": "Raider Harasser",
+      "callout": "Fast assault pack rushing exposed deck industry",
+      "titan_hp_multiplier": 0.95,
+      "bonus_armor": 0.0,
+      "speed_multiplier": 1.24,
+      "counterfire_cooldown_multiplier": 1.05,
+      "initial_squad": ["vanguard", "vanguard", "vanguard", "rifleman"],
+      "reinforce_pool": ["vanguard", "vanguard", "rifleman"]
+    },
+    "dreadnought_vanguard": {
+      "id": "dreadnought_vanguard",
+      "name": "Dreadnought Vanguard",
+      "callout": "Balanced elite warband closing for full boarding assault",
+      "titan_hp_multiplier": 1.24,
+      "bonus_armor": 0.10,
+      "speed_multiplier": 1.04,
+      "counterfire_cooldown_multiplier": 0.9,
+      "initial_squad": ["vanguard", "rifleman", "breacher", "rifleman"],
+      "reinforce_pool": ["vanguard", "rifleman", "breacher"]
+    }
+  }
+}
