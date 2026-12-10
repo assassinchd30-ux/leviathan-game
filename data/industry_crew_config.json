@@ -1,0 +1,86 @@
+{
+  "starting_steel": 0,
+  "buildings": {
+    "smeltery": {
+      "display_name": "Smeltery",
+      "footprint_x": 2,
+      "footprint_y": 2,
+      "perimeter_only": false,
+      "lumber_cost": 0,
+      "planks_cost": 4,
+      "ore_cost": 10,
+      "steel_cost": 0,
+      "weight_tons": 18.0,
+      "input_ore": 5,
+      "input_coal": 4.0,
+      "output_steel": 2,
+      "cycle_duration_sec": 4.5,
+      "colors": {
+        "roof": "#242225",
+        "wall_left": "#1B191D",
+        "wall_right": "#141216",
+        "outline": "#F4EFE6",
+        "accent": "#C88A6B",
+        "furnace_glow": "#E07A48",
+        "progress_bg": "#141518",
+        "progress_fill": "#C88A6B"
+      }
+    },
+    "autocannon": {
+      "display_name": "Autocannon",
+      "footprint_x": 1,
+      "footprint_y": 1,
+      "perimeter_only": true,
+      "lumber_cost": 0,
+      "planks_cost": 3,
+      "ore_cost": 0,
+      "steel_cost": 2,
+      "weight_tons": 9.0,
+      "is_turret": true,
+      "range_px": 1450.0,
+      "damage_per_shot": 14,
+      "burst_shots": 3,
+      "burst_shot_interval_sec": 0.14,
+      "fire_cooldown_sec": 2.1,
+      "ammo_coal_per_burst": 1.0,
+      "ammo_steel_every_n_bursts": 3,
+      "colors": {
+        "roof": "#272C34",
+        "wall_left": "#1E222A",
+        "wall_right": "#15181F",
+        "outline": "#F4EFE6",
+        "accent": "#C88A6B",
+        "tracer": "#F4EFE6",
+        "progress_bg": "#141518",
+        "progress_fill": "#C88A6B"
+      }
+    }
+  },
+  "worker_veteran_tiers": {
+    "xp_per_harvest_trip": 14,
+    "xp_per_sector_survived": 35,
+    "tiers": [
+      {
+        "rank": 0,
+        "title": "Recruit",
+        "min_xp": 0,
+        "speed_multiplier": 1.0,
+        "carry_bonus": 0
+      },
+      {
+        "rank": 1,
+        "title": "Veteran",
+        "min_xp": 40,
+        "speed_multiplier": 1.22,
+        "carry_bonus": 4
+      },
+      {
+        "rank": 2,
+        "title": "Master Engineer",
+        "min_xp": 110,
+        "speed_multiplier": 1.45,
+        "carry_bonus": 8
+      }
+    ]
+  }
+}

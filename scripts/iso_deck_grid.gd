@@ -106,6 +106,15 @@ func can_place_footprint(origin: Vector2i, footprint: Vector2i) -> bool:
 	return true
 
 
+func is_perimeter_footprint(origin: Vector2i, footprint: Vector2i) -> bool:
+	for dy in range(footprint.y):
+		for dx in range(footprint.x):
+			var cell := origin + Vector2i(dx, dy)
+			if cell.x == 0 or cell.x == grid_width - 1 or cell.y == 0 or cell.y == grid_height - 1:
+				return true
+	return false
+
+
 func register_building(building: DeckBuilding) -> void:
 	for cell in building.get_occupied_tiles():
 		_occupied_tiles[cell] = building

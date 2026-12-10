@@ -13,6 +13,8 @@ signal coal_changed(current_coal: float, max_coal: float)
 signal lumber_changed(total_lumber: int)
 signal planks_changed(total_planks: int)
 signal ore_changed(total_ore: int)
+signal steel_changed(total_steel: int)
+signal worker_promoted(slot_index: int, new_title: String)
 signal crew_economy_changed(current_food: float, max_food_val: float, total_eggs: int, total_forage: int, current_morale: float, max_morale_val: float)
 signal crew_speech_event(event_key: String)
 signal balance_changed(port_tons: float, starboard_tons: float, normalized_balance: float, speed_penalty_ratio: float)
@@ -31,6 +33,7 @@ const ANCHOR_CONFIG_PATH: String = "res://data/anchor_config.json"
 const HARVEST_CONFIG_PATH: String = "res://data/harvest_config.json"
 const BUILDINGS_CONFIG_PATH: String = "res://data/buildings_config.json"
 const CREW_ECONOMY_CONFIG_PATH: String = "res://data/crew_economy_config.json"
+const INDUSTRY_CREW_CONFIG_PATH: String = "res://data/industry_crew_config.json"
 
 var deck_elevation_y: float = -52.0
 var hull_padding: float = 48.0
@@ -44,9 +47,14 @@ var max_coal: float = 100.0
 var lumber: int = 0
 var planks: int = 0
 var ore: int = 0
+var steel: int = 0
 var move_speed: float = 180.0
 var coal_burn_per_sec: float = 5.0
 var sector_coal_burn_multiplier: float = 1.0
+var xp_per_harvest_trip: int = 14
+var xp_per_sector_survived: int = 35
+var _veteran_tiers: Array[Dictionary] = []
+var _worker_roster: Array[Dictionary] = []
 var arrival_threshold_px: float = 10.0
 var leg_cycle_speed: float = 4.2
 var leg_stride_x: float = 38.0
@@ -319,6 +327,34 @@ func load_config() -> void:
 			if entry is Dictionary:
 				_building_configs[str(k)] = (entry as Dictionary).duplicate(true)
 
+	# Industry (Smeltery, Deck Autocannon) & Worker Veteran lifecycle config
+	var ind_cfg: Dictionary = _read_json_dict(INDUSTRY_CREW_CONFIG_PATH)
+	steel = maxi(0, int(ind_cfg.get("starting_steel", steel)))
+	var ind_bldgs_raw: Variant = ind_cfg.get("buildings", {})
+	if ind_bldgs_raw is Dictionary:
+		for k in (ind_bldgs_raw as Dictionary).keys():
+			var entry: Variant = (ind_bldgs_raw as Dictionary)[k]
+			if entry is Dictionary:
+				_building_configs[str(k)] = (entry as Dictionary).duplicate(true)
+
+	var vet_raw: Variant = ind_cfg.get("worker_veteran_tiers", {})
+	var vet_dict: Dictionary = vet_raw if vet_raw is Dictionary else {}
+	xp_per_harvest_trip = maxi(1, int(vet_dict.get("xp_per_harvest_trip", xp_per_harvest_trip)))
+	xp_per_sector_survived = maxi(1, int(vet_dict.get("xp_per_sector_survived", xp_per_sector_survived)))
+	_veteran_tiers.clear()
+	var tiers_raw: Variant = vet_dict.get("tiers", [])
+	if tiers_raw is Array:
+		for t_item in tiers_raw as Array:
+			if t_item is Dictionary:
+				_veteran_tiers.append((t_item as Dictionary).duplicate(true))
+	if _veteran_tiers.is_empty():
+		_veteran_tiers = [
+			{ "rank": 0, "title": "Recruit", "min_xp": 0, "speed_multiplier": 1.0, "carry_bonus": 0 },
+			{ "rank": 1, "title": "Veteran", "min_xp": 40, "speed_multiplier": 1.22, "carry_bonus": 4 },
+			{ "rank": 2, "title": "Master Engineer", "min_xp": 110, "speed_multiplier": 1.45, "carry_bonus": 8 },
+		]
+	_ensure_worker_roster()
+
 
 func mount_deck(deck_grid: IsoDeckGrid, building_container: Node2D) -> void:
 	_mounted_deck = deck_grid
@@ -354,12 +390,24 @@ func get_building_footprint(building_id: String) -> Vector2i:
 	)
 
 
+func is_building_perimeter_only(building_id: String) -> bool:
+	return bool(get_building_config(building_id).get("perimeter_only", false))
+
+
 func get_building_lumber_cost(building_id: String) -> int:
-	return maxi(0, int(get_building_config(building_id).get("lumber_cost", 15)))
+	return maxi(0, int(get_building_config(building_id).get("lumber_cost", 0)))
 
 
 func get_building_planks_cost(building_id: String) -> int:
 	return maxi(0, int(get_building_config(building_id).get("planks_cost", 0)))
+
+
+func get_building_ore_cost(building_id: String) -> int:
+	return maxi(0, int(get_building_config(building_id).get("ore_cost", 0)))
+
+
+func get_building_steel_cost(building_id: String) -> int:
+	return maxi(0, int(get_building_config(building_id).get("steel_cost", 0)))
 
 
 func get_building_display_name(building_id: String) -> String:
@@ -367,7 +415,23 @@ func get_building_display_name(building_id: String) -> String:
 
 
 func can_afford_building(building_id: String) -> bool:
-	return can_afford(get_building_lumber_cost(building_id), get_building_planks_cost(building_id))
+	return (
+		lumber >= get_building_lumber_cost(building_id)
+		and planks >= get_building_planks_cost(building_id)
+		and ore >= get_building_ore_cost(building_id)
+		and steel >= get_building_steel_cost(building_id)
+	)
+
+
+func can_place_building_at(building_id: String, origin: Vector2i) -> Dictionary:
+	if _mounted_deck == null:
+		return { "ok": false, "reason": "Deck not ready" }
+	var footprint: Vector2i = get_building_footprint(building_id)
+	if not _mounted_deck.can_place_footprint(origin, footprint):
+		return { "ok": false, "reason": "Space occupied" }
+	if is_building_perimeter_only(building_id) and not _mounted_deck.is_perimeter_footprint(origin, footprint):
+		return { "ok": false, "reason": "Place on deck perimeter" }
+	return { "ok": true }
 
 
 func try_place_building(building_id: String, origin: Vector2i) -> Dictionary:
@@ -378,17 +442,40 @@ func try_place_building(building_id: String, origin: Vector2i) -> Dictionary:
 	if cfg.is_empty():
 		return { "ok": false, "reason": "Unknown building" }
 
-	var footprint: Vector2i = get_building_footprint(building_id)
-	if not _mounted_deck.can_place_footprint(origin, footprint):
-		return { "ok": false, "reason": "Space occupied" }
+	var check: Dictionary = can_place_building_at(building_id, origin)
+	if not bool(check.get("ok", false)):
+		return check
 
 	var l_cost: int = get_building_lumber_cost(building_id)
 	var p_cost: int = get_building_planks_cost(building_id)
-	if not spend_resources(l_cost, p_cost):
+	var o_cost: int = get_building_ore_cost(building_id)
+	var s_cost: int = get_building_steel_cost(building_id)
+	if not can_afford_building(building_id):
+		var parts: Array[String] = []
+		if l_cost > 0:
+			parts.append("%dL" % l_cost)
 		if p_cost > 0:
-			return { "ok": false, "reason": "Need %dL, %dP" % [l_cost, p_cost] }
-		return { "ok": false, "reason": "Need %d Lumber" % l_cost }
+			parts.append("%dP" % p_cost)
+		if o_cost > 0:
+			parts.append("%d Ore" % o_cost)
+		if s_cost > 0:
+			parts.append("%d Steel" % s_cost)
+		return { "ok": false, "reason": "Need %s" % ", ".join(parts) }
 
+	if l_cost > 0:
+		lumber -= l_cost
+		lumber_changed.emit(lumber)
+	if p_cost > 0:
+		planks -= p_cost
+		planks_changed.emit(planks)
+	if o_cost > 0:
+		ore -= o_cost
+		ore_changed.emit(ore)
+	if s_cost > 0:
+		steel -= s_cost
+		steel_changed.emit(steel)
+
+	var footprint: Vector2i = get_building_footprint(building_id)
 	var bldg := DeckBuilding.new()
 	bldg.position = _mounted_deck.get_footprint_center_local(origin, footprint)
 	_building_container.add_child(bldg)
@@ -415,6 +502,8 @@ func try_demolish_at(tile: Vector2i) -> Dictionary:
 	var bldg_name: String = bldg.display_name
 	var refund_lumber: int = int(round(float(bldg.lumber_cost) * demolish_refund_ratio))
 	var refund_planks: int = int(round(float(bldg.planks_cost) * demolish_refund_ratio))
+	var refund_ore: int = int(round(float(bldg.ore_cost) * demolish_refund_ratio))
+	var refund_steel: int = int(round(float(bldg.steel_cost) * demolish_refund_ratio))
 	_mounted_deck.unregister_building(bldg)
 	_placed_buildings.erase(bldg)
 	bldg.queue_free()
@@ -425,7 +514,13 @@ func try_demolish_at(tile: Vector2i) -> Dictionary:
 	if refund_planks > 0:
 		planks += refund_planks
 		planks_changed.emit(planks)
-	if refund_lumber > 0 or refund_planks > 0:
+	if refund_ore > 0:
+		ore += refund_ore
+		ore_changed.emit(ore)
+	if refund_steel > 0:
+		steel += refund_steel
+		steel_changed.emit(steel)
+	if refund_lumber > 0 or refund_planks > 0 or refund_ore > 0 or refund_steel > 0:
 		_kick_idle_buildings()
 
 	_recalculate_balance()
@@ -434,7 +529,97 @@ func try_demolish_at(tile: Vector2i) -> Dictionary:
 		"display_name": bldg_name,
 		"refund_lumber": refund_lumber,
 		"refund_planks": refund_planks,
+		"refund_ore": refund_ore,
+		"refund_steel": refund_steel,
 	}
+
+
+func tick_turrets(
+	delta: float,
+	enemy_units: Array[CombatUnit],
+	enemy_titan: EnemyTitan,
+	vfx_layer: CombatVfxLayer
+) -> void:
+	for bldg in _placed_buildings:
+		if is_instance_valid(bldg) and bldg.is_turret:
+			bldg.tick_turret(delta, enemy_units, enemy_titan, vfx_layer, Callable(self, "_consume_turret_ammo"))
+
+
+func _consume_turret_ammo(coal_cost: float, steel_cost: int) -> bool:
+	if coal < coal_cost or steel < steel_cost:
+		return false
+	if coal_cost > 0.0:
+		coal = maxf(0.0, coal - coal_cost)
+		coal_changed.emit(coal, max_coal)
+	if steel_cost > 0:
+		steel -= steel_cost
+		steel_changed.emit(steel)
+	return true
+
+
+func _ensure_worker_roster() -> void:
+	while _worker_roster.size() < worker_count:
+		_worker_roster.append({
+			"slot_index": _worker_roster.size(),
+			"xp": 0,
+			"rank": 0,
+		})
+
+
+func _resolve_veteran_tier(xp: int) -> Dictionary:
+	var best: Dictionary = _veteran_tiers[0]
+	for tier in _veteran_tiers:
+		if xp >= int(tier.get("min_xp", 0)):
+			best = tier
+	return best
+
+
+func _apply_roster_to_worker(worker: DeckWorker, slot_idx: int) -> void:
+	_ensure_worker_roster()
+	var idx: int = clampi(slot_idx, 0, _worker_roster.size() - 1)
+	var entry: Dictionary = _worker_roster[idx]
+	var xp: int = maxi(0, int(entry.get("xp", 0)))
+	var tier: Dictionary = _resolve_veteran_tier(xp)
+	entry["rank"] = int(tier.get("rank", 0))
+	worker.apply_veteran_stats(
+		int(tier.get("rank", 0)),
+		xp,
+		float(tier.get("speed_multiplier", 1.0)),
+		int(tier.get("carry_bonus", 0))
+	)
+
+
+func _award_worker_xp(slot_idx: int, xp_gain: int) -> void:
+	if xp_gain <= 0:
+		return
+	_ensure_worker_roster()
+	var idx: int = clampi(slot_idx, 0, _worker_roster.size() - 1)
+	var entry: Dictionary = _worker_roster[idx]
+	var prev_rank: int = int(entry.get("rank", 0))
+	var new_xp: int = maxi(0, int(entry.get("xp", 0)) + xp_gain)
+	var tier: Dictionary = _resolve_veteran_tier(new_xp)
+	var new_rank: int = int(tier.get("rank", 0))
+	entry["xp"] = new_xp
+	entry["rank"] = new_rank
+
+	for worker in _active_workers:
+		if is_instance_valid(worker) and int(worker.get_meta("slot_index", -1)) == idx:
+			worker.apply_veteran_stats(
+				new_rank,
+				new_xp,
+				float(tier.get("speed_multiplier", 1.0)),
+				int(tier.get("carry_bonus", 0))
+			)
+
+	if new_rank > prev_rank:
+		AudioManager.play_sfx("deposit_chime")
+		worker_promoted.emit(idx, str(tier.get("title", "Veteran")))
+
+
+func award_sector_survival_xp() -> void:
+	_ensure_worker_roster()
+	for i in range(_worker_roster.size()):
+		_award_worker_xp(i, xp_per_sector_survived)
 
 
 func get_worker_speed_multiplier() -> float:
@@ -467,7 +652,7 @@ func _emit_crew_economy() -> void:
 
 func _kick_idle_buildings() -> void:
 	for bldg in _placed_buildings:
-		if not is_instance_valid(bldg) or bldg.is_producing:
+		if not is_instance_valid(bldg) or bldg.is_producing or bldg.is_turret:
 			continue
 
 		if bldg.building_id == "sawmill":
@@ -489,6 +674,13 @@ func _kick_idle_buildings() -> void:
 				eggs -= bldg.input_eggs
 				forage -= bldg.input_forage
 				_emit_crew_economy()
+				bldg.start_cycle()
+		elif bldg.building_id == "smeltery":
+			if ore >= bldg.input_ore and coal >= bldg.input_coal:
+				ore -= bldg.input_ore
+				coal = maxf(0.0, coal - bldg.input_coal)
+				ore_changed.emit(ore)
+				coal_changed.emit(coal, max_coal)
 				bldg.start_cycle()
 
 
@@ -513,6 +705,11 @@ func _on_building_production_completed(building: DeckBuilding) -> void:
 		_emit_crew_economy()
 		AudioManager.play_sfx("deposit_chime")
 		crew_speech_event.emit("rations_served")
+
+	if building.output_steel > 0:
+		steel += building.output_steel
+		steel_changed.emit(steel)
+		AudioManager.play_sfx("deposit_chime")
 
 	_kick_idle_buildings()
 
@@ -672,6 +869,7 @@ func prepare_sector_transition(spawn_pos: Vector2) -> void:
 
 
 func serialize_state() -> Dictionary:
+	_ensure_worker_roster()
 	var buildings_arr: Array = []
 	for bldg in _placed_buildings:
 		if is_instance_valid(bldg):
@@ -682,6 +880,14 @@ func serialize_state() -> Dictionary:
 		if is_instance_valid(worker):
 			workers_arr.append(worker.serialize_state(_forest_ground))
 
+	var roster_arr: Array = []
+	for entry in _worker_roster:
+		roster_arr.append({
+			"slot_index": int(entry.get("slot_index", 0)),
+			"xp": int(entry.get("xp", 0)),
+			"rank": int(entry.get("rank", 0)),
+		})
+
 	return {
 		"position": [position.x, position.y],
 		"coal": coal,
@@ -689,6 +895,7 @@ func serialize_state() -> Dictionary:
 		"lumber": lumber,
 		"planks": planks,
 		"ore": ore,
+		"steel": steel,
 		"sector_coal_burn_multiplier": sector_coal_burn_multiplier,
 		"food": food,
 		"max_food": max_food,
@@ -708,6 +915,7 @@ func serialize_state() -> Dictionary:
 		"rotation": rotation,
 		"buildings": buildings_arr,
 		"workers": workers_arr,
+		"worker_roster": roster_arr,
 	}
 
 
@@ -736,6 +944,7 @@ func restore_state(data: Dictionary) -> void:
 	lumber = maxi(0, int(data.get("lumber", 0)))
 	planks = maxi(0, int(data.get("planks", 0)))
 	ore = maxi(0, int(data.get("ore", 0)))
+	steel = maxi(0, int(data.get("steel", 0)))
 	sector_coal_burn_multiplier = maxf(0.25, float(data.get("sector_coal_burn_multiplier", 1.0)))
 	max_food = maxf(10.0, float(data.get("max_food", max_food)))
 	food = clampf(float(data.get("food", 40.0)), 0.0, max_food)
@@ -745,6 +954,22 @@ func restore_state(data: Dictionary) -> void:
 	morale = clampf(float(data.get("morale", 75.0)), 0.0, max_morale)
 	_low_coal_notified = coal <= low_coal_threshold
 	_hungry_notified = food <= 0.0
+
+	# Restore persistent Worker Veteran XP & tiers
+	_worker_roster.clear()
+	var roster_raw: Variant = data.get("worker_roster", [])
+	if roster_raw is Array:
+		for r_item in roster_raw as Array:
+			if r_item is Dictionary:
+				var r_dict: Dictionary = r_item as Dictionary
+				var xp_val: int = maxi(0, int(r_dict.get("xp", 0)))
+				var tier: Dictionary = _resolve_veteran_tier(xp_val)
+				_worker_roster.append({
+					"slot_index": int(r_dict.get("slot_index", _worker_roster.size())),
+					"xp": xp_val,
+					"rank": int(tier.get("rank", 0)),
+				})
+	_ensure_worker_roster()
 
 	furnace_max_hp = maxi(1, int(data.get("furnace_max_hp", furnace_max_hp)))
 	furnace_hp = clampi(int(data.get("furnace_hp", furnace_max_hp)), 0, furnace_max_hp)
@@ -767,7 +992,7 @@ func restore_state(data: Dictionary) -> void:
 	_walk_blend = 0.0
 	_show_harpoon_ring = false
 
-	# Restore placed deck buildings (Sawmills, Poultry Coops, Mess Kitchens) and their active cycles
+	# Restore placed deck buildings (Sawmills, Coops, Kitchens, Smelteries, Autocannons)
 	var bldgs_raw: Variant = data.get("buildings", [])
 	if bldgs_raw is Array and _mounted_deck != null and _building_container != null:
 		for item in bldgs_raw as Array:
@@ -801,7 +1026,9 @@ func restore_state(data: Dictionary) -> void:
 			bldg.production_completed.connect(_on_building_production_completed)
 			bldg.restore_production_state(
 				bool(b_dict.get("is_producing", false)),
-				float(b_dict.get("cycle_elapsed", 0.0))
+				float(b_dict.get("cycle_elapsed", 0.0)),
+				int(b_dict.get("burst_counter", 0)),
+				float(b_dict.get("fire_cooldown_remaining", 0.0))
 			)
 			_mounted_deck.register_building(bldg)
 			_placed_buildings.append(bldg)
@@ -836,6 +1063,7 @@ func restore_state(data: Dictionary) -> void:
 			)
 			worker.set_speed_multiplier(w_mult)
 			worker.set_meta("slot_index", slot_idx)
+			_apply_roster_to_worker(worker, slot_idx)
 			worker.ready_for_task.connect(_on_worker_ready_for_task)
 			worker.resource_deposited.connect(_on_worker_resource_deposited)
 			worker.returned_to_deck.connect(_on_worker_returned_to_deck)
@@ -850,6 +1078,7 @@ func restore_state(data: Dictionary) -> void:
 	lumber_changed.emit(lumber)
 	planks_changed.emit(planks)
 	ore_changed.emit(ore)
+	steel_changed.emit(steel)
 	_emit_crew_economy()
 	anchor_state_changed.emit(anchor_state)
 	_kick_idle_buildings()
@@ -1108,7 +1337,9 @@ func _spawn_next_worker() -> void:
 		ramp_foot_world
 	)
 	worker.set_speed_multiplier(get_worker_speed_multiplier())
-	worker.set_meta("slot_index", _spawn_index)
+	var assigned_slot: int = _spawn_index
+	worker.set_meta("slot_index", assigned_slot)
+	_apply_roster_to_worker(worker, assigned_slot)
 	_spawn_index += 1
 
 	worker.ready_for_task.connect(_on_worker_ready_for_task)
@@ -1163,10 +1394,12 @@ func _credit_harvested_resource(resource_type: String, amount: int) -> void:
 		coal = minf(max_coal, coal + float(amount))
 		coal_changed.emit(coal, max_coal)
 		AudioManager.play_sfx("deposit_chime")
+		_kick_idle_buildings()
 	elif resource_type == "ore":
 		ore += amount
 		ore_changed.emit(ore)
 		AudioManager.play_sfx("deposit_chime")
+		_kick_idle_buildings()
 	else:
 		lumber += amount
 		lumber_changed.emit(lumber)
@@ -1179,6 +1412,8 @@ func _credit_harvested_resource(resource_type: String, amount: int) -> void:
 
 func _on_worker_resource_deposited(worker: DeckWorker, resource_type: String, amount: int) -> void:
 	_credit_harvested_resource(resource_type, amount)
+	if is_instance_valid(worker) and amount > 0:
+		_award_worker_xp(int(worker.get_meta("slot_index", 0)), xp_per_harvest_trip)
 
 	if not is_instance_valid(worker) or anchor_state != AnchorState.ANCHORED:
 		return

@@ -21,6 +21,10 @@ var carry_capacity: int = 10
 var lumber_payout_per_trip: int = 10
 var chop_interact_distance: float = 40.0
 var speed_multiplier: float = 1.0
+var veteran_rank: int = 0
+var veteran_xp: int = 0
+var veteran_speed_multiplier: float = 1.0
+var carry_bonus: int = 0
 
 var state: WorkerState = WorkerState.EXITING_RAMP
 var carried_amount: int = 0
@@ -327,6 +331,14 @@ func set_speed_multiplier(mult: float) -> void:
 	speed_multiplier = clampf(mult, 0.25, 2.0)
 
 
+func apply_veteran_stats(rank: int, xp: int, vet_speed_mult: float, extra_carry: int) -> void:
+	veteran_rank = maxi(0, rank)
+	veteran_xp = maxi(0, xp)
+	veteran_speed_multiplier = clampf(vet_speed_mult, 1.0, 2.5)
+	carry_bonus = maxi(0, extra_carry)
+	queue_redraw()
+
+
 func _is_current_target_valid() -> bool:
 	if _target_kind == "vein":
 		return _target_vein != null and is_instance_valid(_target_vein) and _target_vein.is_harvestable()
@@ -342,10 +354,11 @@ func _process(delta: float) -> void:
 		_on_path_finished()
 		return
 
+	var total_mult: float = speed_multiplier * veteran_speed_multiplier
 	var target: Vector2 = _waypoints[0]
 	var to_target: Vector2 = target - global_position
 	var dist: float = to_target.length()
-	var step: float = walk_speed * speed_multiplier * delta
+	var step: float = walk_speed * total_mult * delta
 
 	if absf(to_target.x) > 1.0:
 		_facing_dir = 1.0 if to_target.x >= 0.0 else -1.0
@@ -359,7 +372,7 @@ func _process(delta: float) -> void:
 	else:
 		global_position += (to_target / dist) * step
 
-	_step_phase = fmod(_step_phase + delta * 11.0 * speed_multiplier, TAU)
+	_step_phase = fmod(_step_phase + delta * 11.0 * total_mult, TAU)
 	queue_redraw()
 
 
@@ -369,20 +382,22 @@ func _process_harvesting(delta: float) -> void:
 		ready_for_task.emit(self)
 		return
 
-	_chop_elapsed += delta * speed_multiplier
+	var total_mult: float = speed_multiplier * veteran_speed_multiplier
+	_chop_elapsed += delta * total_mult
 	var prev_phase: float = _chop_swing_phase
-	_chop_swing_phase = fmod(_chop_swing_phase + delta * 10.5 * speed_multiplier, TAU)
+	_chop_swing_phase = fmod(_chop_swing_phase + delta * 10.5 * total_mult, TAU)
 	if _chop_swing_phase < prev_phase:
 		AudioManager.play_sfx("axe_chop")
 	queue_redraw()
 
 	if _chop_elapsed >= _active_harvest_duration:
 		var res_type: String = _active_resource_type
+		var trip_payout: int = _active_payout + carry_bonus
 		var harvested: int = 0
 		if _target_kind == "vein" and _target_vein != null:
-			harvested = _target_vein.harvest(_active_payout)
+			harvested = _target_vein.harvest(trip_payout)
 		elif _target_cluster != null:
-			harvested = _target_cluster.harvest_tree(_target_tree_index, _active_payout)
+			harvested = _target_cluster.harvest_tree(_target_tree_index, trip_payout)
 		_clear_harvest_assignment()
 
 		if harvested > 0:
@@ -546,3 +561,17 @@ func _draw() -> void:
 			true
 		)
 		draw_rect(crate_rect, _crate_outline, false, 1.5)
+
+	# Subtle Veteran / Master Engineer rose-gold & warm-ivory rank chevron(s) above sprite
+	if veteran_rank > 0:
+		var chev_y: float = (-52.0 - bob) if (carried_amount > 0 or state == WorkerState.CHOPPING) else (-39.0 - bob)
+		var count: int = mini(2, veteran_rank)
+		for idx in range(count):
+			var cy: float = chev_y - float(idx) * 5.5
+			var chev := PackedVector2Array([
+				Vector2(lean_x - 6.0, cy + 3.0),
+				Vector2(lean_x, cy - 2.0),
+				Vector2(lean_x + 6.0, cy + 3.0),
+			])
+			var col: Color = _accent_color if idx == 0 else _head_color
+			draw_polyline(chev, col, 2.2, true)

@@ -22,6 +22,7 @@ const CREW_ECONOMY_CONFIG_PATH: String = "res://data/crew_economy_config.json"
 @onready var _lumber_value_label: Label = $HudLayer/SafeAreaMargin/TopLeftHud/TopRow1/LumberPanel/LumberVBox/LumberValueLabel
 @onready var _planks_value_label: Label = $HudLayer/SafeAreaMargin/TopLeftHud/TopRow1/PlanksPanel/PlanksVBox/PlanksValueLabel
 @onready var _ore_value_label: Label = $HudLayer/SafeAreaMargin/TopLeftHud/TopRow1/OrePanel/OreVBox/OreValueLabel
+@onready var _steel_value_label: Label = $HudLayer/SafeAreaMargin/TopLeftHud/TopRow1/SteelPanel/SteelVBox/SteelValueLabel
 @onready var _food_value_label: Label = $HudLayer/SafeAreaMargin/TopLeftHud/TopRow2/FoodPanel/FoodVBox/FoodHeader/FoodValueLabel
 @onready var _pantry_value_label: Label = $HudLayer/SafeAreaMargin/TopLeftHud/TopRow2/FoodPanel/FoodVBox/PantryValueLabel
 @onready var _morale_value_label: Label = $HudLayer/SafeAreaMargin/TopLeftHud/TopRow2/MoralePanel/MoraleVBox/MoraleValueLabel
@@ -43,6 +44,8 @@ const CREW_ECONOMY_CONFIG_PATH: String = "res://data/crew_economy_config.json"
 @onready var _build_sawmill_button: Button = $HudLayer/SafeAreaMargin/BottomLeftHud/BuildDrawerPanel/BuildDrawerVBox/BuildSawmillButton
 @onready var _build_coop_button: Button = $HudLayer/SafeAreaMargin/BottomLeftHud/BuildDrawerPanel/BuildDrawerVBox/BuildCoopButton
 @onready var _build_kitchen_button: Button = $HudLayer/SafeAreaMargin/BottomLeftHud/BuildDrawerPanel/BuildDrawerVBox/BuildKitchenButton
+@onready var _build_smeltery_button: Button = $HudLayer/SafeAreaMargin/BottomLeftHud/BuildDrawerPanel/BuildDrawerVBox/BuildSmelteryButton
+@onready var _build_autocannon_button: Button = $HudLayer/SafeAreaMargin/BottomLeftHud/BuildDrawerPanel/BuildDrawerVBox/BuildAutocannonButton
 @onready var _demolish_button: Button = $HudLayer/SafeAreaMargin/BottomLeftHud/BuildDrawerPanel/BuildDrawerVBox/DemolishButton
 @onready var _build_drawer_toggle_button: Button = $HudLayer/SafeAreaMargin/BottomLeftHud/BuildDrawerToggleButton
 @onready var _squad_dock_panel: PanelContainer = $HudLayer/SafeAreaMargin/SquadDockPanel
@@ -162,6 +165,8 @@ func _ready() -> void:
 	_titan_chassis.lumber_changed.connect(_on_lumber_changed)
 	_titan_chassis.planks_changed.connect(_on_planks_changed)
 	_titan_chassis.ore_changed.connect(_on_ore_changed)
+	_titan_chassis.steel_changed.connect(_on_steel_changed)
+	_titan_chassis.worker_promoted.connect(_on_worker_promoted)
 	_titan_chassis.crew_economy_changed.connect(_on_crew_economy_changed)
 	_titan_chassis.crew_speech_event.connect(_on_crew_speech_event)
 	_titan_chassis.balance_changed.connect(_on_balance_changed)
@@ -189,6 +194,8 @@ func _ready() -> void:
 	_build_sawmill_button.toggled.connect(func(on: bool) -> void: _on_build_option_toggled("sawmill", on))
 	_build_coop_button.toggled.connect(func(on: bool) -> void: _on_build_option_toggled("poultry_coop", on))
 	_build_kitchen_button.toggled.connect(func(on: bool) -> void: _on_build_option_toggled("mess_kitchen", on))
+	_build_smeltery_button.toggled.connect(func(on: bool) -> void: _on_build_option_toggled("smeltery", on))
+	_build_autocannon_button.toggled.connect(func(on: bool) -> void: _on_build_option_toggled("autocannon", on))
 	_demolish_button.toggled.connect(_on_demolish_toggled)
 	_target_mode_button.toggled.connect(_on_target_mode_toggled)
 	_vanguard_button.pressed.connect(func() -> void: _on_recruit_pressed("vanguard"))
@@ -214,6 +221,7 @@ func _ready() -> void:
 	_on_lumber_changed(_titan_chassis.lumber)
 	_on_planks_changed(_titan_chassis.planks)
 	_on_ore_changed(_titan_chassis.ore)
+	_on_steel_changed(_titan_chassis.steel)
 	_on_crew_economy_changed(
 		_titan_chassis.food,
 		_titan_chassis.max_food,
@@ -380,6 +388,7 @@ func _on_advance_sector_pressed() -> void:
 	var next_index: int = _forest_ground.current_sector_index + 1
 	var next_cfg: Dictionary = _forest_ground.load_sector(next_index, _ysort_layer)
 	_titan_chassis.prepare_sector_transition(_forest_ground.sector_spawn_pos)
+	_titan_chassis.award_sector_survival_xp()
 	_apply_sector_config(next_cfg, true)
 	_last_titan_pos = _titan_chassis.global_position
 	_camera.focus_world_position(_deck_grid.get_grid_center_global(), true)
@@ -414,6 +423,7 @@ func _process(delta: float) -> void:
 			_spawn_rival_titan()
 
 	_update_harpoon_range_check()
+	_titan_chassis.tick_turrets(delta, _enemy_units, _enemy_titan, _combat_vfx)
 	_tick_combat(delta)
 
 
@@ -508,14 +518,15 @@ func _build_slot_row(summary: Dictionary, is_save_mode: bool) -> PanelContainer:
 	info_vbox.add_child(title_lbl)
 
 	var detail_lbl := Label.new()
-	detail_lbl.add_theme_font_size_override("font_size", 16)
+	detail_lbl.add_theme_font_size_override("font_size", 15)
 	detail_lbl.add_theme_color_override("font_color", Color("#F4EFE6", 0.85 if exists else 0.45))
 	if exists:
-		detail_lbl.text = "Coal %d | Lumber %d | Planks %d | Ore %d | Food %d | Morale %d%%" % [
+		detail_lbl.text = "Coal %d | L %d | P %d | Ore %d | Steel %d | Food %d | M %d%%" % [
 			int(summary.get("coal", 0)),
 			int(summary.get("lumber", 0)),
 			int(summary.get("planks", 0)),
 			int(summary.get("ore", 0)),
+			int(summary.get("steel", 0)),
 			int(summary.get("food", 40)),
 			int(summary.get("morale", 75)),
 		]
@@ -1011,7 +1022,7 @@ func _format_recruit_label(unit_type: String, fallback_name: String) -> String:
 
 
 func _on_enemy_furnace_destroyed() -> void:
-	if not _battle_active:
+	if _enemy_titan == null or _battle_result_overlay.visible:
 		return
 	_battle_active = false
 	_last_result_was_victory = true
@@ -1120,6 +1131,8 @@ func _clear_build_selection() -> void:
 	_build_sawmill_button.set_pressed_no_signal(false)
 	_build_coop_button.set_pressed_no_signal(false)
 	_build_kitchen_button.set_pressed_no_signal(false)
+	_build_smeltery_button.set_pressed_no_signal(false)
+	_build_autocannon_button.set_pressed_no_signal(false)
 	_demolish_button.set_pressed_no_signal(false)
 	_deck_grid.set_show_balance_spine(false)
 	_deck_grid.clear_placement_preview()
@@ -1141,6 +1154,8 @@ func _on_build_option_toggled(building_id: String, toggled_on: bool) -> void:
 		_build_sawmill_button.set_pressed_no_signal(building_id == "sawmill")
 		_build_coop_button.set_pressed_no_signal(building_id == "poultry_coop")
 		_build_kitchen_button.set_pressed_no_signal(building_id == "mess_kitchen")
+		_build_smeltery_button.set_pressed_no_signal(building_id == "smeltery")
+		_build_autocannon_button.set_pressed_no_signal(building_id == "autocannon")
 		_demolish_button.set_pressed_no_signal(false)
 		_deck_grid.set_show_balance_spine(true)
 	elif _selected_build_id == building_id:
@@ -1158,6 +1173,8 @@ func _on_demolish_toggled(toggled_on: bool) -> void:
 		_build_sawmill_button.set_pressed_no_signal(false)
 		_build_coop_button.set_pressed_no_signal(false)
 		_build_kitchen_button.set_pressed_no_signal(false)
+		_build_smeltery_button.set_pressed_no_signal(false)
+		_build_autocannon_button.set_pressed_no_signal(false)
 		_deck_grid.clear_placement_preview()
 
 	_deck_grid.set_show_balance_spine(not _selected_build_id.is_empty() or _demolish_mode)
@@ -1168,11 +1185,20 @@ func _format_build_button_label(building_id: String) -> String:
 	var b_name: String = _titan_chassis.get_building_display_name(building_id)
 	if _selected_build_id == building_id:
 		return "Placing: %s" % b_name
+	var parts: Array[String] = []
 	var l_cost: int = _titan_chassis.get_building_lumber_cost(building_id)
 	var p_cost: int = _titan_chassis.get_building_planks_cost(building_id)
+	var o_cost: int = _titan_chassis.get_building_ore_cost(building_id)
+	var s_cost: int = _titan_chassis.get_building_steel_cost(building_id)
+	if l_cost > 0:
+		parts.append("%dL" % l_cost)
 	if p_cost > 0:
-		return "%s (%dL %dP)" % [b_name, l_cost, p_cost]
-	return "%s (%dL)" % [b_name, l_cost]
+		parts.append("%dP" % p_cost)
+	if o_cost > 0:
+		parts.append("%dO" % o_cost)
+	if s_cost > 0:
+		parts.append("%dS" % s_cost)
+	return "%s (%s)" % [b_name, " ".join(parts)]
 
 
 func _update_build_button_labels() -> void:
@@ -1183,6 +1209,8 @@ func _update_build_button_labels() -> void:
 	_build_sawmill_button.text = _format_build_button_label("sawmill")
 	_build_coop_button.text = _format_build_button_label("poultry_coop")
 	_build_kitchen_button.text = _format_build_button_label("mess_kitchen")
+	_build_smeltery_button.text = _format_build_button_label("smeltery")
+	_build_autocannon_button.text = _format_build_button_label("autocannon")
 	_demolish_button.text = "Removing..." if _demolish_mode else "Remove Building"
 
 
@@ -1214,12 +1242,19 @@ func _on_camera_short_tap(screen_pos: Vector2) -> void:
 		if bool(dem_res.get("ok", false)):
 			AudioManager.play_sfx("ui_click")
 			var b_name: String = str(dem_res.get("display_name", "Building"))
-			var ref_l: int = int(dem_res.get("refund_lumber", 0))
-			var ref_p: int = int(dem_res.get("refund_planks", 0))
-			if ref_p > 0:
-				_show_status_alert("%s removed (+%dL, +%dP)" % [b_name, ref_l, ref_p])
+			var ref_parts: Array[String] = []
+			if int(dem_res.get("refund_lumber", 0)) > 0:
+				ref_parts.append("+%dL" % int(dem_res["refund_lumber"]))
+			if int(dem_res.get("refund_planks", 0)) > 0:
+				ref_parts.append("+%dP" % int(dem_res["refund_planks"]))
+			if int(dem_res.get("refund_ore", 0)) > 0:
+				ref_parts.append("+%dO" % int(dem_res["refund_ore"]))
+			if int(dem_res.get("refund_steel", 0)) > 0:
+				ref_parts.append("+%dS" % int(dem_res["refund_steel"]))
+			if ref_parts.is_empty():
+				_show_status_alert("%s removed" % b_name)
 			else:
-				_show_status_alert("%s removed (+%d Lumber)" % [b_name, ref_l])
+				_show_status_alert("%s removed (%s)" % [b_name, ", ".join(ref_parts)])
 		else:
 			_show_status_alert("No building on tile")
 		return
@@ -1248,8 +1283,9 @@ func _on_camera_pointer_hover(screen_pos: Vector2) -> void:
 		if _deck_grid.is_in_bounds(tile):
 			var footprint: Vector2i = _titan_chassis.get_building_footprint(_selected_build_id)
 			var origin: Vector2i = _deck_grid.clamp_footprint_origin(tile, footprint)
+			var place_check: Dictionary = _titan_chassis.can_place_building_at(_selected_build_id, origin)
 			var is_valid: bool = (
-				_deck_grid.can_place_footprint(origin, footprint)
+				bool(place_check.get("ok", false))
 				and _titan_chassis.can_afford_building(_selected_build_id)
 			)
 			_deck_grid.set_placement_preview(true, origin, footprint, is_valid)
@@ -1311,6 +1347,14 @@ func _on_planks_changed(total_planks: int) -> void:
 
 func _on_ore_changed(total_ore: int) -> void:
 	_ore_value_label.text = "%d" % total_ore
+
+
+func _on_steel_changed(total_steel: int) -> void:
+	_steel_value_label.text = "%d" % total_steel
+
+
+func _on_worker_promoted(slot_index: int, new_title: String) -> void:
+	_show_status_alert("Worker #%d promoted to %s!" % [slot_index + 1, new_title])
 
 
 func _on_crew_economy_changed(

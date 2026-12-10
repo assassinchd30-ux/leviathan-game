@@ -80,6 +80,7 @@ func get_default_state() -> Dictionary:
 			"lumber": 0,
 			"planks": 0,
 			"ore": 0,
+			"steel": 0,
 			"sector_coal_burn_multiplier": 1.0,
 			"food": 40.0,
 			"max_food": 100.0,
@@ -99,6 +100,7 @@ func get_default_state() -> Dictionary:
 			"rotation": 0.0,
 			"buildings": [],
 			"workers": [],
+			"worker_roster": [],
 		},
 		"forest": {
 			"sector_index": 0,
@@ -241,6 +243,7 @@ func get_slot_summary(slot_id: String) -> Dictionary:
 		"lumber": int(titan.get("lumber", 0)),
 		"planks": int(titan.get("planks", 0)),
 		"ore": int(titan.get("ore", 0)),
+		"steel": int(titan.get("steel", 0)),
 		"food": ceili(float(titan.get("food", 40.0))),
 		"morale": int(round(float(titan.get("morale", 75.0)))),
 	}
