@@ -191,6 +191,11 @@ var _move_dir: Vector2 = Vector2.RIGHT
 var _anchor_progress: float = 0.0
 var _ramp_progress: float = 0.0
 var _active_workers: Array[DeckWorker] = []
+var _deck_civilians: Array[DeckCivilian] = []
+var civilian_count: int = 2
+var max_civilians: int = 8
+var _mud_trail_cooldown: float = 0.0
+var current_terrain_type: String = "open"
 var _placed_buildings: Array[DeckBuilding] = []
 var _pending_worker_spawns: int = 0
 var _spawn_index: int = 0
@@ -481,7 +486,51 @@ func mount_deck(deck_grid: IsoDeckGrid, building_container: Node2D) -> void:
 	deck_grid.set_unlocked_floors(unlocked_floors)
 	deck_grid.set_active_floor(active_floor)
 	_refresh_building_floor_visuals()
+	_sync_deck_civilians()
 	queue_redraw()
+
+
+func _sync_deck_civilians() -> void:
+	if _building_container == null or _mounted_deck == null:
+		return
+	var valid_civs: Array[DeckCivilian] = []
+	for c in _deck_civilians:
+		if is_instance_valid(c):
+			valid_civs.append(c)
+	_deck_civilians = valid_civs
+
+	while _deck_civilians.size() > civilian_count:
+		var removed: DeckCivilian = _deck_civilians.pop_back()
+		if is_instance_valid(removed):
+			removed.queue_free()
+
+	var trades: Array[String] = ["blacksmith", "baker", "carrier"]
+	var center_local: Vector2 = _mounted_deck.get_grid_center_local()
+	while _deck_civilians.size() < civilian_count:
+		var idx: int = _deck_civilians.size()
+		var civ := DeckCivilian.new()
+		_building_container.add_child(civ)
+		var start_pos: Vector2 = center_local + Vector2(randf_range(-160.0, 160.0), randf_range(-70.0, 70.0))
+		civ.z_index = 8
+		civ.setup(trades[idx % trades.size()], start_pos, 94.0, 14.0)
+		_deck_civilians.append(civ)
+
+
+func recruit_deck_civilian(lumber_cost: int = 8) -> Dictionary:
+	if civilian_count >= max_civilians:
+		return { "ok": false, "reason": "Deck Artisan cap reached (%d/%d)!" % [civilian_count, max_civilians] }
+	if lumber < lumber_cost:
+		return { "ok": false, "reason": "Need %d Lumber to induct an Artisan" % lumber_cost }
+	if lumber_cost > 0:
+		lumber -= lumber_cost
+		lumber_changed.emit(lumber)
+	civilian_count += 1
+	_sync_deck_civilians()
+	_update_granary_visuals()
+	AudioManager.play_storage_sfx("planks")
+	var trades: Array[String] = ["Blacksmith", "Baker", "Carrier"]
+	var trade_name: String = trades[(civilian_count - 1) % trades.size()]
+	return { "ok": true, "trade": trade_name, "count": civilian_count, "cap": max_civilians }
 
 
 func get_floor_info(floor_idx: int) -> Dictionary:
@@ -1700,6 +1749,7 @@ func serialize_state() -> Dictionary:
 		"unlocked_floors": unlocked_floors,
 		"active_floor": active_floor,
 		"worker_count": worker_count,
+		"civilian_count": civilian_count,
 		"storage_caps": {
 			"lumber": max_lumber,
 			"planks": max_planks,
@@ -1758,6 +1808,8 @@ func restore_state(data: Dictionary) -> void:
 	steel = maxi(0, int(data.get("steel", 0)))
 	relics = maxi(0, int(data.get("relics", 0)))
 	worker_count = maxi(1, int(data.get("worker_count", base_worker_cap)))
+	civilian_count = clampi(int(data.get("civilian_count", 2)), 0, max_civilians)
+	_sync_deck_civilians()
 	sector_coal_burn_multiplier = maxf(0.25, float(data.get("sector_coal_burn_multiplier", 1.0)))
 	max_food = maxf(10.0, float(data.get("max_food", base_max_food)))
 	food = clampf(float(data.get("food", 40.0)), 0.0, max_food)
@@ -1982,7 +2034,11 @@ func is_movement_allowed() -> bool:
 
 
 func get_effective_move_speed() -> float:
-	return move_speed * story_move_speed_multiplier * (1.0 - speed_penalty_ratio)
+	var terrain_mult: float = 1.0
+	if _forest_ground != null:
+		var t_info: Dictionary = _forest_ground.get_terrain_info_at(global_position)
+		terrain_mult = clampf(float(t_info.get("speed_mult", 1.0)), 0.4, 1.5)
+	return move_speed * story_move_speed_multiplier * terrain_mult * (1.0 - speed_penalty_ratio)
 
 
 func clamp_walk_target(world_pos: Vector2) -> Vector2:
@@ -2085,6 +2141,14 @@ func _process(delta: float) -> void:
 		if is_instance_valid(worker):
 			worker.set_speed_multiplier(w_mult)
 
+	# Tick visible Deck Civilians / Artisans (Blacksmiths, Bakers, Carriers) patrolling & repairing deck buildings
+	if _mounted_deck != null and not _deck_civilians.is_empty():
+		var deck_center_loc: Vector2 = _mounted_deck.get_grid_center_local()
+		for civ in _deck_civilians:
+			if is_instance_valid(civ):
+				civ.visible = (active_floor == 0)
+				civ.tick_civilian(delta, _placed_buildings, deck_center_loc)
+
 	if ceili(food) != _last_emitted_food_int or int(round(morale)) != _last_emitted_morale_int:
 		_emit_crew_economy()
 
@@ -2095,7 +2159,12 @@ func _process(delta: float) -> void:
 		if absf(rotation - _target_tilt_rad) < 0.0005:
 			rotation = _target_tilt_rad
 
-	# Titan marching & Coal fuel burn (applying proportional imbalance speed penalty)
+	# Query tactical terrain under Titan chassis
+	if _forest_ground != null:
+		var t_info: Dictionary = _forest_ground.get_terrain_info_at(global_position)
+		current_terrain_type = str(t_info.get("type", "open"))
+
+	# Titan marching & Coal fuel burn (applying tactical terrain & imbalance speed modifiers)
 	if is_marching:
 		var to_target: Vector2 = target_position - position
 		var dist: float = to_target.length()
@@ -2124,6 +2193,14 @@ func _process(delta: float) -> void:
 				destination_reached.emit()
 			else:
 				position += _move_dir * step_dist
+
+			# Leave muddy leg/track trails when marching through Mud Boglands
+			if current_terrain_type == "mud_bog" and _forest_ground != null:
+				_mud_trail_cooldown -= delta
+				if _mud_trail_cooldown <= 0.0:
+					_mud_trail_cooldown = 0.34
+					_forest_ground.record_mud_footprint(global_position + Vector2(-leg_spread_x * 0.72, leg_drop_y * 0.38))
+					_forest_ground.record_mud_footprint(global_position + Vector2(leg_spread_x * 0.72, leg_drop_y * 0.38))
 
 			var burned: float = coal_burn_per_sec * sector_coal_burn_multiplier * furnace_coal_burn_multiplier * actual_dt
 			if burned > 0.0:

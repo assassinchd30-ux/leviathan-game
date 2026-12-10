@@ -16,6 +16,26 @@
       "bottom": 1150.0
     }
   },
+  "tactical_terrains": {
+    "mud_bog": {
+      "label": "Mud Boglands (-30% Speed)",
+      "speed_multiplier": 0.70,
+      "ranged_range_bonus": 0.0,
+      "ranged_dmg_bonus": 0.0
+    },
+    "highland_ridge": {
+      "label": "Highland Ridge (+25% Ranged)",
+      "speed_multiplier": 0.92,
+      "ranged_range_bonus": 0.25,
+      "ranged_dmg_bonus": 0.25
+    },
+    "stone_road": {
+      "label": "Stone Road (+15% Speed)",
+      "speed_multiplier": 1.15,
+      "ranged_range_bonus": 0.0,
+      "ranged_dmg_bonus": 0.0
+    }
+  },
   "node_types": {
     "coal": {
       "display_name": "Coal Seam",

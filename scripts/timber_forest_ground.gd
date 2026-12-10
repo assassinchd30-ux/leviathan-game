@@ -54,6 +54,11 @@ var _landmark_outline: Color = Color("#C88A6B", 0.18)
 
 var _landmarks: Array[Dictionary] = []
 var _scrap_landmarks: Array[Dictionary] = []
+var _tactical_terrains_cfg: Dictionary = {}
+var _mud_zones: Array[Dictionary] = []
+var _highland_zones: Array[Dictionary] = []
+var _stone_road_segments: Array[Dictionary] = []
+var _mud_tracks: Array[Dictionary] = []
 var _tree_spawns: Array[Dictionary] = []
 var _vein_spawns: Array[Dictionary] = []
 var _tree_clusters: Array[ForestTreeCluster] = []
@@ -120,6 +125,9 @@ func load_config() -> void:
 
 	var nt_raw: Variant = _sectors_root.get("node_types", {})
 	_node_types_cfg = nt_raw if nt_raw is Dictionary else {}
+
+	var tt_raw: Variant = _sectors_root.get("tactical_terrains", {})
+	_tactical_terrains_cfg = tt_raw if tt_raw is Dictionary else {}
 
 	var rad_raw: Variant = _sectors_root.get("radar", {})
 	_radar_cfg = rad_raw if rad_raw is Dictionary else {}
@@ -611,11 +619,147 @@ func _apply_palette(colors: Dictionary) -> void:
 	_landmark_outline = Color(str(colors.get("landmark_outline", "#C88A6B")), lm_alpha)
 
 
+func get_terrain_info_at(world_pos: Vector2) -> Dictionary:
+	var local_pos: Vector2 = to_local(world_pos)
+
+	# Priority 1: Stone Road (+15% Titan march speed)
+	for seg in _stone_road_segments:
+		var a: Vector2 = seg["a"] as Vector2
+		var b: Vector2 = seg["b"] as Vector2
+		var half_w: float = float(seg["half_w"])
+		if _dist_point_to_segment(local_pos, a, b) <= half_w:
+			var sr_cfg: Dictionary = _tactical_terrains_cfg.get("stone_road", {}) as Dictionary
+			return {
+				"type": "stone_road",
+				"label": str(sr_cfg.get("label", "Stone Road (+15% Speed)")),
+				"speed_mult": float(sr_cfg.get("speed_multiplier", 1.15)),
+				"ranged_range_bonus": float(sr_cfg.get("ranged_range_bonus", 0.0)),
+				"ranged_dmg_bonus": float(sr_cfg.get("ranged_dmg_bonus", 0.0)),
+			}
+
+	# Priority 2: Highland Ridge / Rocky Mesa (+25% ranged range & damage elevation bonus)
+	for hz in _highland_zones:
+		var c: Vector2 = hz["center"] as Vector2
+		var rx: float = float(hz["rx"])
+		var ry: float = float(hz["ry"])
+		var dx: float = (local_pos.x - c.x) / rx
+		var dy: float = (local_pos.y - c.y) / ry
+		if (dx * dx + dy * dy) <= 1.0:
+			var hr_cfg: Dictionary = _tactical_terrains_cfg.get("highland_ridge", {}) as Dictionary
+			return {
+				"type": "highland_ridge",
+				"label": str(hr_cfg.get("label", "Highland Ridge (+25% Ranged)")),
+				"speed_mult": float(hr_cfg.get("speed_multiplier", 0.92)),
+				"ranged_range_bonus": float(hr_cfg.get("ranged_range_bonus", 0.25)),
+				"ranged_dmg_bonus": float(hr_cfg.get("ranged_dmg_bonus", 0.25)),
+			}
+
+	# Priority 3: Mud / Boglands (-30% Titan & troop speed + muddy trails)
+	for mz in _mud_zones:
+		var c: Vector2 = mz["center"] as Vector2
+		var rx: float = float(mz["rx"])
+		var ry: float = float(mz["ry"])
+		var dx: float = (local_pos.x - c.x) / rx
+		var dy: float = (local_pos.y - c.y) / ry
+		if (dx * dx + dy * dy) <= 1.0:
+			var mb_cfg: Dictionary = _tactical_terrains_cfg.get("mud_bog", {}) as Dictionary
+			return {
+				"type": "mud_bog",
+				"label": str(mb_cfg.get("label", "Mud Boglands (-30% Speed)")),
+				"speed_mult": float(mb_cfg.get("speed_multiplier", 0.70)),
+				"ranged_range_bonus": float(mb_cfg.get("ranged_range_bonus", 0.0)),
+				"ranged_dmg_bonus": float(mb_cfg.get("ranged_dmg_bonus", 0.0)),
+			}
+
+	return {
+		"type": "normal",
+		"label": "",
+		"speed_mult": 1.0,
+		"ranged_range_bonus": 0.0,
+		"ranged_dmg_bonus": 0.0,
+	}
+
+
+func record_mud_footprint(world_pos: Vector2) -> void:
+	var local_pos: Vector2 = to_local(world_pos)
+	_mud_tracks.append({ "pos": local_pos, "radius": randf_range(12.0, 20.0) })
+	if _mud_tracks.size() > 48:
+		_mud_tracks.remove_at(0)
+	queue_redraw()
+
+
+func _dist_point_to_segment(p: Vector2, a: Vector2, b: Vector2) -> float:
+	var ab: Vector2 = b - a
+	var len_sq: float = ab.length_squared()
+	if len_sq < 0.001:
+		return p.distance_to(a)
+	var t: float = clampf((p - a).dot(ab) / len_sq, 0.0, 1.0)
+	return p.distance_to(a + ab * t)
+
+
+func _generate_tactical_terrains() -> void:
+	_mud_zones.clear()
+	_highland_zones.clear()
+	_stone_road_segments.clear()
+	_mud_tracks.clear()
+
+	# 1. Stone Road highway from western staging clearing east toward Gateway + Castle spur
+	_stone_road_segments.append({ "a": Vector2(-560.0, 0.0), "b": Vector2(1320.0, 0.0), "half_w": 74.0 })
+	if _has_active_fortress_pos:
+		_stone_road_segments.append({ "a": Vector2(460.0, 0.0), "b": _active_fortress_local_pos + Vector2(-150.0, 30.0), "half_w": 58.0 })
+
+	# 2. Mud / Boglands zones flanking north & south corridors
+	var mud_specs: Array[Array] = [
+		[Vector2(-40.0, 330.0), 230.0, 128.0],
+		[Vector2(440.0, -340.0), 220.0, 122.0],
+		[Vector2(-560.0, -310.0), 200.0, 118.0],
+		[Vector2(540.0, 440.0), 210.0, 120.0],
+	]
+	for spec in mud_specs:
+		var c: Vector2 = spec[0] as Vector2
+		var rx: float = float(spec[1])
+		var ry: float = float(spec[2])
+		_mud_zones.append({
+			"center": c,
+			"rx": rx,
+			"ry": ry,
+			"poly": _make_iso_blob(c, rx, ry, 10),
+		})
+
+	# 3. Highland Ridge / Rocky Mesas overlooking key combat lanes
+	var ridge_specs: Array[Array] = [
+		[Vector2(290.0, -185.0), 185.0, 96.0],
+		[Vector2(340.0, 275.0), 180.0, 94.0],
+		[Vector2(-250.0, 250.0), 165.0, 88.0],
+	]
+	for spec in ridge_specs:
+		var c: Vector2 = spec[0] as Vector2
+		var rx: float = float(spec[1])
+		var ry: float = float(spec[2])
+		_highland_zones.append({
+			"center": c,
+			"rx": rx,
+			"ry": ry,
+			"outer": _make_iso_blob(c, rx, ry, 8),
+			"inner": _make_iso_blob(c + Vector2(0.0, -10.0), rx * 0.72, ry * 0.70, 8),
+		})
+
+
+func _make_iso_blob(center: Vector2, rx: float, ry: float, sides: int) -> PackedVector2Array:
+	var pts := PackedVector2Array()
+	for i in range(sides):
+		var a: float = (TAU * float(i)) / float(sides)
+		var wobble: float = 0.92 + 0.12 * sin(float(i) * 2.3 + center.x * 0.01)
+		pts.append(center + Vector2(cos(a) * rx * wobble, sin(a) * ry * wobble))
+	return pts
+
+
 func _generate_layout(sec_cfg: Dictionary) -> void:
 	_landmarks.clear()
 	_scrap_landmarks.clear()
 	_tree_spawns.clear()
 	_vein_spawns.clear()
+	_generate_tactical_terrains()
 
 	var rng := RandomNumberGenerator.new()
 	rng.seed = rng_seed
@@ -803,6 +947,9 @@ func _draw() -> void:
 	draw_colored_polygon(clearing_poly, _ground_clearing)
 	draw_polyline(_close_polyline(clearing_poly), _landmark_outline, 1.5, true)
 
+	# Tactical Terrain Zones: Stone Roads, Mud Boglands + Trails, and Highland Ridges
+	_draw_tactical_terrains()
+
 	# Ground landmarks
 	for lm in _landmarks:
 		draw_colored_polygon(lm["polygon"], _landmark_fill)
@@ -820,6 +967,63 @@ func _draw() -> void:
 
 	# Eastern Sector Gateway threshold & beacon pylons
 	_draw_sector_gateway()
+
+
+func _draw_tactical_terrains() -> void:
+	var font: Font = ThemeDB.fallback_font
+
+	# 1. Mud / Boglands (slick earthy mire with murky sheen + muddy leg footprints)
+	for mz in _mud_zones:
+		var poly: PackedVector2Array = mz["poly"] as PackedVector2Array
+		var c: Vector2 = mz["center"] as Vector2
+		draw_colored_polygon(poly, Color("#1A1713", 0.92))
+		draw_polyline(_close_polyline(poly), Color("#4A3B28", 0.55), 2.2, true)
+		draw_arc(c + Vector2(-24.0, -8.0), 32.0, 0.2, 2.5, 12, Color("#3B3226", 0.45), 2.0, true)
+		draw_arc(c + Vector2(36.0, 14.0), 26.0, 3.2, 5.4, 12, Color("#3B3226", 0.45), 2.0, true)
+		draw_string(font, c + Vector2(-72.0, 6.0), "MUD BOG (-30% SPD)", HORIZONTAL_ALIGNMENT_CENTER, 144.0, 11, Color("#C88A6B", 0.55))
+
+	# 2. Muddy footstep / hydraulic leg trails left by marching Titan & troops
+	for trk in _mud_tracks:
+		var tp: Vector2 = trk["pos"] as Vector2
+		var r: float = float(trk["radius"])
+		draw_circle(tp, r, Color("#241C14", 0.62))
+		draw_arc(tp, r, 0.0, TAU, 10, Color("#4D3A27", 0.38), 1.5, true)
+
+	# 3. Highland Ridge / Rocky Mesas (stepped elevated stone plateaus for +25% ranged bonus)
+	for hz in _highland_zones:
+		var outer: PackedVector2Array = hz["outer"] as PackedVector2Array
+		var inner: PackedVector2Array = hz["inner"] as PackedVector2Array
+		var c: Vector2 = hz["center"] as Vector2
+		draw_colored_polygon(outer, Color("#232730", 0.92))
+		draw_polyline(_close_polyline(outer), Color("#C88A6B", 0.48), 2.4, true)
+		draw_colored_polygon(inner, Color("#2F3542", 0.96))
+		draw_polyline(_close_polyline(inner), Color("#F4EFE6", 0.55), 1.8, true)
+		draw_string(font, c + Vector2(-84.0, -4.0), "HIGHLAND (+25% RNG)", HORIZONTAL_ALIGNMENT_CENTER, 168.0, 11, Color("#F4EFE6", 0.72))
+
+	# 4. Stone Road (+15% Titan march speed cobbled highway)
+	for seg in _stone_road_segments:
+		var a: Vector2 = seg["a"] as Vector2
+		var b: Vector2 = seg["b"] as Vector2
+		var hw: float = float(seg["half_w"])
+		var d_vec: Vector2 = b - a
+		var d_len: float = d_vec.length()
+		if d_len < 10.0:
+			continue
+		var dir: Vector2 = d_vec / d_len
+		var perp := Vector2(-dir.y, dir.x) * hw
+		var road_poly := PackedVector2Array([a + perp, b + perp, b - perp, a - perp])
+		draw_colored_polygon(road_poly, Color("#252830", 0.78))
+		draw_line(a + perp, b + perp, Color("#C88A6B", 0.36), 2.4, true)
+		draw_line(a - perp, b - perp, Color("#C88A6B", 0.36), 2.4, true)
+		var step: float = 68.0
+		var dist_cur: float = 34.0
+		while dist_cur < d_len - 24.0:
+			var pt: Vector2 = a + dir * dist_cur
+			draw_line(pt + perp * 0.78, pt - perp * 0.78, Color("#F4EFE6", 0.14), 1.5, true)
+			dist_cur += step
+		var mid: Vector2 = (a + b) * 0.5
+		if hw >= 70.0:
+			draw_string(font, mid + Vector2(-88.0, 4.0), "STONE ROAD (+15% SPD)", HORIZONTAL_ALIGNMENT_CENTER, 176.0, 11, Color("#F4EFE6", 0.55))
 
 
 func _draw_sector_gateway() -> void:

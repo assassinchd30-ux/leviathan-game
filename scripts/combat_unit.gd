@@ -23,10 +23,16 @@ var furnace_damage_multiplier: float = 1.0
 var attack_range: float = 54.0
 var attack_cooldown_sec: float = 0.9
 var move_speed: float = 175.0
+var guard_radius: float = 135.0
+var guard_absorb_ratio: float = 0.55
+var pull_distance_px: float = 95.0
+var stun_duration_sec: float = 1.35
 
 var is_dead: bool = false
 var is_sally_raider: bool = false
 var cover_bonus: float = 0.0
+var elevation_bonus: float = 0.0
+var stun_timer: float = 0.0
 
 var _step_phase: float = 0.0
 var _attack_timer: float = 0.0
@@ -62,6 +68,10 @@ func setup(
 	attack_range = maxf(24.0, float(unit_cfg.get("attack_range", attack_range)))
 	attack_cooldown_sec = maxf(0.2, float(unit_cfg.get("attack_cooldown_sec", attack_cooldown_sec)))
 	move_speed = maxf(30.0, float(unit_cfg.get("move_speed", move_speed)))
+	guard_radius = maxf(60.0, float(unit_cfg.get("guard_radius", guard_radius)))
+	guard_absorb_ratio = clampf(float(unit_cfg.get("guard_absorb_ratio", guard_absorb_ratio)), 0.0, 0.75)
+	pull_distance_px = maxf(20.0, float(unit_cfg.get("pull_distance_px", pull_distance_px)))
+	stun_duration_sec = maxf(0.3, float(unit_cfg.get("stun_duration_sec", stun_duration_sec)))
 
 	_hp_bg = Color(str(colors.get("hp_bg", "#141518")))
 	_dmg_normal = Color(str(colors.get("dmg_text_normal", "#F4EFE6")))
@@ -92,12 +102,32 @@ func apply_day_scaling(hp_mult: float, dmg_mult: float) -> void:
 	queue_redraw()
 
 
-func take_damage(amount: int, vfx: CombatVfxLayer = null) -> void:
+func apply_stun(duration: float) -> void:
+	if is_dead:
+		return
+	stun_timer = maxf(stun_timer, duration)
+	_is_moving = false
+	queue_redraw()
+
+
+func take_damage(amount: int, vfx: CombatVfxLayer = null, allies: Array[CombatUnit] = []) -> void:
 	if is_dead:
 		return
 	var mitigated: int = amount
 	if team == Team.PLAYER and cover_bonus > 0.01:
 		mitigated = maxi(1, int(round(float(amount) * (1.0 - clampf(cover_bonus, 0.0, 0.75)))))
+
+	# Ironclad Bulwark heavy shield guard: absorbs incoming damage for nearby allies!
+	if role != "tank" and not allies.is_empty():
+		for ally in allies:
+			if ally == self or not is_instance_valid(ally) or ally.is_dead or ally.role != "tank":
+				continue
+			if global_position.distance_to(ally.global_position) <= ally.guard_radius:
+				var absorbed: int = maxi(1, int(round(float(mitigated) * ally.guard_absorb_ratio)))
+				mitigated = maxi(1, mitigated - absorbed)
+				ally.take_damage(absorbed, vfx)
+				break
+
 	current_hp = maxi(0, current_hp - mitigated)
 	_hit_flash_timer = 0.12
 	if vfx != null:
@@ -125,7 +155,9 @@ func tick_combat(
 	focus_enemy: CombatUnit = null,
 	has_rally_point: bool = false,
 	rally_world_pos: Vector2 = Vector2.ZERO,
-	cover_provider: Callable = Callable()
+	cover_provider: Callable = Callable(),
+	terrain_provider: Callable = Callable(),
+	allies: Array[CombatUnit] = []
 ) -> void:
 	if is_dead:
 		return
@@ -138,6 +170,26 @@ func tick_combat(
 		needs_redraw = true
 	if _hit_flash_timer > 0.0:
 		_hit_flash_timer = maxf(0.0, _hit_flash_timer - delta)
+		needs_redraw = true
+
+	if stun_timer > 0.0:
+		stun_timer = maxf(0.0, stun_timer - delta)
+		_is_moving = false
+		queue_redraw()
+		return
+
+	# Tactical terrain modifiers (Mud Boglands -30% speed, Highland Ridge +25% ranged range/dmg)
+	var terrain_speed_mult: float = 1.0
+	var new_elev_bonus: float = 0.0
+	if terrain_provider.is_valid():
+		var t_raw: Variant = terrain_provider.call(global_position)
+		if t_raw is Dictionary:
+			var t_info: Dictionary = t_raw as Dictionary
+			terrain_speed_mult = maxf(0.4, float(t_info.get("speed_mult", 1.0)))
+			if role == "ranged" or role == "harpooner":
+				new_elev_bonus = maxf(0.0, float(t_info.get("ranged_range_bonus", 0.0)))
+	if not is_equal_approx(new_elev_bonus, elevation_bonus):
+		elevation_bonus = new_elev_bonus
 		needs_redraw = true
 
 	# Update Obsidian Wall cover defense bonus for player soldiers
@@ -176,12 +228,14 @@ func tick_combat(
 	elif not focus_furnace:
 		target_unit = _find_nearest_enemy(enemies)
 
+	var eff_attack_range: float = attack_range * (1.0 + elevation_bonus)
+
 	# If player planted a Rally Banner, maneuver there and hold/fire unless an enemy is already in engagement range!
 	if team == Team.PLAYER and has_rally_point and (focus_enemy == null or not is_instance_valid(focus_enemy) or focus_enemy.is_dead):
 		var dist_to_rally: float = global_position.distance_to(rally_world_pos)
 		var enemy_in_fire_range: bool = (
 			target_unit != null
-			and global_position.distance_to(target_unit.global_position) <= attack_range + (35.0 if role == "ranged" else 65.0)
+			and global_position.distance_to(target_unit.global_position) <= eff_attack_range + (35.0 if (role == "ranged" or role == "harpooner") else 65.0)
 		)
 		if not enemy_in_fire_range and (dist_to_rally > 42.0 or not bridge_ready):
 			move_to_rally_only = true
@@ -203,7 +257,7 @@ func tick_combat(
 
 	var goal_pos: Vector2 = target_furnace_pos
 	var attacking_furnace: bool = bridge_ready or is_sally_raider
-	var engage_range: float = attack_range + 46.0
+	var engage_range: float = eff_attack_range + 46.0
 
 	if move_to_rally_only:
 		goal_pos = rally_world_pos
@@ -212,11 +266,11 @@ func tick_combat(
 	elif target_unit != null:
 		goal_pos = target_unit.global_position
 		attacking_furnace = false
-		engage_range = attack_range
+		engage_range = eff_attack_range
 	elif target_building != null:
 		goal_pos = target_building.global_position
 		attacking_furnace = false
-		engage_range = attack_range + 44.0
+		engage_range = eff_attack_range + 44.0
 	elif not attacking_furnace:
 		if _is_moving:
 			_is_moving = false
@@ -234,7 +288,7 @@ func tick_combat(
 			_facing_dir = 1.0 if to_goal.x >= 0.0 else -1.0
 
 		if not move_to_rally_only and _attack_timer <= 0.0:
-			_perform_attack(target_unit, target_building, attacking_furnace, goal_pos, furnace_callback, vfx, building_repair_sec)
+			_perform_attack(target_unit, target_building, attacking_furnace, goal_pos, furnace_callback, vfx, building_repair_sec, enemies)
 			needs_redraw = true
 	else:
 		# Navigate via Boarding Bridge / Siege Ramp waypoints whenever crossing between hulls
@@ -242,11 +296,12 @@ func tick_combat(
 		var to_wp: Vector2 = move_target - global_position
 		var wp_dist: float = to_wp.length()
 		if wp_dist > 2.0:
-			var step_vec: Vector2 = (to_wp / wp_dist) * minf(move_speed * delta, wp_dist)
+			var eff_speed: float = move_speed * terrain_speed_mult
+			var step_vec: Vector2 = (to_wp / wp_dist) * minf(eff_speed * delta, wp_dist)
 			global_position += step_vec
 			if absf(to_wp.x) > 1.0:
 				_facing_dir = 1.0 if to_wp.x >= 0.0 else -1.0
-			_step_phase = fmod(_step_phase + delta * 12.0, TAU)
+			_step_phase = fmod(_step_phase + delta * 12.0 * terrain_speed_mult, TAU)
 			_is_moving = true
 			needs_redraw = true
 		else:
@@ -303,7 +358,8 @@ func _perform_attack(
 	goal_pos: Vector2,
 	furnace_callback: Callable,
 	vfx: CombatVfxLayer,
-	building_repair_sec: float = 12.0
+	building_repair_sec: float = 12.0,
+	target_allies: Array[CombatUnit] = []
 ) -> void:
 	_attack_timer = attack_cooldown_sec
 	_attack_anim_timer = 0.2
@@ -316,8 +372,13 @@ func _perform_attack(
 		dmg = int(round(float(attack_damage) * furnace_damage_multiplier))
 		heavy = furnace_damage_multiplier > 1.25
 
+	if (role == "ranged" or role == "harpooner") and elevation_bonus > 0.01:
+		dmg = int(round(float(dmg) * (1.0 + elevation_bonus)))
+
 	if role == "ranged":
 		AudioManager.play_sfx("rifle_shot")
+	elif role == "harpooner":
+		AudioManager.play_sfx("harpoon_launch")
 	elif role == "demolisher":
 		AudioManager.play_sfx("breacher_blast")
 	else:
@@ -327,6 +388,9 @@ func _perform_attack(
 		if role == "ranged":
 			var muzzle: Vector2 = global_position + Vector2(_facing_dir * 16.0, -18.0)
 			vfx.spawn_tracer(muzzle, goal_pos + Vector2(0.0, -18.0), _tracer_color)
+		elif role == "harpooner":
+			var muzzle: Vector2 = global_position + Vector2(_facing_dir * 16.0, -18.0)
+			vfx.spawn_grapple_pull(muzzle, goal_pos + Vector2(0.0, -18.0), _accent_color)
 		else:
 			var slash_pos: Vector2 = global_position + dir * 24.0 + Vector2(0.0, -16.0)
 			var slash_r: float = 34.0 if role == "demolisher" else 26.0
@@ -340,16 +404,28 @@ func _perform_attack(
 	elif target_building != null and is_instance_valid(target_building):
 		target_building.take_building_damage(dmg, vfx, building_repair_sec)
 	elif target_unit != null and is_instance_valid(target_unit):
-		target_unit.take_damage(dmg, vfx)
+		if role == "harpooner":
+			var pull_vec: Vector2 = global_position - target_unit.global_position
+			var pull_dist: float = pull_vec.length()
+			if pull_dist > 56.0 and pull_distance_px > 0.0:
+				var yank: float = minf(pull_distance_px, pull_dist - 48.0)
+				target_unit.global_position += (pull_vec / pull_dist) * yank
+			if stun_duration_sec > 0.0:
+				target_unit.apply_stun(stun_duration_sec)
+		target_unit.take_damage(dmg, vfx, target_allies)
 
 
 func _draw() -> void:
 	var bob: float = absf(sin(_step_phase)) * 3.5 if _is_moving else 0.0
 	var stride: float = sin(_step_phase) * 3.5 if _is_moving else 0.0
 	var lunge: float = (_facing_dir * 5.0) if _attack_anim_timer > 0.0 else 0.0
-	var scale_f: float = 1.22 if role == "demolisher" else (0.95 if role == "ranged" else 1.05)
+	var scale_f: float = 1.24 if (role == "demolisher" or role == "tank") else (0.95 if role == "ranged" else 1.05)
 
 	var body_col: Color = _trim_color if _hit_flash_timer > 0.0 else _body_color
+
+	# Ironclad Bulwark subtle defensive guard aura ring
+	if role == "tank" and guard_radius > 10.0:
+		draw_arc(Vector2(0.0, 2.0), guard_radius * 0.42, 0.0, TAU, 28, Color(_accent_color, 0.22), 1.6, true)
 
 	# Ground shadow
 	var shadow := PackedVector2Array([
@@ -379,19 +455,39 @@ func _draw() -> void:
 
 	# Role-specific gear silhouette
 	if role == "melee":
-		# Vanguard heavy front buckler shield + blade
+		# Deckhand Vanguard buckler + boarding sabre
 		var sx: float = _facing_dir * (w_bot + 3.0) + lunge
 		var shield := Rect2(sx - 3.0, -23.0 - bob, 6.0, 17.0)
 		draw_rect(shield, _accent_color)
 		draw_rect(shield, _trim_color, false, 1.5)
+	elif role == "tank":
+		# Ironclad Bulwark massive tower shield with cross-bracing
+		var sx: float = _facing_dir * (w_bot + 4.5) + lunge
+		var t_shield := Rect2(sx - 5.5, -30.0 - bob, 11.0, 27.0)
+		draw_rect(t_shield, _body_color.lightened(0.14))
+		draw_rect(t_shield, _accent_color, false, 2.2)
+		draw_line(Vector2(sx, -28.0 - bob), Vector2(sx, -5.0 - bob), _trim_color, 1.8)
+		draw_line(Vector2(sx - 4.5, -17.0 - bob), Vector2(sx + 4.5, -17.0 - bob), _trim_color, 1.8)
 	elif role == "ranged":
-		# Rifleman long precision rifle barrel
+		# Grapple Ranger long precision rifle barrel
 		var gun_start := Vector2(lunge, -16.0 - bob)
 		var gun_end := gun_start + Vector2(_facing_dir * 20.0, -2.0)
 		draw_line(gun_start, gun_end, _trim_color, 3.0, true)
 		draw_circle(gun_end, 2.2, _accent_color)
+	elif role == "harpooner":
+		# Siege Harpooner barbed grappling cannon + rope coil on back
+		var coil_pos := Vector2(-_facing_dir * 8.0 + lunge, -15.0 - bob)
+		draw_arc(coil_pos, 4.5, 0.0, TAU, 10, _accent_color, 1.8, true)
+		var gun_start := Vector2(lunge, -17.0 - bob)
+		var gun_end := gun_start + Vector2(_facing_dir * 21.0, -3.0)
+		draw_line(gun_start, gun_end, _trim_color, 3.6, true)
+		# Barbed harpoon tip
+		var tip := gun_end + Vector2(_facing_dir * 5.0, -0.5)
+		draw_line(gun_end, tip, _accent_color, 2.2, true)
+		draw_line(tip, gun_end + Vector2(-_facing_dir * 2.0, -4.0), _accent_color, 1.6, true)
+		draw_line(tip, gun_end + Vector2(-_facing_dir * 2.0, 3.5), _accent_color, 1.6, true)
 	elif role == "demolisher":
-		# Breacher heavy shoulder pauldrons + furnace-breaker maul
+		# Boiler Breacher heavy shoulder pauldrons + furnace-breaker maul
 		draw_circle(Vector2(-w_top - 2.0 + lunge, -h_top + 4.0 - bob), 5.5, _accent_color)
 		draw_circle(Vector2(w_top + 2.0 + lunge, -h_top + 4.0 - bob), 5.5, _accent_color)
 		var maul_start := Vector2(_facing_dir * 6.0 + lunge, -16.0 - bob)
@@ -404,6 +500,13 @@ func _draw() -> void:
 	draw_circle(head_pos, 6.2 * scale_f, _trim_color)
 	draw_arc(head_pos, 6.2 * scale_f, 0.0, TAU, 14, _accent_color, 1.8, true)
 
+	# Stunned spinning ring above helmet when harpooned
+	if stun_timer > 0.0:
+		var stun_c := head_pos + Vector2(0.0, -10.0)
+		draw_arc(stun_c, 7.5, 0.0, TAU, 12, Color("#E7C68E", 0.92), 1.8, true)
+		var orb_ang: float = stun_timer * 9.0
+		draw_circle(stun_c + Vector2(cos(orb_ang) * 7.5, sin(orb_ang) * 3.5), 2.2, Color("#F4EFE6"))
+
 	# Compact HP bar above unit
 	var bar_w: float = 30.0 * scale_f
 	var bar_h: float = 5.0
@@ -415,8 +518,9 @@ func _draw() -> void:
 	draw_rect(Rect2(bar_pos, Vector2(bar_w, bar_h)), Color(_trim_color, 0.7), false, 1.0)
 
 	# Warm-ivory shield pip when taking cover behind an Obsidian Wall
+	var pip_offset_x: float = 0.0
 	if team == Team.PLAYER and cover_bonus > 0.01:
-		var sh_c := Vector2(0.0, bar_pos.y - 8.0)
+		var sh_c := Vector2(pip_offset_x, bar_pos.y - 8.0)
 		var sh_poly := PackedVector2Array([
 			sh_c + Vector2(-5.0, -5.0),
 			sh_c + Vector2(5.0, -5.0),
@@ -426,3 +530,19 @@ func _draw() -> void:
 		])
 		draw_colored_polygon(sh_poly, Color("#C88A6B"))
 		draw_polyline(PackedVector2Array([sh_poly[0], sh_poly[1], sh_poly[2], sh_poly[3], sh_poly[4], sh_poly[0]]), Color("#F4EFE6"), 1.2, true)
+		pip_offset_x += 12.0
+
+	# Highland Ridge elevation bonus chevron (^) when ranged unit holds high ground
+	if elevation_bonus > 0.01:
+		var el_c := Vector2(pip_offset_x, bar_pos.y - 8.0)
+		draw_polyline(PackedVector2Array([
+			el_c + Vector2(-5.0, 3.0),
+			el_c + Vector2(0.0, -4.0),
+			el_c + Vector2(5.0, 3.0),
+		]), Color("#F4EFE6"), 2.0, true)
+		draw_polyline(PackedVector2Array([
+			el_c + Vector2(-4.0, 6.0),
+			el_c + Vector2(0.0, 0.0),
+			el_c + Vector2(4.0, 6.0),
+		]), Color("#C88A6B"), 1.6, true)
+

@@ -68,6 +68,7 @@ func get_default_state() -> Dictionary:
 		"sector_index": 0,
 		"ui": {
 			"radar_open": false,
+			"sim_speed": 1,
 		},
 		"camera": {
 			"position": [0.0, -52.0],
@@ -86,6 +87,7 @@ func get_default_state() -> Dictionary:
 			"unlocked_floors": 1,
 			"active_floor": 0,
 			"worker_count": 3,
+			"civilian_count": 2,
 			"storage_caps": {
 				"lumber": 120,
 				"planks": 60,

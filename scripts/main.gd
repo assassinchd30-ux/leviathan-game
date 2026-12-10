@@ -50,6 +50,7 @@ const AI_DIRECTOR_CONFIG_PATH: String = "res://data/ai_director_config.json"
 @onready var _radar_toggle_button: Button = $HudLayer/SafeAreaMargin/TopRightHud/TopRightRow/RadarToggleButton
 @onready var _summon_rival_button: Button = $HudLayer/SafeAreaMargin/TopRightHud/TopRightRow/SummonRivalButton
 @onready var _mute_button: SoundToggleButton = $HudLayer/SafeAreaMargin/TopRightHud/TopRightRow/MuteButton
+@onready var _speed_toggle_button: Button = $HudLayer/SafeAreaMargin/TopRightHud/TopRightRow/SpeedToggleButton
 @onready var _pause_button: PauseToggleButton = $HudLayer/SafeAreaMargin/TopRightHud/TopRightRow/PauseButton
 @onready var _radar_drawer_panel: PanelContainer = $HudLayer/SafeAreaMargin/TopRightHud/RadarDrawerPanel
 @onready var _radar_minimap: RadarMinimap = $HudLayer/SafeAreaMargin/TopRightHud/RadarDrawerPanel/RadarVBox/RadarMinimap
@@ -77,8 +78,11 @@ const AI_DIRECTOR_CONFIG_PATH: String = "res://data/ai_director_config.json"
 @onready var _rally_order_button: Button = $HudLayer/SafeAreaMargin/SquadDockPanel/SquadVBox/SquadHeader/RallyOrderButton
 @onready var _target_mode_button: Button = $HudLayer/SafeAreaMargin/SquadDockPanel/SquadVBox/SquadHeader/TargetModeButton
 @onready var _vanguard_button: Button = $HudLayer/SafeAreaMargin/SquadDockPanel/SquadVBox/SquadButtons/VanguardButton
+@onready var _bulwark_button: Button = $HudLayer/SafeAreaMargin/SquadDockPanel/SquadVBox/SquadButtons/BulwarkButton
 @onready var _rifleman_button: Button = $HudLayer/SafeAreaMargin/SquadDockPanel/SquadVBox/SquadButtons/RiflemanButton
 @onready var _breacher_button: Button = $HudLayer/SafeAreaMargin/SquadDockPanel/SquadVBox/SquadButtons/BreacherButton
+@onready var _harpooner_button: Button = $HudLayer/SafeAreaMargin/SquadDockPanel/SquadVBox/SquadButtons/HarpoonerButton
+@onready var _artisan_button: Button = $HudLayer/SafeAreaMargin/SquadDockPanel/SquadVBox/SquadButtons/ArtisanButton
 @onready var _siege_ramp_button: Button = $HudLayer/SafeAreaMargin/BottomRightHud/SiegeRampButton
 @onready var _hail_outpost_button: Button = $HudLayer/SafeAreaMargin/BottomRightHud/HailOutpostButton
 @onready var _fire_harpoons_button: Button = $HudLayer/SafeAreaMargin/BottomRightHud/FireHarpoonsButton
@@ -126,6 +130,7 @@ const AI_DIRECTOR_CONFIG_PATH: String = "res://data/ai_director_config.json"
 @onready var _market_feedback_label: Label = $HudLayer/MarketModalOverlay/MarketCenter/MarketCard/MarketVBox/MarketFeedbackLabel
 
 var _alert_tween: Tween = null
+var _sim_speed: int = 1
 var _selected_build_id: String = ""
 var _build_rotation: int = 0
 var _demolish_mode: bool = false
@@ -297,6 +302,7 @@ func _ready() -> void:
 	_camera.register_ui_blocker(_radar_drawer_panel)
 	_camera.register_ui_blocker(_summon_rival_button)
 	_camera.register_ui_blocker(_mute_button)
+	_camera.register_ui_blocker(_speed_toggle_button)
 	_camera.register_ui_blocker(_pause_button)
 	_camera.register_ui_blocker(_build_drawer_toggle_button)
 	_camera.register_ui_blocker(_build_drawer_panel)
@@ -351,6 +357,7 @@ func _ready() -> void:
 	_radar_toggle_button.toggled.connect(_on_radar_toggled)
 	_summon_rival_button.pressed.connect(_on_summon_rival_pressed)
 	_mute_button.pressed.connect(_on_mute_button_pressed)
+	_speed_toggle_button.toggled.connect(_on_speed_toggled)
 	_pause_button.pressed.connect(_on_pause_button_pressed)
 	_resume_button.pressed.connect(_on_resume_pressed)
 	_quick_save_button.pressed.connect(_on_quick_save_pressed)
@@ -380,13 +387,17 @@ func _ready() -> void:
 	_rally_order_button.toggled.connect(_on_rally_order_toggled)
 	_target_mode_button.toggled.connect(_on_target_mode_toggled)
 	_vanguard_button.pressed.connect(func() -> void: _on_recruit_pressed("vanguard"))
+	_bulwark_button.pressed.connect(func() -> void: _on_recruit_pressed("bulwark"))
 	_rifleman_button.pressed.connect(func() -> void: _on_recruit_pressed("rifleman"))
 	_breacher_button.pressed.connect(func() -> void: _on_recruit_pressed("breacher"))
+	_harpooner_button.pressed.connect(func() -> void: _on_recruit_pressed("harpooner"))
+	_artisan_button.pressed.connect(_on_recruit_artisan_pressed)
 	_result_action_button.pressed.connect(_on_result_action_pressed)
 	_stay_sector_button.pressed.connect(_on_stay_sector_pressed)
 	_advance_sector_button.pressed.connect(_on_advance_sector_pressed)
 
 	_mute_button.set_muted_visual(AudioManager.is_muted)
+	_apply_sim_speed()
 	_status_alert_panel.visible = false
 	_scout_alert_panel.visible = false
 	_hail_outpost_button.visible = false
@@ -430,6 +441,10 @@ func _ready() -> void:
 	_update_outpost_proximity()
 	_trigger_sector_dispatch(_forest_ground.current_sector_index)
 	_update_comms_button_badge()
+
+
+func _exit_tree() -> void:
+	Engine.time_scale = 1.0
 
 
 func _notification(what: int) -> void:
@@ -656,6 +671,7 @@ func _open_outpost_modal(tab_mode: String = "outpost") -> void:
 	_comms_overlay.visible = false
 	_comms_toggle_button.set_pressed_no_signal(false)
 	get_tree().paused = true
+	_apply_sim_speed()
 	_outpost_feedback_label.text = ""
 	_outpost_overlay.visible = true
 	_set_outpost_tab(tab_mode)
@@ -665,6 +681,7 @@ func _close_outpost_modal() -> void:
 	AudioManager.play_sfx("ui_click")
 	_outpost_overlay.visible = false
 	get_tree().paused = false
+	_apply_sim_speed()
 	_update_outpost_proximity()
 
 
@@ -1702,7 +1719,7 @@ func _start_fortress_siege(fort: EnemyFortress) -> void:
 	_fortress_reinforce_timer = fort.reinforce_interval_sec
 	var ramp_origin: Vector2 = _titan_chassis.get_siege_ramp_origin_world(fort.get_gate_world_pos())
 	fort.set_siege_active(true, ramp_origin)
-	AudioManager.play_sfx("bridge_lock")
+	AudioManager.play_sfx("bridge_drop")
 
 	# Spawn Castle garrison defenders in courtyard if none are active yet
 	if _enemy_units.is_empty():
@@ -2039,6 +2056,7 @@ func _open_market_modal() -> void:
 	_comms_overlay.visible = false
 	_comms_toggle_button.set_pressed_no_signal(false)
 	get_tree().paused = true
+	_apply_sim_speed()
 	_market_feedback_label.text = ""
 	_market_overlay.visible = true
 	_refresh_market_modal()
@@ -2048,6 +2066,7 @@ func _close_market_modal() -> void:
 	AudioManager.play_sfx("ui_click")
 	_market_overlay.visible = false
 	get_tree().paused = false
+	_apply_sim_speed()
 
 
 func _refresh_market_modal() -> void:
@@ -2436,6 +2455,7 @@ func _process(delta: float) -> void:
 		_sponson_blueprint_dmg_mult
 	)
 	_tick_combat(delta)
+	AudioManager.set_combat_music_intensity(_battle_active or _fortress_siege_active or not _enemy_units.is_empty())
 
 
 func _on_pause_button_pressed() -> void:
@@ -2452,6 +2472,7 @@ func _open_pause_menu() -> void:
 	_comms_overlay.visible = false
 	_comms_toggle_button.set_pressed_no_signal(false)
 	get_tree().paused = true
+	_apply_sim_speed()
 	_pause_feedback_label.text = ""
 	_pause_overlay.visible = true
 	_set_pause_tab(_pause_tab_mode)
@@ -2460,6 +2481,7 @@ func _open_pause_menu() -> void:
 func _close_pause_menu() -> void:
 	_pause_overlay.visible = false
 	get_tree().paused = false
+	_apply_sim_speed()
 
 
 func _on_resume_pressed() -> void:
@@ -2666,6 +2688,7 @@ func _serialize_game_state() -> Dictionary:
 		"sector_index": _forest_ground.current_sector_index,
 		"ui": {
 			"radar_open": _radar_drawer_panel.visible,
+			"sim_speed": _sim_speed,
 		},
 		"camera": _camera.serialize_state(),
 		"titan": _titan_chassis.serialize_state(),
@@ -2987,6 +3010,9 @@ func _restore_game_state(data: Dictionary) -> void:
 
 	var ui_raw: Variant = data.get("ui", {})
 	var radar_open: bool = bool((ui_raw as Dictionary).get("radar_open", false)) if ui_raw is Dictionary else false
+	var saved_speed: int = int((ui_raw as Dictionary).get("sim_speed", 1)) if ui_raw is Dictionary else 1
+	_sim_speed = 2 if saved_speed >= 2 else 1
+	_apply_sim_speed()
 	_radar_drawer_panel.visible = radar_open
 	_radar_toggle_button.set_pressed_no_signal(radar_open)
 	_radar_toggle_button.text = "Radar  ▲" if radar_open else "Radar  ▼"
@@ -2994,6 +3020,7 @@ func _restore_game_state(data: Dictionary) -> void:
 	_update_day_badge()
 	_refresh_scout_alert_banner()
 	_update_logistics_hud()
+	_update_squad_dock_labels()
 
 
 func _restore_combat_unit(u_dict: Dictionary, team: CombatUnit.Team) -> void:
@@ -3121,6 +3148,7 @@ func _tick_combat(delta: float) -> void:
 	var player_furnace_cb: Callable = Callable(_titan_chassis, "take_furnace_damage")
 	var exposed_bldg_cb: Callable = Callable(_titan_chassis, "find_exposed_deck_building")
 	var cover_cb: Callable = Callable(_titan_chassis, "get_cover_bonus_at")
+	var terrain_cb: Callable = Callable(_forest_ground, "get_terrain_info_at")
 
 	for unit in _player_units.duplicate():
 		if not is_instance_valid(unit) or unit.is_dead:
@@ -3141,7 +3169,8 @@ func _tick_combat(delta: float) -> void:
 			_focus_enemy_unit,
 			_has_rally_point,
 			_rally_world_pos,
-			cover_cb
+			cover_cb,
+			terrain_cb
 		)
 
 	for enemy_unit in _enemy_units.duplicate():
@@ -3161,7 +3190,12 @@ func _tick_combat(delta: float) -> void:
 			_combat_vfx,
 			exposed_bldg_cb,
 			_defender_leash_px,
-			_building_repair_sec
+			_building_repair_sec,
+			null,
+			false,
+			Vector2.ZERO,
+			Callable(),
+			terrain_cb
 		)
 
 
@@ -3170,6 +3204,19 @@ func _on_mute_button_pressed() -> void:
 	_mute_button.set_muted_visual(muted_now)
 	if not muted_now:
 		AudioManager.play_sfx("ui_click")
+
+
+func _on_speed_toggled(toggled_on: bool) -> void:
+	AudioManager.play_sfx("ui_click")
+	_sim_speed = 2 if toggled_on else 1
+	_apply_sim_speed()
+	_show_status_alert("Game Speed: %dx" % _sim_speed)
+
+
+func _apply_sim_speed() -> void:
+	_speed_toggle_button.set_pressed_no_signal(_sim_speed >= 2)
+	_speed_toggle_button.text = "%dx" % _sim_speed
+	Engine.time_scale = 1.0 if get_tree().paused else float(_sim_speed)
 
 
 func _on_summon_rival_pressed() -> void:
@@ -3410,11 +3457,35 @@ func _on_target_mode_toggled(toggled_on: bool) -> void:
 		_target_mode_button.text = "Target: Enemy Squad"
 
 
+func _on_recruit_artisan_pressed() -> void:
+	if _battle_result_overlay.visible or _pause_overlay.visible or _outpost_overlay.visible or _market_overlay.visible:
+		return
+	var cfg_raw: Variant = _combat_units_cfg.get("artisan", {})
+	var cfg: Dictionary = cfg_raw if cfg_raw is Dictionary else {}
+	var l_cost: int = maxi(0, int(cfg.get("lumber_cost", 8)))
+	var res: Dictionary = _titan_chassis.recruit_deck_civilian(l_cost)
+	if bool(res.get("ok", false)):
+		_show_status_alert("Deck %s inducted (%d/%d) — hauling & hammering repairs!" % [
+			str(res.get("trade", "Artisan")),
+			int(res.get("count", 1)),
+			int(res.get("cap", 8)),
+		])
+	else:
+		_show_status_alert(str(res.get("reason", "Cannot recruit Artisan")))
+	_update_squad_dock_labels()
+
+
 func _update_squad_dock_labels() -> void:
 	_vanguard_button.text = _format_recruit_label("vanguard", "Vanguard")
-	_rifleman_button.text = _format_recruit_label("rifleman", "Rifleman")
+	_bulwark_button.text = _format_recruit_label("bulwark", "Bulwark")
+	_rifleman_button.text = _format_recruit_label("rifleman", "Ranger")
 	_breacher_button.text = _format_recruit_label("breacher", "Breacher")
-	_target_mode_button.text = "Target: Enemy Squad"
+	_harpooner_button.text = _format_recruit_label("harpooner", "Harpooner")
+	var art_cfg_raw: Variant = _combat_units_cfg.get("artisan", {})
+	var art_cfg: Dictionary = art_cfg_raw if art_cfg_raw is Dictionary else {}
+	var art_cost: int = maxi(0, int(art_cfg.get("lumber_cost", 8)))
+	_artisan_button.text = "+Artisan %d/%d\n%dL" % [_titan_chassis.civilian_count, _titan_chassis.max_civilians, art_cost]
+	_target_mode_button.text = "Target: Heart Furnace" if _target_mode == CombatUnit.TargetMode.FOCUS_FURNACE else "Target: Enemy Squad"
 
 
 func _format_recruit_label(unit_type: String, fallback_name: String) -> String:

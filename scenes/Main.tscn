@@ -755,6 +755,21 @@ theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
 theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_pressed")
 script = ExtResource("11_mute")
 
+[node name="SpeedToggleButton" type="Button" parent="HudLayer/SafeAreaMargin/TopRightHud/TopRightRow"]
+custom_minimum_size = Vector2(58, 54)
+layout_mode = 2
+focus_mode = 0
+toggle_mode = true
+theme_override_colors/font_color = Color(0.956863, 0.937255, 0.901961, 1)
+theme_override_colors/font_hover_color = Color(0.956863, 0.937255, 0.901961, 1)
+theme_override_colors/font_pressed_color = Color(0.0784314, 0.0823529, 0.0941176, 1)
+theme_override_colors/font_hover_pressed_color = Color(0.0784314, 0.0823529, 0.0941176, 1)
+theme_override_font_sizes/font_size = 18
+theme_override_styles/normal = SubResource("StyleBoxFlat_btn_normal")
+theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_pressed")
+text = "1x"
+
 [node name="PauseButton" type="Button" parent="HudLayer/SafeAreaMargin/TopRightHud/TopRightRow"]
 custom_minimum_size = Vector2(54, 54)
 layout_mode = 2
@@ -1159,49 +1174,91 @@ text = "Target: Enemy Squad"
 
 [node name="SquadButtons" type="HBoxContainer" parent="HudLayer/SafeAreaMargin/SquadDockPanel/SquadVBox"]
 layout_mode = 2
-theme_override_constants/separation = 8
+theme_override_constants/separation = 6
 
 [node name="VanguardButton" type="Button" parent="HudLayer/SafeAreaMargin/SquadDockPanel/SquadVBox/SquadButtons"]
-custom_minimum_size = Vector2(168, 56)
+custom_minimum_size = Vector2(118, 54)
 layout_mode = 2
 focus_mode = 0
 theme_override_colors/font_color = Color(0.956863, 0.937255, 0.901961, 1)
 theme_override_colors/font_hover_color = Color(0.956863, 0.937255, 0.901961, 1)
 theme_override_colors/font_pressed_color = Color(0.0784314, 0.0823529, 0.0941176, 1)
-theme_override_font_sizes/font_size = 17
+theme_override_font_sizes/font_size = 15
 theme_override_styles/normal = SubResource("StyleBoxFlat_squad_btn")
 theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
 theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_pressed")
 text = "Vanguard
 10L"
 
-[node name="RiflemanButton" type="Button" parent="HudLayer/SafeAreaMargin/SquadDockPanel/SquadVBox/SquadButtons"]
-custom_minimum_size = Vector2(168, 56)
+[node name="BulwarkButton" type="Button" parent="HudLayer/SafeAreaMargin/SquadDockPanel/SquadVBox/SquadButtons"]
+custom_minimum_size = Vector2(118, 54)
 layout_mode = 2
 focus_mode = 0
 theme_override_colors/font_color = Color(0.956863, 0.937255, 0.901961, 1)
 theme_override_colors/font_hover_color = Color(0.956863, 0.937255, 0.901961, 1)
 theme_override_colors/font_pressed_color = Color(0.0784314, 0.0823529, 0.0941176, 1)
-theme_override_font_sizes/font_size = 17
+theme_override_font_sizes/font_size = 15
 theme_override_styles/normal = SubResource("StyleBoxFlat_squad_btn")
 theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
 theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_pressed")
-text = "Rifleman
-10L  2P"
+text = "Bulwark
+12L  2P"
 
-[node name="BreacherButton" type="Button" parent="HudLayer/SafeAreaMargin/SquadDockPanel/SquadVBox/SquadButtons"]
-custom_minimum_size = Vector2(168, 56)
+[node name="RiflemanButton" type="Button" parent="HudLayer/SafeAreaMargin/SquadDockPanel/SquadVBox/SquadButtons"]
+custom_minimum_size = Vector2(118, 54)
 layout_mode = 2
 focus_mode = 0
 theme_override_colors/font_color = Color(0.956863, 0.937255, 0.901961, 1)
 theme_override_colors/font_hover_color = Color(0.956863, 0.937255, 0.901961, 1)
 theme_override_colors/font_pressed_color = Color(0.0784314, 0.0823529, 0.0941176, 1)
-theme_override_font_sizes/font_size = 17
+theme_override_font_sizes/font_size = 15
+theme_override_styles/normal = SubResource("StyleBoxFlat_squad_btn")
+theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_pressed")
+text = "Ranger
+10L  2P"
+
+[node name="BreacherButton" type="Button" parent="HudLayer/SafeAreaMargin/SquadDockPanel/SquadVBox/SquadButtons"]
+custom_minimum_size = Vector2(118, 54)
+layout_mode = 2
+focus_mode = 0
+theme_override_colors/font_color = Color(0.956863, 0.937255, 0.901961, 1)
+theme_override_colors/font_hover_color = Color(0.956863, 0.937255, 0.901961, 1)
+theme_override_colors/font_pressed_color = Color(0.0784314, 0.0823529, 0.0941176, 1)
+theme_override_font_sizes/font_size = 15
 theme_override_styles/normal = SubResource("StyleBoxFlat_squad_btn")
 theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
 theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_pressed")
 text = "Breacher
 15L  4P"
+
+[node name="HarpoonerButton" type="Button" parent="HudLayer/SafeAreaMargin/SquadDockPanel/SquadVBox/SquadButtons"]
+custom_minimum_size = Vector2(118, 54)
+layout_mode = 2
+focus_mode = 0
+theme_override_colors/font_color = Color(0.956863, 0.937255, 0.901961, 1)
+theme_override_colors/font_hover_color = Color(0.956863, 0.937255, 0.901961, 1)
+theme_override_colors/font_pressed_color = Color(0.0784314, 0.0823529, 0.0941176, 1)
+theme_override_font_sizes/font_size = 15
+theme_override_styles/normal = SubResource("StyleBoxFlat_squad_btn")
+theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_pressed")
+text = "Harpooner
+12L  3P"
+
+[node name="ArtisanButton" type="Button" parent="HudLayer/SafeAreaMargin/SquadDockPanel/SquadVBox/SquadButtons"]
+custom_minimum_size = Vector2(118, 54)
+layout_mode = 2
+focus_mode = 0
+theme_override_colors/font_color = Color(0.956863, 0.937255, 0.901961, 1)
+theme_override_colors/font_hover_color = Color(0.956863, 0.937255, 0.901961, 1)
+theme_override_colors/font_pressed_color = Color(0.0784314, 0.0823529, 0.0941176, 1)
+theme_override_font_sizes/font_size = 15
+theme_override_styles/normal = SubResource("StyleBoxFlat_squad_btn")
+theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_pressed")
+text = "+Artisan
+8L"
 
 [node name="BottomRightHud" type="VBoxContainer" parent="HudLayer/SafeAreaMargin"]
 layout_mode = 2

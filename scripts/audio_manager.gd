@@ -16,6 +16,8 @@ var _sfx_players: Array[AudioStreamPlayer] = []
 var _sfx_cursor: int = 0
 var _wind_player: AudioStreamPlayer = null
 var _boiler_player: AudioStreamPlayer = null
+var _frontier_music_player: AudioStreamPlayer = null
+var _siege_music_player: AudioStreamPlayer = null
 
 var _wind_volume_db: float = -8.0
 var _boiler_idle_volume_db: float = -13.0
@@ -23,6 +25,12 @@ var _boiler_march_volume_db: float = -5.5
 var _boiler_idle_pitch: float = 0.92
 var _boiler_march_pitch: float = 1.18
 var _boiler_transition_speed: float = 3.5
+
+var _frontier_music_db: float = -6.0
+var _siege_music_db: float = -4.0
+var _music_crossfade_speed: float = 2.2
+var _combat_music_active: bool = false
+var _music_combat_blend: float = 0.0
 
 var _is_marching: bool = false
 var _boiler_blend: float = 0.0
@@ -53,6 +61,10 @@ func toggle_mute() -> bool:
 
 func set_titan_marching(marching: bool) -> void:
 	_is_marching = marching
+
+
+func set_combat_music_intensity(active: bool) -> void:
+	_combat_music_active = active
 
 
 func play_sfx(sfx_name: String) -> void:
@@ -95,17 +107,35 @@ func play_storage_sfx(resource_type: String) -> void:
 
 
 func _process(delta: float) -> void:
-	if _boiler_player == null:
-		return
+	var unscaled_dt: float = clampf(delta / maxf(0.1, Engine.time_scale), 0.0, 0.1)
 
-	var target: float = 1.0 if _is_marching else 0.0
-	if not is_equal_approx(_boiler_blend, target):
-		var weight: float = 1.0 - exp(-_boiler_transition_speed * delta)
-		_boiler_blend = lerpf(_boiler_blend, target, weight)
-		if absf(_boiler_blend - target) < 0.002:
-			_boiler_blend = target
-		_boiler_player.volume_db = lerpf(_boiler_idle_volume_db, _boiler_march_volume_db, _boiler_blend)
-		_boiler_player.pitch_scale = lerpf(_boiler_idle_pitch, _boiler_march_pitch, _boiler_blend)
+	if _boiler_player != null:
+		var target: float = 1.0 if _is_marching else 0.0
+		if not is_equal_approx(_boiler_blend, target):
+			var weight: float = 1.0 - exp(-_boiler_transition_speed * unscaled_dt)
+			_boiler_blend = lerpf(_boiler_blend, target, weight)
+			if absf(_boiler_blend - target) < 0.002:
+				_boiler_blend = target
+			_boiler_player.volume_db = lerpf(_boiler_idle_volume_db, _boiler_march_volume_db, _boiler_blend)
+			_boiler_player.pitch_scale = lerpf(_boiler_idle_pitch, _boiler_march_pitch, _boiler_blend)
+
+	if _frontier_music_player != null and _siege_music_player != null:
+		var m_target: float = 1.0 if _combat_music_active else 0.0
+		if not is_equal_approx(_music_combat_blend, m_target):
+			var mw: float = 1.0 - exp(-_music_crossfade_speed * unscaled_dt)
+			_music_combat_blend = lerpf(_music_combat_blend, m_target, mw)
+			if absf(_music_combat_blend - m_target) < 0.002:
+				_music_combat_blend = m_target
+			_apply_music_crossfade()
+
+
+func _apply_music_crossfade() -> void:
+	if _frontier_music_player == null or _siege_music_player == null:
+		return
+	var f_lin: float = maxf(0.0008, cos(_music_combat_blend * PI * 0.5))
+	var s_lin: float = maxf(0.0008, sin(_music_combat_blend * PI * 0.5))
+	_frontier_music_player.volume_db = _frontier_music_db + linear_to_db(f_lin)
+	_siege_music_player.volume_db = _siege_music_db + linear_to_db(s_lin)
 
 
 func _load_config() -> Dictionary:
@@ -122,6 +152,12 @@ func _load_config() -> Dictionary:
 	_boiler_march_pitch = float(amb.get("boiler_march_pitch", _boiler_march_pitch))
 	_boiler_transition_speed = maxf(0.5, float(amb.get("boiler_transition_speed", _boiler_transition_speed)))
 
+	var mus_raw: Variant = cfg.get("music", {})
+	var mus: Dictionary = mus_raw if mus_raw is Dictionary else {}
+	_frontier_music_db = float(mus.get("frontier_volume_db", _frontier_music_db))
+	_siege_music_db = float(mus.get("siege_volume_db", _siege_music_db))
+	_music_crossfade_speed = maxf(0.4, float(mus.get("crossfade_speed", _music_crossfade_speed)))
+
 	var sfx_raw: Variant = cfg.get("sfx", {})
 	_sfx_settings = sfx_raw if sfx_raw is Dictionary else {}
 	return cfg
@@ -136,6 +172,7 @@ func _setup_buses(cfg: Dictionary) -> void:
 		AudioServer.set_bus_volume_db(master_idx, float(buses.get("master_db", -2.0)))
 
 	_ensure_bus("Ambience", "Master", float(buses.get("ambience_db", -10.0)))
+	_ensure_bus("Music", "Master", float(buses.get("music_db", -8.5)))
 	_ensure_bus("SFX", "Master", float(buses.get("sfx_db", -3.0)))
 
 
@@ -165,6 +202,20 @@ func _setup_players() -> void:
 	add_child(_boiler_player)
 	_boiler_player.play()
 
+	_frontier_music_player = AudioStreamPlayer.new()
+	_frontier_music_player.bus = "Music"
+	_frontier_music_player.stream = _streams["music_frontier"]
+	add_child(_frontier_music_player)
+
+	_siege_music_player = AudioStreamPlayer.new()
+	_siege_music_player.bus = "Music"
+	_siege_music_player.stream = _streams["music_siege"]
+	add_child(_siege_music_player)
+
+	_apply_music_crossfade()
+	_frontier_music_player.play()
+	_siege_music_player.play()
+
 	_sfx_players.clear()
 	for _i in range(_sfx_pool_size):
 		var p := AudioStreamPlayer.new()
@@ -176,6 +227,8 @@ func _setup_players() -> void:
 func _build_all_streams() -> void:
 	_streams["wind"] = _synth_wind_loop(2.4)
 	_streams["boiler"] = _synth_boiler_loop(1.5)
+	_streams["music_frontier"] = _synth_frontier_music_loop(6.4)
+	_streams["music_siege"] = _synth_siege_music_loop(3.2)
 	_streams["leg_step"] = _synth_leg_step()
 	_streams["anchor_slam"] = _synth_anchor_slam()
 	_streams["ramp_clank"] = _synth_ramp_clank()
@@ -636,6 +689,87 @@ func _synth_store_grain() -> AudioStreamWAV:
 		var sack_thump: float = sin(TAU * 96.0 * t) * exp(-t * 36.0) * 0.22
 		samples[i] = (bp * (env1 + env2) * grain_mod * 0.88 + sack_thump) * 0.9
 	return _make_wav(samples)
+
+
+func _synth_frontier_music_loop(duration: float) -> AudioStreamWAV:
+	# Calm atmospheric D-Dorian frontier motif: warm bowed low drone + sparse plucked pentatonic melody
+	var n: int = int(_sample_rate * duration)
+	var samples := PackedFloat32Array()
+	samples.resize(n)
+	var notes: Array[float] = [293.66, 349.23, 440.0, 523.25, 392.0, 440.0, 349.23, 329.63]
+	var step_len: float = duration / float(notes.size())
+	for i in range(n):
+		var t: float = float(i) / float(_sample_rate)
+		var norm: float = t / duration
+		# Warm sustained D2 + A2 frontier string pad with gentle swell
+		var swell: float = 0.72 + 0.28 * sin(TAU * norm)
+		var drone: float = (
+			sin(TAU * 73.42 * t) * 0.24
+			+ sin(TAU * 110.0 * t) * 0.16
+			+ sin(TAU * 146.83 * t) * 0.10
+			+ sin(TAU * 220.0 * t) * 0.05
+		) * swell
+
+		# Plucked atmospheric bell/harp note on each 0.8s beat
+		var step_idx: int = mini(notes.size() - 1, int(t / step_len))
+		var local_t: float = t - float(step_idx) * step_len
+		var freq: float = notes[step_idx]
+		var pluck_env: float = minf(1.0, local_t / 0.018) * exp(-local_t * 3.8)
+		var pluck: float = (sin(TAU * freq * local_t) * 0.22 + sin(TAU * freq * 2.0 * local_t) * 0.07) * pluck_env
+
+		# Seamless cosine edge crossfade so loop repeats with zero click
+		var edge: float = 1.0
+		if t < 0.04:
+			edge = t / 0.04
+		elif duration - t < 0.04:
+			edge = (duration - t) / 0.04
+		samples[i] = clampf((drone + pluck) * edge * 0.78, -0.95, 0.95)
+	return _make_wav(samples, true)
+
+
+func _synth_siege_music_loop(duration: float) -> AudioStreamWAV:
+	# Driving 150 BPM rhythmic war drums (taiko kick + metallic anvil) + bold brassy fifth siege chords
+	var n: int = int(_sample_rate * duration)
+	var samples := PackedFloat32Array()
+	samples.resize(n)
+	var beat_len: float = duration / 8.0
+	var chord_roots: Array[float] = [146.83, 146.83, 130.81, 130.81, 116.54, 116.54, 110.0, 110.0]
+	for i in range(n):
+		var t: float = float(i) / float(_sample_rate)
+		var beat_idx: int = mini(7, int(t / beat_len))
+		var bt: float = t - float(beat_idx) * beat_len
+
+		# Deep rhythmic war-drum kick on beats 0, 2, 3, 4, 6
+		var drum: float = 0.0
+		if beat_idx in [0, 2, 3, 4, 6]:
+			var k_freq: float = lerpf(118.0, 44.0, minf(1.0, bt * 9.0))
+			drum += sin(TAU * k_freq * bt) * exp(-bt * 12.0) * 0.52
+
+		# Sharp metallic anvil / iron snare accent on off-beats 1, 5, 7
+		if beat_idx in [1, 5, 7]:
+			var anv_env: float = exp(-bt * 24.0)
+			var clang: float = (sin(TAU * 420.0 * bt) + sin(TAU * 685.0 * bt) * 0.65) * 0.16
+			var noise_hit: float = _rng.randf_range(-1.0, 1.0) * 0.16
+			drum += (clang + noise_hit) * anv_env
+
+		# Bold brassy fifth power-chord pulse
+		var root: float = chord_roots[beat_idx]
+		var fifth: float = root * 1.498
+		var brass_env: float = minf(1.0, bt / 0.025) * (0.65 + 0.35 * exp(-bt * 4.0))
+		var brass: float = (
+			sin(TAU * root * t) * 0.20
+			+ sin(TAU * root * 2.0 * t) * 0.11
+			+ sin(TAU * fifth * t) * 0.16
+			+ sin(TAU * fifth * 2.0 * t) * 0.07
+		) * brass_env
+
+		var edge: float = 1.0
+		if t < 0.02:
+			edge = t / 0.02
+		elif duration - t < 0.02:
+			edge = (duration - t) / 0.02
+		samples[i] = clampf((drum + brass) * edge * 0.82, -0.95, 0.95)
+	return _make_wav(samples, true)
 
 
 func _read_json_dict(path: String) -> Dictionary:

@@ -4,7 +4,13 @@
   "buses": {
     "master_db": -2.0,
     "ambience_db": -10.0,
+    "music_db": -8.5,
     "sfx_db": -3.0
+  },
+  "music": {
+    "frontier_volume_db": -6.0,
+    "siege_volume_db": -4.0,
+    "crossfade_speed": 2.2
   },
   "ambience": {
     "wind_volume_db": -8.0,

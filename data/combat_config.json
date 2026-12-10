@@ -1,11 +1,11 @@
 {
   "player_furnace_max_hp": 600,
   "enemy_furnace_max_hp": 600,
-  "max_active_enemies": 5,
+  "max_active_enemies": 6,
   "enemy_reinforce_interval_sec": 10.0,
   "initial_enemy_squad": [
     "vanguard",
-    "vanguard",
+    "bulwark",
     "rifleman"
   ],
   "victory_salvage": {
@@ -21,34 +21,71 @@
       "attack_damage": 18,
       "furnace_damage_multiplier": 1.0,
       "attack_range": 54.0,
-      "attack_cooldown_sec": 0.9,
-      "move_speed": 175.0,
+      "attack_cooldown_sec": 0.85,
+      "move_speed": 188.0,
       "lumber_cost": 10,
       "planks_cost": 0
     },
-    "rifleman": {
-      "display_name": "Rifleman",
-      "role": "ranged",
-      "max_hp": 95,
-      "attack_damage": 16,
+    "bulwark": {
+      "display_name": "Bulwark",
+      "role": "tank",
+      "max_hp": 295,
+      "attack_damage": 14,
       "furnace_damage_multiplier": 1.0,
-      "attack_range": 255.0,
+      "attack_range": 52.0,
       "attack_cooldown_sec": 1.05,
-      "move_speed": 160.0,
+      "move_speed": 136.0,
+      "guard_radius": 135.0,
+      "guard_absorb_ratio": 0.55,
+      "lumber_cost": 12,
+      "planks_cost": 2
+    },
+    "rifleman": {
+      "display_name": "Ranger",
+      "role": "ranged",
+      "max_hp": 100,
+      "attack_damage": 17,
+      "furnace_damage_multiplier": 1.0,
+      "attack_range": 265.0,
+      "attack_cooldown_sec": 1.0,
+      "move_speed": 165.0,
       "lumber_cost": 10,
       "planks_cost": 2
     },
     "breacher": {
       "display_name": "Breacher",
       "role": "demolisher",
-      "max_hp": 215,
+      "max_hp": 225,
       "attack_damage": 20,
-      "furnace_damage_multiplier": 2.75,
+      "furnace_damage_multiplier": 3.0,
       "attack_range": 58.0,
       "attack_cooldown_sec": 1.25,
-      "move_speed": 140.0,
+      "move_speed": 142.0,
       "lumber_cost": 15,
       "planks_cost": 4
+    },
+    "harpooner": {
+      "display_name": "Harpooner",
+      "role": "harpooner",
+      "max_hp": 140,
+      "attack_damage": 15,
+      "furnace_damage_multiplier": 1.15,
+      "attack_range": 235.0,
+      "attack_cooldown_sec": 1.85,
+      "move_speed": 158.0,
+      "pull_distance_px": 95.0,
+      "stun_duration_sec": 1.35,
+      "lumber_cost": 12,
+      "planks_cost": 3
+    },
+    "artisan": {
+      "display_name": "Artisan",
+      "role": "civilian",
+      "lumber_cost": 8,
+      "planks_cost": 0,
+      "max_civilians": 8,
+      "repair_hp_per_sec": 12.0,
+      "move_speed": 92.0
     }
   },
   "colors": {

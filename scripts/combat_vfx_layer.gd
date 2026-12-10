@@ -4,6 +4,8 @@ extends Node2D
 var _slashes: Array[Dictionary] = []
 var _tracers: Array[Dictionary] = []
 var _shells: Array[Dictionary] = []
+var _telegraphs: Array[Dictionary] = []
+var _grapples: Array[Dictionary] = []
 var _damage_ticks: Array[Dictionary] = []
 
 var _rally_active: bool = false
@@ -70,6 +72,29 @@ func spawn_artillery_shell(from_world: Vector2, to_world: Vector2, color: Color 
 	queue_redraw()
 
 
+func spawn_mortar_telegraph(world_pos: Vector2, radius: float = 52.0, duration: float = 1.1) -> void:
+	_telegraphs.append({
+		"pos": to_local(world_pos),
+		"radius": maxf(24.0, radius),
+		"elapsed": 0.0,
+		"duration": maxf(0.3, duration),
+	})
+	set_process(true)
+	queue_redraw()
+
+
+func spawn_grapple_pull(from_world: Vector2, to_world: Vector2, color: Color = Color("#C88A6B")) -> void:
+	_grapples.append({
+		"from": to_local(from_world),
+		"to": to_local(to_world),
+		"color": color,
+		"elapsed": 0.0,
+		"duration": 0.34,
+	})
+	set_process(true)
+	queue_redraw()
+
+
 func spawn_damage_tick(world_pos: Vector2, amount: int, color: Color, heavy: bool = false) -> void:
 	var jitter_x: float = randf_range(-14.0, 14.0)
 	_damage_ticks.append({
@@ -88,6 +113,8 @@ func clear_all() -> void:
 	_slashes.clear()
 	_tracers.clear()
 	_shells.clear()
+	_telegraphs.clear()
+	_grapples.clear()
 	_damage_ticks.clear()
 	_rally_active = false
 	_focus_target = null
@@ -122,6 +149,20 @@ func _process(delta: float) -> void:
 			_shells.remove_at(i)
 		i -= 1
 
+	i = _telegraphs.size() - 1
+	while i >= 0:
+		_telegraphs[i]["elapsed"] = float(_telegraphs[i]["elapsed"]) + delta
+		if float(_telegraphs[i]["elapsed"]) >= float(_telegraphs[i]["duration"]):
+			_telegraphs.remove_at(i)
+		i -= 1
+
+	i = _grapples.size() - 1
+	while i >= 0:
+		_grapples[i]["elapsed"] = float(_grapples[i]["elapsed"]) + delta
+		if float(_grapples[i]["elapsed"]) >= float(_grapples[i]["duration"]):
+			_grapples.remove_at(i)
+		i -= 1
+
 	i = _damage_ticks.size() - 1
 	while i >= 0:
 		_damage_ticks[i]["elapsed"] = float(_damage_ticks[i]["elapsed"]) + delta
@@ -130,13 +171,22 @@ func _process(delta: float) -> void:
 		i -= 1
 
 	var has_tactical: bool = _rally_active or (_focus_target != null and is_instance_valid(_focus_target))
-	if _slashes.is_empty() and _tracers.is_empty() and _shells.is_empty() and _damage_ticks.is_empty() and not has_tactical:
+	if _slashes.is_empty() and _tracers.is_empty() and _shells.is_empty() and _telegraphs.is_empty() and _grapples.is_empty() and _damage_ticks.is_empty() and not has_tactical:
 		set_process(false)
 	queue_redraw()
 
 
 func _draw() -> void:
 	var pulse: float = 0.65 + 0.35 * sin(_tactical_phase)
+
+	# Telegraphed Obsidian Bastion mortar ground impact circles
+	for tg in _telegraphs:
+		var t: float = clampf(float(tg["elapsed"]) / float(tg["duration"]), 0.0, 1.0)
+		var pos: Vector2 = tg["pos"] as Vector2
+		var r: float = float(tg["radius"])
+		draw_circle(pos, r * t, Color("#D64545", 0.24 + 0.2 * t))
+		draw_arc(pos, r, 0.0, TAU, 24, Color("#E05A3F", 0.88), 2.4, true)
+		draw_arc(pos, r * maxf(0.1, 1.0 - t), 0.0, TAU, 16, Color("#F4EFE6", 0.72), 1.6, true)
 
 	# 0. Interactive Squad Rally Banner (warm-ivory & rose-gold pennant + ground ring)
 	if _rally_active:
@@ -162,6 +212,18 @@ func _draw() -> void:
 		for ang in [0.0, PI * 0.5, PI, PI * 1.5]:
 			var v := Vector2(cos(ang), sin(ang))
 			draw_line(fp + Vector2(0.0, -8.0) + v * (r - 5.0), fp + Vector2(0.0, -8.0) + v * (r + 5.0), Color("#F4EFE6", 0.92), 2.0, true)
+
+	# Siege Harpooner barbed grapple-pull lines
+	for gr in _grapples:
+		var t: float = clampf(float(gr["elapsed"]) / float(gr["duration"]), 0.0, 1.0)
+		var col: Color = gr["color"]
+		var p0: Vector2 = gr["from"]
+		var p1: Vector2 = gr["to"]
+		var tip: Vector2 = p0.lerp(p1, 1.0 - maxf(0.0, (t - 0.5) * 1.6))
+		var alpha: float = 1.0 - t * 0.6
+		draw_line(p0, tip, Color("#141518", alpha * 0.8), 4.5, true)
+		draw_line(p0, tip, Color(col.r, col.g, col.b, alpha), 2.2, true)
+		draw_circle(tip, 4.5, Color("#F4EFE6", alpha))
 
 	for s in _slashes:
 		var t: float = clampf(float(s["elapsed"]) / float(s["duration"]), 0.0, 1.0)
