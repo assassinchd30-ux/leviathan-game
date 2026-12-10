@@ -11,6 +11,8 @@ enum AnchorState {
 
 signal coal_changed(current_coal: float, max_coal: float)
 signal lumber_changed(total_lumber: int)
+signal planks_changed(total_planks: int)
+signal balance_changed(port_tons: float, starboard_tons: float, normalized_balance: float, speed_penalty_ratio: float)
 signal out_of_coal
 signal destination_reached
 signal movement_halted
@@ -22,6 +24,7 @@ const WORLD_CONFIG_PATH: String = "res://data/world_config.json"
 const TITAN_CONFIG_PATH: String = "res://data/titan_config.json"
 const ANCHOR_CONFIG_PATH: String = "res://data/anchor_config.json"
 const HARVEST_CONFIG_PATH: String = "res://data/harvest_config.json"
+const BUILDINGS_CONFIG_PATH: String = "res://data/buildings_config.json"
 
 var deck_elevation_y: float = -52.0
 var hull_padding: float = 48.0
@@ -33,6 +36,7 @@ var leg_width: float = 40.0
 var coal: float = 100.0
 var max_coal: float = 100.0
 var lumber: int = 0
+var planks: int = 0
 var move_speed: float = 180.0
 var coal_burn_per_sec: float = 5.0
 var arrival_threshold_px: float = 10.0
@@ -68,6 +72,19 @@ var anchor_harvest_radius: float = 920.0
 var _harvest_config: Dictionary = {}
 var _range_ring_color: Color = Color("#C88A6B", 0.18)
 
+# Building & Port/Starboard balance parameters loaded from /data/buildings_config.json
+var demolish_refund_ratio: float = 0.5
+var sawmill_config: Dictionary = {}
+var max_imbalance_tons: float = 36.0
+var tilt_threshold_tons: float = 6.0
+var max_tilt_degrees: float = 4.8
+var max_speed_penalty_ratio: float = 0.45
+var tilt_smoothing: float = 6.5
+
+var port_weight_tons: float = 0.0
+var starboard_weight_tons: float = 0.0
+var speed_penalty_ratio: float = 0.0
+
 var is_marching: bool = false
 var target_position: Vector2 = Vector2.ZERO
 var anchor_state: AnchorState = AnchorState.RAISED
@@ -96,6 +113,7 @@ var _deck_half_w: float = 768.0
 var _deck_half_h: float = 384.0
 var _mounted_deck: IsoDeckGrid = null
 var _deck_base_local_pos: Vector2 = Vector2.ZERO
+var _building_container: Node2D = null
 var _worker_container: Node2D = null
 var _forest_ground: TimberForestGround = null
 
@@ -106,10 +124,12 @@ var _move_dir: Vector2 = Vector2.RIGHT
 var _anchor_progress: float = 0.0
 var _ramp_progress: float = 0.0
 var _active_workers: Array[DeckWorker] = []
+var _placed_buildings: Array[DeckBuilding] = []
 var _pending_worker_spawns: int = 0
 var _spawn_index: int = 0
 var _spawn_cooldown: float = 0.0
 var _area_cleared_notified: bool = false
+var _target_tilt_rad: float = 0.0
 
 
 func _ready() -> void:
@@ -212,9 +232,28 @@ func load_config() -> void:
 	var ring_alpha: float = clampf(float(h_colors.get("range_ring_alpha", 0.18)), 0.0, 1.0)
 	_range_ring_color = Color(str(h_colors.get("range_ring", "#C88A6B")), ring_alpha)
 
+	# Deck buildings & Port/Starboard balance config
+	var bldg_root: Dictionary = _read_json_dict(BUILDINGS_CONFIG_PATH)
+	planks = maxi(0, int(bldg_root.get("starting_planks", planks)))
+	demolish_refund_ratio = clampf(float(bldg_root.get("demolish_refund_ratio", demolish_refund_ratio)), 0.0, 1.0)
 
-func mount_deck(deck_grid: IsoDeckGrid) -> void:
+	var buildings_raw: Variant = bldg_root.get("buildings", {})
+	var buildings_dict: Dictionary = buildings_raw if buildings_raw is Dictionary else {}
+	var sawmill_raw: Variant = buildings_dict.get("sawmill", {})
+	sawmill_config = sawmill_raw if sawmill_raw is Dictionary else {}
+
+	var bal_raw: Variant = bldg_root.get("balance", {})
+	var bal: Dictionary = bal_raw if bal_raw is Dictionary else {}
+	max_imbalance_tons = maxf(1.0, float(bal.get("max_imbalance_tons", max_imbalance_tons)))
+	tilt_threshold_tons = maxf(0.0, float(bal.get("tilt_threshold_tons", tilt_threshold_tons)))
+	max_tilt_degrees = clampf(float(bal.get("max_tilt_degrees", max_tilt_degrees)), 0.0, 12.0)
+	max_speed_penalty_ratio = clampf(float(bal.get("max_speed_penalty_ratio", max_speed_penalty_ratio)), 0.0, 0.85)
+	tilt_smoothing = maxf(1.0, float(bal.get("tilt_smoothing", tilt_smoothing)))
+
+
+func mount_deck(deck_grid: IsoDeckGrid, building_container: Node2D) -> void:
 	_mounted_deck = deck_grid
+	_building_container = building_container
 	var half_extents: Vector2 = deck_grid.get_deck_half_extents()
 	_deck_half_w = half_extents.x
 	_deck_half_h = half_extents.y
@@ -233,8 +272,132 @@ func set_forest_ground(forest_ground: TimberForestGround) -> void:
 	_forest_ground = forest_ground
 
 
+func get_sawmill_footprint() -> Vector2i:
+	return Vector2i(
+		maxi(1, int(sawmill_config.get("footprint_x", 2))),
+		maxi(1, int(sawmill_config.get("footprint_y", 2)))
+	)
+
+
+func get_sawmill_cost() -> int:
+	return maxi(0, int(sawmill_config.get("lumber_cost", 20)))
+
+
+func try_place_sawmill(origin: Vector2i) -> Dictionary:
+	if _mounted_deck == null or _building_container == null:
+		return { "ok": false, "reason": "Deck not ready" }
+
+	var footprint: Vector2i = get_sawmill_footprint()
+	if not _mounted_deck.can_place_footprint(origin, footprint):
+		return { "ok": false, "reason": "Space occupied" }
+
+	var cost: int = get_sawmill_cost()
+	if lumber < cost:
+		return { "ok": false, "reason": "Need %d Lumber" % cost }
+
+	lumber -= cost
+	lumber_changed.emit(lumber)
+
+	var bldg := DeckBuilding.new()
+	bldg.position = _mounted_deck.get_footprint_center_local(origin, footprint)
+	_building_container.add_child(bldg)
+	bldg.setup("sawmill", origin, sawmill_config, _mounted_deck.tile_width, _mounted_deck.tile_height)
+	bldg.production_completed.connect(_on_building_production_completed)
+
+	_mounted_deck.register_building(bldg)
+	_placed_buildings.append(bldg)
+
+	_recalculate_balance()
+	_kick_idle_buildings()
+
+	return { "ok": true, "building": bldg }
+
+
+func try_demolish_at(tile: Vector2i) -> Dictionary:
+	if _mounted_deck == null:
+		return { "ok": false }
+
+	var bldg: DeckBuilding = _mounted_deck.get_building_at(tile)
+	if bldg == null:
+		return { "ok": false }
+
+	var refund: int = int(round(float(bldg.lumber_cost) * demolish_refund_ratio))
+	_mounted_deck.unregister_building(bldg)
+	_placed_buildings.erase(bldg)
+	bldg.queue_free()
+
+	if refund > 0:
+		lumber += refund
+		lumber_changed.emit(lumber)
+		_kick_idle_buildings()
+
+	_recalculate_balance()
+	return { "ok": true, "refund": refund }
+
+
+func _kick_idle_buildings() -> void:
+	for bldg in _placed_buildings:
+		if not is_instance_valid(bldg) or bldg.is_producing:
+			continue
+		if lumber >= bldg.input_lumber:
+			lumber -= bldg.input_lumber
+			lumber_changed.emit(lumber)
+			bldg.start_cycle()
+
+
+func _on_building_production_completed(_building: DeckBuilding, produced_planks: int) -> void:
+	if produced_planks > 0:
+		planks += produced_planks
+		planks_changed.emit(planks)
+	_kick_idle_buildings()
+
+
+func _recalculate_balance() -> void:
+	var port_t: float = 0.0
+	var stbd_t: float = 0.0
+
+	for bldg in _placed_buildings:
+		if not is_instance_valid(bldg):
+			continue
+		var tiles: Array[Vector2i] = bldg.get_occupied_tiles()
+		if tiles.is_empty():
+			continue
+		var per_tile: float = bldg.weight_tons / float(tiles.size())
+		for cell in tiles:
+			# In 2:1 isometric view, x = (gx - gy) * half_w:
+			# gx < gy sits on screen-left (Port), gx > gy sits on screen-right (Starboard).
+			if cell.x < cell.y:
+				port_t += per_tile
+			elif cell.x > cell.y:
+				stbd_t += per_tile
+			else:
+				port_t += per_tile * 0.5
+				stbd_t += per_tile * 0.5
+
+	port_weight_tons = port_t
+	starboard_weight_tons = stbd_t
+
+	var imbalance: float = starboard_weight_tons - port_weight_tons
+	var abs_imb: float = absf(imbalance)
+	var normalized: float = clampf(imbalance / max_imbalance_tons, -1.0, 1.0)
+
+	if abs_imb < tilt_threshold_tons:
+		_target_tilt_rad = 0.0
+		speed_penalty_ratio = 0.0
+	else:
+		var severity: float = clampf(abs_imb / max_imbalance_tons, 0.0, 1.0)
+		_target_tilt_rad = deg_to_rad(signf(imbalance) * severity * max_tilt_degrees)
+		speed_penalty_ratio = severity * max_speed_penalty_ratio
+
+	balance_changed.emit(port_weight_tons, starboard_weight_tons, normalized, speed_penalty_ratio)
+
+
 func is_movement_allowed() -> bool:
 	return anchor_state == AnchorState.RAISED
+
+
+func get_effective_move_speed() -> float:
+	return move_speed * (1.0 - speed_penalty_ratio)
 
 
 func clamp_walk_target(world_pos: Vector2) -> Vector2:
@@ -303,10 +466,18 @@ func raise_anchor() -> void:
 func _process(delta: float) -> void:
 	var needs_redraw: bool = false
 
-	# Titan marching & Coal fuel burn
+	# Smooth Port / Starboard chassis tilt
+	if not is_equal_approx(rotation, _target_tilt_rad):
+		var tilt_weight: float = 1.0 - exp(-tilt_smoothing * delta)
+		rotation = lerpf(rotation, _target_tilt_rad, tilt_weight)
+		if absf(rotation - _target_tilt_rad) < 0.0005:
+			rotation = _target_tilt_rad
+
+	# Titan marching & Coal fuel burn (applying proportional imbalance speed penalty)
 	if is_marching:
 		var to_target: Vector2 = target_position - position
 		var dist: float = to_target.length()
+		var current_speed: float = maxf(20.0, get_effective_move_speed())
 
 		if dist <= arrival_threshold_px:
 			position = target_position
@@ -321,11 +492,11 @@ func _process(delta: float) -> void:
 			needs_redraw = true
 		else:
 			_move_dir = to_target / dist
-			var step_dist: float = move_speed * delta
+			var step_dist: float = current_speed * delta
 			var actual_dt: float = delta
 
 			if step_dist >= dist:
-				actual_dt = dist / move_speed
+				actual_dt = dist / current_speed
 				position = target_position
 				is_marching = false
 				destination_reached.emit()
@@ -340,7 +511,8 @@ func _process(delta: float) -> void:
 					is_marching = false
 					out_of_coal.emit()
 
-			_walk_phase = fmod(_walk_phase + leg_cycle_speed * delta, TAU)
+			var cycle_rate: float = leg_cycle_speed * (current_speed / maxf(1.0, move_speed))
+			_walk_phase = fmod(_walk_phase + cycle_rate * delta, TAU)
 			_walk_blend = minf(1.0, _walk_blend + delta * 6.0)
 			needs_redraw = true
 	elif _walk_blend > 0.0:
@@ -442,6 +614,7 @@ func _on_worker_lumber_deposited(worker: DeckWorker, amount: int) -> void:
 	if amount > 0:
 		lumber += amount
 		lumber_changed.emit(lumber)
+		_kick_idle_buildings()
 
 	if not is_instance_valid(worker) or anchor_state != AnchorState.ANCHORED:
 		return
@@ -580,11 +753,9 @@ func _draw() -> void:
 
 
 func _draw_terrain_anchor(mount: Vector2) -> void:
-	# Smooth ease-out heavy hydraulic drop
 	var t: float = 1.0 - pow(1.0 - _anchor_progress, 3.0)
 	var shaft_len: float = t * anchor_drop_depth
 
-	# Fixed hull-side iron housing clamp
 	var housing := Rect2(mount.x - 18.0, mount.y - 14.0, 36.0, 34.0)
 	draw_rect(housing, _anchor_dark)
 	draw_rect(housing, Color(_anchor_outline, 0.75), false, 2.0)
@@ -602,7 +773,6 @@ func _draw_terrain_anchor(mount: Vector2) -> void:
 	var tip_y: float = mount.y + 20.0 + shaft_len
 	var tip := Vector2(mount.x, tip_y)
 
-	# Ground impact shadow & rose-gold lock ring once spike drives into earth
 	if t > 0.35:
 		var impact_t: float = clampf((t - 0.35) / 0.65, 0.0, 1.0)
 		var rx: float = 34.0 * impact_t
@@ -624,12 +794,10 @@ func _draw_terrain_anchor(mount: Vector2) -> void:
 			])
 			draw_polyline(ring, Color(_anchor_accent, 0.75), 2.0, true)
 
-	# Heavy hydraulic iron shaft
 	var shaft := Rect2(mount.x - 10.0, mount.y + 18.0, 20.0, maxf(2.0, shaft_len - 18.0))
 	draw_rect(shaft, _anchor_iron)
 	draw_rect(shaft, Color(_anchor_outline, 0.8), false, 2.0)
 
-	# Tapered heavy iron anchor fluke head
 	var fluke := PackedVector2Array([
 		Vector2(mount.x - 22.0, tip_y - 24.0),
 		Vector2(mount.x + 22.0, tip_y - 24.0),
@@ -645,7 +813,6 @@ func _draw_terrain_anchor(mount: Vector2) -> void:
 		true
 	)
 
-	# Rose-gold lock collar
 	draw_line(
 		Vector2(mount.x - 18.0, tip_y - 24.0),
 		Vector2(mount.x + 18.0, tip_y - 24.0),
@@ -659,7 +826,6 @@ func _draw_boarding_ramp(bottom_pt: Vector2) -> void:
 	var half_w: float = ramp_width * 0.5
 	var top_y: float = bottom_pt.y - 6.0
 
-	# Compact stowed prow boarding sill
 	var sill := Rect2(-half_w - 4.0, top_y - 6.0, ramp_width + 8.0, 12.0)
 	draw_rect(sill, _anchor_dark)
 	draw_rect(sill, _ramp_rail, false, 2.0)
@@ -672,7 +838,6 @@ func _draw_boarding_ramp(bottom_pt: Vector2) -> void:
 	var bot_y: float = top_y + current_len
 	var flared_hw: float = half_w + 10.0 * t
 
-	# Ground shadow beneath extended ramp
 	var shadow := PackedVector2Array([
 		Vector2(-half_w, top_y + 12.0),
 		Vector2(half_w, top_y + 12.0),
@@ -681,7 +846,6 @@ func _draw_boarding_ramp(bottom_pt: Vector2) -> void:
 	])
 	draw_colored_polygon(shadow, _shadow_color)
 
-	# Steel ramp deck surface
 	var ramp_poly := PackedVector2Array([
 		Vector2(-half_w, top_y),
 		Vector2(half_w, top_y),
@@ -690,7 +854,6 @@ func _draw_boarding_ramp(bottom_pt: Vector2) -> void:
 	])
 	draw_colored_polygon(ramp_poly, _ramp_deck)
 
-	# Horizontal traction treads along the ramp
 	var tread_step: float = 22.0
 	var y_pos: float = top_y + tread_step
 	while y_pos < bot_y - 10.0:
@@ -705,7 +868,6 @@ func _draw_boarding_ramp(bottom_pt: Vector2) -> void:
 		)
 		y_pos += tread_step
 
-	# Warm ivory ramp perimeter & muted rose-gold side rails
 	draw_polyline(
 		PackedVector2Array([ramp_poly[0], ramp_poly[1], ramp_poly[2], ramp_poly[3], ramp_poly[0]]),
 		Color(_ramp_outline, 0.85),
@@ -728,7 +890,6 @@ func _draw_leg(hip: Vector2, side_dir: float, is_front: bool, phase: float) -> v
 	var foot: Vector2 = ground_foot + Vector2(0.0, -lift_y)
 	var knee: Vector2 = base_knee + stride_offset * 0.55 + Vector2(0.0, -lift_y * 0.55)
 
-	# Grounded foot shadow (stays on the forest floor beneath the lifted foot)
 	var shadow_scale: float = lerpf(1.0, 0.78, lift_y / maxf(1.0, leg_lift_y))
 	var foot_shadow := PackedVector2Array([
 		ground_foot + Vector2(0.0, -14.0 * shadow_scale),
@@ -738,12 +899,10 @@ func _draw_leg(hip: Vector2, side_dir: float, is_front: bool, phase: float) -> v
 	])
 	draw_colored_polygon(foot_shadow, _shadow_color)
 
-	# Upper femur & lower shin struts
 	var fill: Color = _leg_fill if is_front else _leg_dark
 	_draw_thick_strut(hip, knee, leg_width * 0.9, fill)
 	_draw_thick_strut(knee, foot, leg_width * 0.72, fill)
 
-	# Armored footpad
 	var pad := PackedVector2Array([
 		foot + Vector2(0.0, -16.0),
 		foot + Vector2(46.0, 4.0),
@@ -753,7 +912,6 @@ func _draw_leg(hip: Vector2, side_dir: float, is_front: bool, phase: float) -> v
 	draw_colored_polygon(pad, fill)
 	draw_polyline(PackedVector2Array([pad[0], pad[1], pad[2], pad[3], pad[0]]), _hull_outline, 2.0, true)
 
-	# Rose-gold mechanical hip & knee joint pins
 	draw_circle(hip, 11.0, _leg_joint)
 	draw_circle(knee, 13.0, _leg_joint)
 	draw_arc(knee, 13.0, 0.0, TAU, 16, _hull_outline, 1.5, true)

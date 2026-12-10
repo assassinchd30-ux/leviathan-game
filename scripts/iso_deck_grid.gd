@@ -25,6 +25,13 @@ var active_tile: Vector2i = INVALID_TILE
 
 var _half_w: float = 64.0
 var _half_h: float = 32.0
+var _occupied_tiles: Dictionary = {}
+
+var _show_balance_spine: bool = false
+var _preview_active: bool = false
+var _preview_origin: Vector2i = INVALID_TILE
+var _preview_footprint: Vector2i = Vector2i(2, 2)
+var _preview_valid: bool = false
 
 
 func _ready() -> void:
@@ -83,6 +90,76 @@ func is_in_bounds(tile: Vector2i) -> bool:
 	return tile.x >= 0 and tile.x < grid_width and tile.y >= 0 and tile.y < grid_height
 
 
+func clamp_footprint_origin(tile: Vector2i, footprint: Vector2i) -> Vector2i:
+	return Vector2i(
+		clampi(tile.x, 0, maxi(0, grid_width - footprint.x)),
+		clampi(tile.y, 0, maxi(0, grid_height - footprint.y))
+	)
+
+
+func can_place_footprint(origin: Vector2i, footprint: Vector2i) -> bool:
+	for dy in range(footprint.y):
+		for dx in range(footprint.x):
+			var cell := origin + Vector2i(dx, dy)
+			if not is_in_bounds(cell) or _occupied_tiles.has(cell):
+				return false
+	return true
+
+
+func register_building(building: DeckBuilding) -> void:
+	for cell in building.get_occupied_tiles():
+		_occupied_tiles[cell] = building
+	queue_redraw()
+
+
+func unregister_building(building: DeckBuilding) -> void:
+	for cell in building.get_occupied_tiles():
+		if _occupied_tiles.get(cell) == building:
+			_occupied_tiles.erase(cell)
+	queue_redraw()
+
+
+func get_building_at(tile: Vector2i) -> DeckBuilding:
+	var found: Variant = _occupied_tiles.get(tile, null)
+	if found is DeckBuilding and is_instance_valid(found):
+		return found as DeckBuilding
+	return null
+
+
+func get_footprint_center_local(origin: Vector2i, footprint: Vector2i) -> Vector2:
+	var first_center: Vector2 = grid_to_local(origin)
+	var last_center: Vector2 = grid_to_local(origin + footprint - Vector2i.ONE)
+	return (first_center + last_center) * 0.5
+
+
+func set_show_balance_spine(enabled: bool) -> void:
+	if _show_balance_spine != enabled:
+		_show_balance_spine = enabled
+		queue_redraw()
+
+
+func set_placement_preview(enabled: bool, origin: Vector2i, footprint: Vector2i, is_valid: bool) -> void:
+	var changed: bool = (
+		_preview_active != enabled
+		or _preview_origin != origin
+		or _preview_footprint != footprint
+		or _preview_valid != is_valid
+	)
+	_preview_active = enabled
+	_preview_origin = origin
+	_preview_footprint = footprint
+	_preview_valid = is_valid
+	if changed:
+		queue_redraw()
+
+
+func clear_placement_preview() -> void:
+	if _preview_active:
+		_preview_active = false
+		_preview_origin = INVALID_TILE
+		queue_redraw()
+
+
 func get_grid_center_local() -> Vector2:
 	return Vector2(
 		float(grid_width - grid_height) * 0.5 * _half_w,
@@ -116,15 +193,36 @@ func _draw() -> void:
 			var diamond: PackedVector2Array = _get_tile_polygon(tile)
 			draw_colored_polygon(diamond, tile_fill_color)
 
-	if is_in_bounds(active_tile):
+	if not _preview_active and is_in_bounds(active_tile):
 		draw_colored_polygon(_get_tile_polygon(active_tile), highlight_fill_color)
+
+	if _preview_active:
+		var preview_fill := Color("#C88A6B", 0.42) if _preview_valid else Color("#A84646", 0.42)
+		for dy in range(_preview_footprint.y):
+			for dx in range(_preview_footprint.x):
+				var cell := _preview_origin + Vector2i(dx, dy)
+				if is_in_bounds(cell):
+					draw_colored_polygon(_get_tile_polygon(cell), preview_fill)
 
 	for gy in range(grid_height):
 		for gx in range(grid_width):
 			var outline: PackedVector2Array = _get_tile_outline(Vector2i(gx, gy))
 			draw_polyline(outline, tile_outline_color, outline_width, true)
 
-	if is_in_bounds(active_tile):
+	# Subtle Port / Starboard deck centerline spine when building or removing
+	if _show_balance_spine:
+		var top_v: Vector2 = grid_to_local(Vector2i(0, 0)) + Vector2(0.0, -_half_h)
+		var bot_v: Vector2 = grid_to_local(Vector2i(grid_width - 1, grid_height - 1)) + Vector2(0.0, _half_h)
+		draw_line(top_v, bot_v, Color("#C88A6B", 0.65), 3.0, true)
+
+	if _preview_active:
+		var preview_outline := Color("#F4EFE6", 0.95) if _preview_valid else Color("#D46A6A", 0.95)
+		for dy in range(_preview_footprint.y):
+			for dx in range(_preview_footprint.x):
+				var cell := _preview_origin + Vector2i(dx, dy)
+				if is_in_bounds(cell):
+					draw_polyline(_get_tile_outline(cell), preview_outline, highlight_outline_width, true)
+	elif is_in_bounds(active_tile):
 		draw_polyline(
 			_get_tile_outline(active_tile),
 			highlight_outline_color,

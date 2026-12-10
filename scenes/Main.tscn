@@ -1,4 +1,4 @@
-[gd_scene load_steps=16 format=3]
+[gd_scene load_steps=17 format=3]
 
 [ext_resource type="Script" path="res://scripts/main.gd" id="1_main"]
 [ext_resource type="Script" path="res://scripts/iso_deck_grid.gd" id="2_grid"]
@@ -7,12 +7,13 @@
 [ext_resource type="Script" path="res://scripts/titan_chassis.gd" id="5_titan"]
 [ext_resource type="Script" path="res://scripts/camera_controller.gd" id="6_camera"]
 [ext_resource type="Script" path="res://scripts/destination_marker.gd" id="7_marker"]
+[ext_resource type="Script" path="res://ui/balance_meter_bar.gd" id="8_balance"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_badge"]
-content_margin_left = 16.0
-content_margin_top = 10.0
-content_margin_right = 16.0
-content_margin_bottom = 10.0
+content_margin_left = 14.0
+content_margin_top = 8.0
+content_margin_right = 14.0
+content_margin_bottom = 8.0
 bg_color = Color(0.0784314, 0.0823529, 0.0941176, 0.92)
 border_width_left = 1
 border_width_top = 1
@@ -60,10 +61,10 @@ corner_radius_bottom_right = 6
 corner_radius_bottom_left = 6
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_btn_normal"]
-content_margin_left = 26.0
-content_margin_top = 16.0
-content_margin_right = 26.0
-content_margin_bottom = 16.0
+content_margin_left = 22.0
+content_margin_top = 14.0
+content_margin_right = 22.0
+content_margin_bottom = 14.0
 bg_color = Color(0.0784314, 0.0823529, 0.0941176, 0.94)
 border_width_left = 2
 border_width_top = 2
@@ -76,10 +77,10 @@ corner_radius_bottom_right = 8
 corner_radius_bottom_left = 8
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_btn_hover"]
-content_margin_left = 26.0
-content_margin_top = 16.0
-content_margin_right = 26.0
-content_margin_bottom = 16.0
+content_margin_left = 22.0
+content_margin_top = 14.0
+content_margin_right = 22.0
+content_margin_bottom = 14.0
 bg_color = Color(0.168627, 0.137255, 0.129412, 0.96)
 border_width_left = 2
 border_width_top = 2
@@ -92,10 +93,10 @@ corner_radius_bottom_right = 8
 corner_radius_bottom_left = 8
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_btn_pressed"]
-content_margin_left = 26.0
-content_margin_top = 16.0
-content_margin_right = 26.0
-content_margin_bottom = 16.0
+content_margin_left = 22.0
+content_margin_top = 14.0
+content_margin_right = 22.0
+content_margin_bottom = 14.0
 bg_color = Color(0.784314, 0.541176, 0.419608, 1)
 border_width_left = 2
 border_width_top = 2
@@ -108,10 +109,10 @@ corner_radius_bottom_right = 8
 corner_radius_bottom_left = 8
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_btn_disabled"]
-content_margin_left = 26.0
-content_margin_top = 16.0
-content_margin_right = 26.0
-content_margin_bottom = 16.0
+content_margin_left = 22.0
+content_margin_top = 14.0
+content_margin_right = 22.0
+content_margin_bottom = 14.0
 bg_color = Color(0.0784314, 0.0823529, 0.0941176, 0.72)
 border_width_left = 2
 border_width_top = 2
@@ -157,6 +158,9 @@ script = ExtResource("5_titan")
 [node name="IsoDeckGrid" type="Node2D" parent="World/YSortLayer/TitanChassis"]
 script = ExtResource("2_grid")
 
+[node name="DeckBuildings" type="Node2D" parent="World/YSortLayer/TitanChassis/IsoDeckGrid"]
+y_sort_enabled = true
+
 [node name="Camera2D" type="Camera2D" parent="."]
 script = ExtResource("6_camera")
 
@@ -181,7 +185,7 @@ theme_override_constants/separation = 10
 [node name="TopRow" type="HBoxContainer" parent="HudLayer/SafeAreaMargin/TopLeftHud"]
 layout_mode = 2
 mouse_filter = 2
-theme_override_constants/separation = 12
+theme_override_constants/separation = 10
 
 [node name="CoalPanel" type="PanelContainer" parent="HudLayer/SafeAreaMargin/TopLeftHud/TopRow"]
 layout_mode = 2
@@ -197,13 +201,13 @@ theme_override_constants/separation = 6
 [node name="CoalHeader" type="HBoxContainer" parent="HudLayer/SafeAreaMargin/TopLeftHud/TopRow/CoalPanel/CoalVBox"]
 layout_mode = 2
 mouse_filter = 2
-theme_override_constants/separation = 16
+theme_override_constants/separation = 12
 
 [node name="CoalTitleLabel" type="Label" parent="HudLayer/SafeAreaMargin/TopLeftHud/TopRow/CoalPanel/CoalVBox/CoalHeader"]
 layout_mode = 2
 mouse_filter = 2
 theme_override_colors/font_color = Color(0.784314, 0.541176, 0.419608, 1)
-theme_override_font_sizes/font_size = 20
+theme_override_font_sizes/font_size = 18
 text = "COAL"
 
 [node name="CoalValueLabel" type="Label" parent="HudLayer/SafeAreaMargin/TopLeftHud/TopRow/CoalPanel/CoalVBox/CoalHeader"]
@@ -211,11 +215,11 @@ layout_mode = 2
 size_flags_horizontal = 10
 mouse_filter = 2
 theme_override_colors/font_color = Color(0.956863, 0.937255, 0.901961, 1)
-theme_override_font_sizes/font_size = 20
+theme_override_font_sizes/font_size = 18
 text = "100 / 100"
 
 [node name="CoalBar" type="ProgressBar" parent="HudLayer/SafeAreaMargin/TopLeftHud/TopRow/CoalPanel/CoalVBox"]
-custom_minimum_size = Vector2(200, 10)
+custom_minimum_size = Vector2(170, 10)
 layout_mode = 2
 mouse_filter = 2
 theme_override_styles/background = SubResource("StyleBoxFlat_bar_bg")
@@ -224,7 +228,7 @@ value = 100.0
 show_percentage = false
 
 [node name="LumberPanel" type="PanelContainer" parent="HudLayer/SafeAreaMargin/TopLeftHud/TopRow"]
-custom_minimum_size = Vector2(138, 0)
+custom_minimum_size = Vector2(114, 0)
 layout_mode = 2
 size_flags_vertical = 0
 mouse_filter = 2
@@ -239,14 +243,40 @@ theme_override_constants/separation = 2
 layout_mode = 2
 mouse_filter = 2
 theme_override_colors/font_color = Color(0.784314, 0.541176, 0.419608, 1)
-theme_override_font_sizes/font_size = 16
+theme_override_font_sizes/font_size = 15
 text = "LUMBER"
 
 [node name="LumberValueLabel" type="Label" parent="HudLayer/SafeAreaMargin/TopLeftHud/TopRow/LumberPanel/LumberVBox"]
 layout_mode = 2
 mouse_filter = 2
 theme_override_colors/font_color = Color(0.956863, 0.937255, 0.901961, 1)
-theme_override_font_sizes/font_size = 24
+theme_override_font_sizes/font_size = 22
+text = "0"
+
+[node name="PlanksPanel" type="PanelContainer" parent="HudLayer/SafeAreaMargin/TopLeftHud/TopRow"]
+custom_minimum_size = Vector2(114, 0)
+layout_mode = 2
+size_flags_vertical = 0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_badge")
+
+[node name="PlanksVBox" type="VBoxContainer" parent="HudLayer/SafeAreaMargin/TopLeftHud/TopRow/PlanksPanel"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 2
+
+[node name="PlanksTitleLabel" type="Label" parent="HudLayer/SafeAreaMargin/TopLeftHud/TopRow/PlanksPanel/PlanksVBox"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.784314, 0.541176, 0.419608, 1)
+theme_override_font_sizes/font_size = 15
+text = "PLANKS"
+
+[node name="PlanksValueLabel" type="Label" parent="HudLayer/SafeAreaMargin/TopLeftHud/TopRow/PlanksPanel/PlanksVBox"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.956863, 0.937255, 0.901961, 1)
+theme_override_font_sizes/font_size = 22
 text = "0"
 
 [node name="TileCoordPanel" type="PanelContainer" parent="HudLayer/SafeAreaMargin/TopLeftHud/TopRow"]
@@ -259,7 +289,7 @@ theme_override_styles/panel = SubResource("StyleBoxFlat_badge")
 layout_mode = 2
 mouse_filter = 2
 theme_override_colors/font_color = Color(0.956863, 0.937255, 0.901961, 1)
-theme_override_font_sizes/font_size = 24
+theme_override_font_sizes/font_size = 22
 text = "Tile: --"
 
 [node name="StatusAlertPanel" type="PanelContainer" parent="HudLayer/SafeAreaMargin/TopLeftHud"]
@@ -276,8 +306,92 @@ theme_override_colors/font_color = Color(0.956863, 0.937255, 0.901961, 1)
 theme_override_font_sizes/font_size = 22
 text = "Out of Coal"
 
+[node name="BalancePanel" type="PanelContainer" parent="HudLayer/SafeAreaMargin"]
+layout_mode = 2
+size_flags_horizontal = 4
+size_flags_vertical = 0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_badge")
+
+[node name="BalanceVBox" type="VBoxContainer" parent="HudLayer/SafeAreaMargin/BalancePanel"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 6
+
+[node name="BalanceHeader" type="HBoxContainer" parent="HudLayer/SafeAreaMargin/BalancePanel/BalanceVBox"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 18
+
+[node name="PortWeightLabel" type="Label" parent="HudLayer/SafeAreaMargin/BalancePanel/BalanceVBox/BalanceHeader"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.956863, 0.937255, 0.901961, 0.85)
+theme_override_font_sizes/font_size = 16
+text = "PORT 0t"
+
+[node name="BalanceStatusLabel" type="Label" parent="HudLayer/SafeAreaMargin/BalancePanel/BalanceVBox/BalanceHeader"]
+layout_mode = 2
+size_flags_horizontal = 6
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.956863, 0.937255, 0.901961, 1)
+theme_override_font_sizes/font_size = 16
+text = "BALANCED"
+
+[node name="StarboardWeightLabel" type="Label" parent="HudLayer/SafeAreaMargin/BalancePanel/BalanceVBox/BalanceHeader"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.956863, 0.937255, 0.901961, 0.85)
+theme_override_font_sizes/font_size = 16
+text = "0t STBD"
+
+[node name="BalanceMeterBar" type="Control" parent="HudLayer/SafeAreaMargin/BalancePanel/BalanceVBox"]
+custom_minimum_size = Vector2(280, 12)
+layout_mode = 2
+mouse_filter = 2
+script = ExtResource("8_balance")
+
+[node name="BottomLeftHud" type="HBoxContainer" parent="HudLayer/SafeAreaMargin"]
+layout_mode = 2
+size_flags_horizontal = 0
+size_flags_vertical = 8
+mouse_filter = 2
+theme_override_constants/separation = 12
+
+[node name="BuildSawmillButton" type="Button" parent="HudLayer/SafeAreaMargin/BottomLeftHud"]
+custom_minimum_size = Vector2(238, 66)
+layout_mode = 2
+focus_mode = 0
+toggle_mode = true
+theme_override_colors/font_color = Color(0.956863, 0.937255, 0.901961, 1)
+theme_override_colors/font_hover_color = Color(0.956863, 0.937255, 0.901961, 1)
+theme_override_colors/font_pressed_color = Color(0.0784314, 0.0823529, 0.0941176, 1)
+theme_override_colors/font_hover_pressed_color = Color(0.0784314, 0.0823529, 0.0941176, 1)
+theme_override_font_sizes/font_size = 22
+theme_override_styles/normal = SubResource("StyleBoxFlat_btn_normal")
+theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_pressed")
+theme_override_styles/disabled = SubResource("StyleBoxFlat_btn_disabled")
+text = "Build Sawmill (20)"
+
+[node name="DemolishButton" type="Button" parent="HudLayer/SafeAreaMargin/BottomLeftHud"]
+custom_minimum_size = Vector2(148, 66)
+layout_mode = 2
+focus_mode = 0
+toggle_mode = true
+theme_override_colors/font_color = Color(0.956863, 0.937255, 0.901961, 1)
+theme_override_colors/font_hover_color = Color(0.956863, 0.937255, 0.901961, 1)
+theme_override_colors/font_pressed_color = Color(0.0784314, 0.0823529, 0.0941176, 1)
+theme_override_colors/font_hover_pressed_color = Color(0.0784314, 0.0823529, 0.0941176, 1)
+theme_override_font_sizes/font_size = 22
+theme_override_styles/normal = SubResource("StyleBoxFlat_btn_normal")
+theme_override_styles/hover = SubResource("StyleBoxFlat_btn_hover")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_pressed")
+theme_override_styles/disabled = SubResource("StyleBoxFlat_btn_disabled")
+text = "Remove"
+
 [node name="AnchorButton" type="Button" parent="HudLayer/SafeAreaMargin"]
-custom_minimum_size = Vector2(236, 68)
+custom_minimum_size = Vector2(236, 66)
 layout_mode = 2
 size_flags_horizontal = 8
 size_flags_vertical = 8

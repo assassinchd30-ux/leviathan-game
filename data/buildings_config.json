@@ -1,0 +1,33 @@
+{
+  "starting_planks": 0,
+  "demolish_refund_ratio": 0.5,
+  "buildings": {
+    "sawmill": {
+      "display_name": "Sawmill",
+      "footprint_x": 2,
+      "footprint_y": 2,
+      "lumber_cost": 20,
+      "weight_tons": 12.0,
+      "input_lumber": 4,
+      "output_planks": 2,
+      "cycle_duration_sec": 3.5,
+      "colors": {
+        "roof": "#2A2E37",
+        "wall_left": "#1E2229",
+        "wall_right": "#171A20",
+        "outline": "#F4EFE6",
+        "accent": "#C88A6B",
+        "saw_blade": "#F4EFE6",
+        "progress_bg": "#141518",
+        "progress_fill": "#C88A6B"
+      }
+    }
+  },
+  "balance": {
+    "max_imbalance_tons": 36.0,
+    "tilt_threshold_tons": 6.0,
+    "max_tilt_degrees": 4.8,
+    "max_speed_penalty_ratio": 0.45,
+    "tilt_smoothing": 6.5
+  }
+}
