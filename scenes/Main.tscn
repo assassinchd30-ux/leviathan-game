@@ -1,34 +1,69 @@
-[gd_scene format=3]
+[gd_scene load_steps=5 format=3]
 
-[node name="Main" type="Control"]
-layout_mode = 3
+[ext_resource type="Script" path="res://scripts/main.gd" id="1_main"]
+[ext_resource type="Script" path="res://scripts/iso_deck_grid.gd" id="2_grid"]
+[ext_resource type="Script" path="res://ui/safe_area_margin.gd" id="3_safe"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_badge"]
+content_margin_left = 18.0
+content_margin_top = 10.0
+content_margin_right = 18.0
+content_margin_bottom = 10.0
+bg_color = Color(0.113725, 0.121569, 0.141176, 0.9)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.784314, 0.541176, 0.419608, 0.65)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+
+[node name="Main" type="Node2D"]
+script = ExtResource("1_main")
+
+[node name="BackgroundLayer" type="CanvasLayer" parent="."]
+layer = -100
+
+[node name="Background" type="ColorRect" parent="BackgroundLayer"]
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-
-[node name="Background" type="ColorRect" parent="."]
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
+mouse_filter = 2
 color = Color(0.0784314, 0.0823529, 0.0941176, 1)
 
-[node name="CenterContainer" type="CenterContainer" parent="."]
-layout_mode = 1
+[node name="World" type="Node2D" parent="."]
+y_sort_enabled = true
+
+[node name="IsoDeckGrid" type="Node2D" parent="World"]
+script = ExtResource("2_grid")
+
+[node name="Camera2D" type="Camera2D" parent="."]
+
+[node name="HudLayer" type="CanvasLayer" parent="."]
+
+[node name="SafeAreaMargin" type="MarginContainer" parent="HudLayer"]
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("3_safe")
 
-[node name="StatusLabel" type="Label" parent="CenterContainer"]
+[node name="TileCoordPanel" type="PanelContainer" parent="HudLayer/SafeAreaMargin"]
 layout_mode = 2
+size_flags_horizontal = 0
+size_flags_vertical = 0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_badge")
+
+[node name="TileCoordLabel" type="Label" parent="HudLayer/SafeAreaMargin/TileCoordPanel"]
+layout_mode = 2
+mouse_filter = 2
 theme_override_colors/font_color = Color(0.956863, 0.937255, 0.901961, 1)
-theme_override_font_sizes/font_size = 48
-text = "LEVIATHAN — Step 1 Ready"
-horizontal_alignment = 1
-vertical_alignment = 1
+theme_override_font_sizes/font_size = 28
+text = "Tile: --"

@@ -1,0 +1,19 @@
+{
+  "grid_width": 12,
+  "grid_height": 12,
+  "tile_width": 128,
+  "tile_height": 64,
+  "outline_width": 2.0,
+  "highlight_outline_width": 3.0,
+  "safe_area_padding": 24,
+  "colors": {
+    "background": "#141518",
+    "tile_fill": "#1A1C21",
+    "tile_outline": "#F4EFE6",
+    "tile_outline_alpha": 0.55,
+    "highlight_fill": "#C88A6B",
+    "highlight_fill_alpha": 0.5,
+    "highlight_outline": "#C88A6B",
+    "label_text": "#F4EFE6"
+  }
+}
