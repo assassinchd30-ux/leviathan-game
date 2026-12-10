@@ -394,9 +394,9 @@ func _process_harvesting(delta: float) -> void:
 		var res_type: String = _active_resource_type
 		var trip_payout: int = _active_payout + carry_bonus
 		var harvested: int = 0
-		if _target_kind == "vein" and _target_vein != null:
+		if _target_kind == "vein" and _target_vein != null and is_instance_valid(_target_vein):
 			harvested = _target_vein.harvest(trip_payout)
-		elif _target_cluster != null:
+		elif _target_cluster != null and is_instance_valid(_target_cluster):
 			harvested = _target_cluster.harvest_tree(_target_tree_index, trip_payout)
 		_clear_harvest_assignment()
 
@@ -424,9 +424,9 @@ func _on_path_finished() -> void:
 				_chop_elapsed = 0.0
 				_chop_swing_phase = 0.0
 				_facing_dir = 1.0 if _target_pos.x >= global_position.x else -1.0
-				if _target_kind == "vein":
+				if _target_kind == "vein" and _target_vein != null and is_instance_valid(_target_vein):
 					_target_vein.set_mining(true)
-				else:
+				elif _target_cluster != null and is_instance_valid(_target_cluster):
 					_target_cluster.set_tree_chopping(_target_tree_index, true)
 				_is_actively_working_node = true
 				set_process(true)

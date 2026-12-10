@@ -1,6 +1,7 @@
 extends Node
 
 const CONFIG_PATH: String = "res://data/save_config.json"
+const CRASH_LOG_PATH: String = "user://last_crash.log"
 
 var save_dir: String = "user://saves/"
 var save_version: int = 1
@@ -10,11 +11,74 @@ var quick_save_id: String = "quick_save"
 var autosave_id: String = "autosave"
 var default_biome: String = "Timber Forest"
 
+var _crash_logger: Logger = null
+
+
+class CrashFileLogger extends Logger:
+	var _writing: bool = false
+
+	func _log_error(
+		function: String,
+		file: String,
+		line: int,
+		code: String,
+		rationale: String,
+		_editor_notify: bool,
+		error_type: int,
+		script_backtraces: Array[ScriptBacktrace]
+	) -> void:
+		if _writing:
+			return
+		_writing = true
+		var f := FileAccess.open(CRASH_LOG_PATH, FileAccess.WRITE)
+		if f != null:
+			var ts: String = Time.get_datetime_string_from_system(false, true)
+			f.store_line("[%s] TYPE=%d %s:%d in %s()" % [ts, error_type, file, line, function])
+			if not code.is_empty():
+				f.store_line("CODE: %s" % code)
+			if not rationale.is_empty():
+				f.store_line("DETAIL: %s" % rationale)
+			for bt in script_backtraces:
+				if bt != null:
+					f.store_line(bt.format())
+			f.flush()
+			f.close()
+		_writing = false
+
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	_install_crash_logger()
 	_load_config()
 	DirAccess.make_dir_recursive_absolute(save_dir)
+
+
+func _exit_tree() -> void:
+	if _crash_logger != null:
+		OS.remove_logger(_crash_logger)
+		_crash_logger = null
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_CRASH:
+		log_error("SaveManager", "Engine NOTIFICATION_CRASH received")
+
+
+func _install_crash_logger() -> void:
+	if _crash_logger != null:
+		return
+	_crash_logger = CrashFileLogger.new()
+	OS.add_logger(_crash_logger)
+
+
+func log_error(context: String, detail: String) -> void:
+	var f := FileAccess.open(CRASH_LOG_PATH, FileAccess.WRITE)
+	if f == null:
+		return
+	var ts: String = Time.get_datetime_string_from_system(false, true)
+	f.store_line("[%s] [%s] %s" % [ts, context, detail])
+	f.flush()
+	f.close()
 
 
 func _load_config() -> void:
@@ -293,11 +357,16 @@ func get_slot_summary(slot_id: String) -> Dictionary:
 			"display_name": get_slot_display_name(slot_id),
 		}
 
-	var titan: Dictionary = data.get("titan", {}) as Dictionary
-	var story: Dictionary = data.get("story", {}) as Dictionary
-	var director: Dictionary = data.get("director", {}) as Dictionary
-	var campaign: Dictionary = data.get("campaign", {}) as Dictionary
-	var missions: Dictionary = data.get("missions", {}) as Dictionary
+	var titan_raw: Variant = data.get("titan", {})
+	var titan: Dictionary = titan_raw as Dictionary if titan_raw is Dictionary else {}
+	var story_raw: Variant = data.get("story", {})
+	var story: Dictionary = story_raw as Dictionary if story_raw is Dictionary else {}
+	var director_raw: Variant = data.get("director", {})
+	var director: Dictionary = director_raw as Dictionary if director_raw is Dictionary else {}
+	var campaign_raw: Variant = data.get("campaign", {})
+	var campaign: Dictionary = campaign_raw as Dictionary if campaign_raw is Dictionary else {}
+	var missions_raw: Variant = data.get("missions", {})
+	var missions: Dictionary = missions_raw as Dictionary if missions_raw is Dictionary else {}
 	return {
 		"exists": true,
 		"slot_id": slot_id,

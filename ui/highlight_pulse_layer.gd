@@ -26,11 +26,14 @@ func clear_target() -> void:
 
 
 func _process(delta: float) -> void:
-	if _target_control == null or not is_instance_valid(_target_control) or not _target_control.is_visible_in_tree():
-		if visible:
-			queue_redraw()
+	if not visible:
 		return
-	var dt: float = clampf(delta / maxf(0.1, Engine.time_scale), 0.0, 0.1)
+	if _target_control == null or not is_instance_valid(_target_control) or not _target_control.is_visible_in_tree():
+		visible = false
+		queue_redraw()
+		return
+	var ts: float = maxf(0.1, Engine.time_scale)
+	var dt: float = clampf(delta / ts, 0.0, 0.1)
 	_pulse_phase = fmod(_pulse_phase + dt * 5.0, TAU)
 	queue_redraw()
 
@@ -79,4 +82,5 @@ func _draw() -> void:
 		var pill := Rect2(Vector2(px, py), Vector2(pill_w, pill_h))
 		draw_rect(pill, Color("#141518", 0.95))
 		draw_rect(pill, Color("#C88A6B", 0.98), false, 2.0)
-		draw_string(font, Vector2(px, py + 19.0), _callout_text, HORIZONTAL_ALIGNMENT_CENTER, pill_w, 14, Color("#F4EFE6"))
+		if font != null:
+			draw_string(font, Vector2(px, py + 19.0), _callout_text, HORIZONTAL_ALIGNMENT_CENTER, pill_w, 14, Color("#F4EFE6"))

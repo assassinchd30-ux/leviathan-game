@@ -31,7 +31,7 @@ func tick_civilian(delta: float, buildings: Array[DeckBuilding], deck_center_loc
 	# 1. Priority: hammer repairs on any damaged or smoking-rubble deck building!
 	if _repair_target == null or not is_instance_valid(_repair_target) or (not _repair_target.is_disabled and _repair_target.current_hp >= _repair_target.max_hp):
 		_repair_target = _find_damaged_building(buildings)
-		if _repair_target != null:
+		if _repair_target != null and is_instance_valid(_repair_target):
 			_target_local = _repair_target.position + Vector2(randf_range(-28.0, 28.0), randf_range(12.0, 28.0))
 			_is_working = false
 			_is_carrying = false
@@ -66,7 +66,7 @@ func tick_civilian(delta: float, buildings: Array[DeckBuilding], deck_center_loc
 				_work_timer -= float(heal)
 				_repair_target.current_hp = mini(_repair_target.max_hp, _repair_target.current_hp + heal)
 				_repair_target.queue_redraw()
-			if _repair_target.current_hp >= _repair_target.max_hp:
+			if is_instance_valid(_repair_target) and _repair_target.current_hp >= _repair_target.max_hp:
 				_repair_target = null
 				_is_working = false
 		queue_redraw()
@@ -78,7 +78,7 @@ func tick_civilian(delta: float, buildings: Array[DeckBuilding], deck_center_loc
 		_work_timer = randf_range(1.4, 2.8)
 		_is_carrying = not _is_carrying
 		var dest_bldg: DeckBuilding = _pick_patrol_building(buildings)
-		if dest_bldg != null:
+		if dest_bldg != null and is_instance_valid(dest_bldg):
 			_target_local = dest_bldg.position + Vector2(randf_range(-34.0, 34.0), randf_range(10.0, 26.0))
 		else:
 			_target_local = deck_center_local + Vector2(randf_range(-190.0, 190.0), randf_range(-90.0, 90.0))

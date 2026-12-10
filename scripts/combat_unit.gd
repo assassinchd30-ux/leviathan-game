@@ -130,7 +130,7 @@ func take_damage(amount: int, vfx: CombatVfxLayer = null, allies: Array[CombatUn
 
 	current_hp = maxi(0, current_hp - mitigated)
 	_hit_flash_timer = 0.12
-	if vfx != null:
+	if vfx != null and is_instance_valid(vfx):
 		vfx.spawn_damage_tick(global_position, mitigated, _dmg_normal, false)
 	queue_redraw()
 
@@ -384,7 +384,8 @@ func _perform_attack(
 	else:
 		AudioManager.play_sfx("sword_slash")
 
-	if vfx != null:
+	var vfx_ok: bool = (vfx != null and is_instance_valid(vfx))
+	if vfx_ok:
 		if role == "ranged":
 			var muzzle: Vector2 = global_position + Vector2(_facing_dir * 16.0, -18.0)
 			vfx.spawn_tracer(muzzle, goal_pos + Vector2(0.0, -18.0), _tracer_color)
@@ -399,10 +400,10 @@ func _perform_attack(
 	if attacking_furnace:
 		if furnace_callback.is_valid():
 			furnace_callback.call(dmg)
-		if vfx != null:
+		if vfx_ok:
 			vfx.spawn_damage_tick(goal_pos + Vector2(0.0, -24.0), dmg, _dmg_heavy if heavy else _dmg_normal, heavy)
 	elif target_building != null and is_instance_valid(target_building):
-		target_building.take_building_damage(dmg, vfx, building_repair_sec)
+		target_building.take_building_damage(dmg, vfx if vfx_ok else null, building_repair_sec)
 	elif target_unit != null and is_instance_valid(target_unit):
 		if role == "harpooner":
 			var pull_vec: Vector2 = global_position - target_unit.global_position
@@ -412,7 +413,7 @@ func _perform_attack(
 				target_unit.global_position += (pull_vec / pull_dist) * yank
 			if stun_duration_sec > 0.0:
 				target_unit.apply_stun(stun_duration_sec)
-		target_unit.take_damage(dmg, vfx, target_allies)
+		target_unit.take_damage(dmg, vfx if vfx_ok else null, target_allies)
 
 
 func _draw() -> void:

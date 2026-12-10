@@ -49,16 +49,16 @@ func _ready() -> void:
 
 func get_interactive_controls() -> Array[Control]:
 	var list: Array[Control] = []
-	if _mini_button != null:
+	if _mini_button != null and is_instance_valid(_mini_button):
 		list.append(_mini_button)
-	if _card_panel != null:
+	if _card_panel != null and is_instance_valid(_card_panel):
 		list.append(_card_panel)
 	return list
 
 
 func configure_codex(codex_cfg: Dictionary) -> void:
-	_codex_data = codex_cfg.duplicate(true)
-	if _codex_list_vbox != null:
+	_codex_data = codex_cfg.duplicate(true) if codex_cfg != null else {}
+	if _codex_list_vbox != null and is_instance_valid(_codex_list_vbox):
 		_refresh_codex_list()
 
 
@@ -68,11 +68,11 @@ func is_expanded() -> bool:
 
 func set_expanded(expanded: bool, silent: bool = false) -> void:
 	_expanded = expanded
-	if _mini_button != null:
+	if _mini_button != null and is_instance_valid(_mini_button):
 		_mini_button.visible = not _expanded
-	if _card_panel != null:
+	if _card_panel != null and is_instance_valid(_card_panel):
 		_card_panel.visible = _expanded
-	if _expanded and _mini_portrait != null:
+	if _expanded and _mini_portrait != null and is_instance_valid(_mini_portrait):
 		_mini_portrait.set_badge(false)
 	if not silent:
 		expanded_changed.emit(_expanded)
@@ -80,13 +80,13 @@ func set_expanded(expanded: bool, silent: bool = false) -> void:
 
 func set_highlight_active(active: bool) -> void:
 	_highlight_active = active
-	if _highlight_btn != null:
+	if _highlight_btn != null and is_instance_valid(_highlight_btn):
 		_highlight_btn.set_pressed_no_signal(_highlight_active)
 		_highlight_btn.text = "Highlighting ON" if _highlight_active else "Highlight Target"
 
 
 func set_new_step_badge(active: bool) -> void:
-	if _mini_portrait != null:
+	if _mini_portrait != null and is_instance_valid(_mini_portrait):
 		_mini_portrait.set_badge(active and not _expanded)
 
 
@@ -103,26 +103,26 @@ func update_guidance(
 	mood: String = "happy",
 	show_core_shortcut: bool = false
 ) -> void:
-	if _header_portrait != null:
+	if _header_portrait != null and is_instance_valid(_header_portrait):
 		_header_portrait.set_mood(mood)
-	if _mini_portrait != null:
+	if _mini_portrait != null and is_instance_valid(_mini_portrait):
 		_mini_portrait.set_mood(mood)
-	if _step_badge_label != null:
+	if _step_badge_label != null and is_instance_valid(_step_badge_label):
 		if total_steps > 1:
 			_step_badge_label.text = "%s • Step %d/%d — %s" % [mission_code, clampi(step_idx + 1, 1, total_steps), total_steps, mission_title]
 		else:
 			_step_badge_label.text = "%s — %s" % [mission_code, mission_title]
-	if _obj_title_label != null:
+	if _obj_title_label != null and is_instance_valid(_obj_title_label):
 		_obj_title_label.text = obj_label
-	if _obj_progress_label != null:
+	if _obj_progress_label != null and is_instance_valid(_obj_progress_label):
 		_obj_progress_label.text = progress_text
-	if _gather_label != null:
+	if _gather_label != null and is_instance_valid(_gather_label):
 		_gather_label.text = "GATHER: %s" % gather_text
-	if _build_label != null:
+	if _build_label != null and is_instance_valid(_build_label):
 		_build_label.text = "BUILD / ACT: %s" % build_text
-	if _reward_label != null:
+	if _reward_label != null and is_instance_valid(_reward_label):
 		_reward_label.text = "UNLOCKS: %s" % reward_text
-	if _core_upgrade_btn != null:
+	if _core_upgrade_btn != null and is_instance_valid(_core_upgrade_btn):
 		_core_upgrade_btn.visible = show_core_shortcut
 
 
@@ -417,32 +417,46 @@ func _make_cat_button(title: String, cat_key: String) -> Button:
 
 func _set_tab(tab: String) -> void:
 	_active_tab = tab
-	_guide_tab_btn.set_pressed_no_signal(tab == "guide")
-	_codex_tab_btn.set_pressed_no_signal(tab == "codex")
-	_guide_container.visible = (tab == "guide")
-	_codex_container.visible = (tab == "codex")
+	if _guide_tab_btn != null and is_instance_valid(_guide_tab_btn):
+		_guide_tab_btn.set_pressed_no_signal(tab == "guide")
+	if _codex_tab_btn != null and is_instance_valid(_codex_tab_btn):
+		_codex_tab_btn.set_pressed_no_signal(tab == "codex")
+	if _guide_container != null and is_instance_valid(_guide_container):
+		_guide_container.visible = (tab == "guide")
+	if _codex_container != null and is_instance_valid(_codex_container):
+		_codex_container.visible = (tab == "codex")
 	if tab == "codex":
 		_refresh_codex_list()
 
 
 func _refresh_codex_list() -> void:
-	_codex_res_btn.set_pressed_no_signal(_codex_category == "resources")
-	_codex_bldg_btn.set_pressed_no_signal(_codex_category == "buildings")
-	_codex_squad_btn.set_pressed_no_signal(_codex_category == "squad")
+	if _codex_res_btn != null and is_instance_valid(_codex_res_btn):
+		_codex_res_btn.set_pressed_no_signal(_codex_category == "resources")
+	if _codex_bldg_btn != null and is_instance_valid(_codex_bldg_btn):
+		_codex_bldg_btn.set_pressed_no_signal(_codex_category == "buildings")
+	if _codex_squad_btn != null and is_instance_valid(_codex_squad_btn):
+		_codex_squad_btn.set_pressed_no_signal(_codex_category == "squad")
+
+	if _codex_list_vbox == null or not is_instance_valid(_codex_list_vbox):
+		return
 
 	for child in _codex_list_vbox.get_children():
-		child.queue_free()
+		if is_instance_valid(child):
+			child.queue_free()
 
 	var items_raw: Variant = _codex_data.get(_codex_category, [])
-	var items: Array = items_raw as Array if items_raw is Array else []
+	var items: Array = items_raw if items_raw is Array else []
 	if items.is_empty():
-		_codex_detail_title.text = "No Codex Entries"
-		_codex_detail_body.text = ""
+		if _codex_detail_title != null and is_instance_valid(_codex_detail_title):
+			_codex_detail_title.text = "No Codex Entries"
+		if _codex_detail_body != null and is_instance_valid(_codex_detail_body):
+			_codex_detail_body.text = ""
 		return
 
 	_selected_codex_index = clampi(_selected_codex_index, 0, items.size() - 1)
 	for i in range(items.size()):
-		var entry: Dictionary = items[i] as Dictionary if items[i] is Dictionary else {}
+		var entry_raw: Variant = items[i]
+		var entry: Dictionary = entry_raw if entry_raw is Dictionary else {}
 		var btn := Button.new()
 		btn.text = str(entry.get("name", "Entry"))
 		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -459,13 +473,16 @@ func _refresh_codex_list() -> void:
 		)
 		_codex_list_vbox.add_child(btn)
 
-	var sel: Dictionary = items[_selected_codex_index] as Dictionary if items[_selected_codex_index] is Dictionary else {}
-	_codex_detail_title.text = str(sel.get("name", ""))
-	_codex_detail_body.text = "RECIPE: %s\nUNLOCK: %s\nROLE: %s" % [
-		str(sel.get("recipe", "-")),
-		str(sel.get("unlock", "-")),
-		str(sel.get("role", "-")),
-	]
+	var sel_raw: Variant = items[_selected_codex_index]
+	var sel: Dictionary = sel_raw if sel_raw is Dictionary else {}
+	if _codex_detail_title != null and is_instance_valid(_codex_detail_title):
+		_codex_detail_title.text = str(sel.get("name", ""))
+	if _codex_detail_body != null and is_instance_valid(_codex_detail_body):
+		_codex_detail_body.text = "RECIPE: %s\nUNLOCK: %s\nROLE: %s" % [
+			str(sel.get("recipe", "-")),
+			str(sel.get("unlock", "-")),
+			str(sel.get("role", "-")),
+		]
 
 
 func _style_button(btn: Button, is_toggle: bool, font_size: int = 14) -> void:

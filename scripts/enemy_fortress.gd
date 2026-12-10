@@ -422,19 +422,21 @@ func _apply_direct_tower_hit(
 	result: Dictionary,
 	is_shell: bool
 ) -> void:
+	if player_titan == null or not is_instance_valid(player_titan):
+		return
 	var target_sponson: DeckBuilding = player_titan.find_active_sponson_target(tower_world)
 	var impact_world: Vector2 = player_titan.get_furnace_world_pos() + Vector2(randf_range(-55.0, 55.0), randf_range(-28.0, 28.0))
-	if target_sponson != null and randf() < 0.62:
+	if target_sponson != null and is_instance_valid(target_sponson) and randf() < 0.62:
 		impact_world = target_sponson.global_position + Vector2(0.0, -24.0)
 		if target_sponson.take_building_damage(dmg, vfx_layer, repair_sec):
 			result["disabled_building"] = target_sponson
 	else:
 		var f_dmg: int = maxi(6, int(round(float(dmg) * 0.72)))
 		player_titan.take_furnace_damage(f_dmg)
-		if vfx_layer != null:
+		if vfx_layer != null and is_instance_valid(vfx_layer):
 			vfx_layer.spawn_damage_tick(impact_world, f_dmg, _shell_col if is_shell else _trim_col, is_shell)
 
-	if vfx_layer != null:
+	if vfx_layer != null and is_instance_valid(vfx_layer):
 		if is_shell:
 			vfx_layer.spawn_artillery_shell(tower_world, impact_world, _shell_col, 130.0)
 		else:
@@ -719,7 +721,8 @@ func _draw() -> void:
 	var label_y: float = -keep_h - 66.0
 	var title_txt: String = ("%s — CONQUERED" % display_name.to_upper()) if is_destroyed else display_name.to_upper()
 	var title_col: Color = Color(_accent_col, 0.85) if is_destroyed else _trim_col
-	draw_string(font, Vector2(-115.0, label_y), title_txt, HORIZONTAL_ALIGNMENT_CENTER, 230.0, 15, title_col)
+	if font != null:
+		draw_string(font, Vector2(-115.0, label_y), title_txt, HORIZONTAL_ALIGNMENT_CENTER, 230.0, 15, title_col)
 
 	if not is_destroyed:
 		var bar_rect := Rect2(Vector2(-74.0, label_y + 8.0), Vector2(148.0, 10.0))
@@ -729,5 +732,6 @@ func _draw() -> void:
 		draw_rect(bar_rect, _accent_col, false, 1.3)
 		var armor_tag: String = ("  |  Armor %d%%" % int(round(gate_armor * 100.0))) if gate_armor > 0.01 else ""
 		var sub_txt: String = "Keep %d/%d  |  Towers %d/%d%s" % [current_keep_hp, max_keep_hp, get_alive_tower_count(), _towers.size(), armor_tag]
-		draw_string(font, Vector2(-145.0, label_y + 32.0), sub_txt, HORIZONTAL_ALIGNMENT_CENTER, 290.0, 12, Color(_trim_col, 0.86))
+		if font != null:
+			draw_string(font, Vector2(-145.0, label_y + 32.0), sub_txt, HORIZONTAL_ALIGNMENT_CENTER, 290.0, 12, Color(_trim_col, 0.86))
 

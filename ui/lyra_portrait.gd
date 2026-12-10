@@ -5,6 +5,7 @@ var mood: String = "happy" # "happy", "neutral", "alert"
 var show_badge: bool = false
 var _anim_t: float = 0.0
 var _blink_timer: float = 2.8
+var _redraw_accum: float = 0.0
 
 
 func _ready() -> void:
@@ -24,12 +25,20 @@ func set_badge(active: bool) -> void:
 
 
 func _process(delta: float) -> void:
-	var dt: float = clampf(delta / maxf(0.1, Engine.time_scale), 0.0, 0.1)
+	if not is_visible_in_tree():
+		return
+	var ts: float = maxf(0.1, Engine.time_scale)
+	var dt: float = clampf(delta / ts, 0.0, 0.1)
 	_anim_t = fmod(_anim_t + dt * 2.4, TAU)
+	var was_blinking: bool = _blink_timer < 0.0
 	_blink_timer -= dt
 	if _blink_timer <= -0.14:
 		_blink_timer = randf_range(2.6, 4.8)
-	queue_redraw()
+	var now_blinking: bool = _blink_timer < 0.0
+	_redraw_accum += dt
+	if _redraw_accum >= 0.08 or was_blinking != now_blinking:
+		_redraw_accum = 0.0
+		queue_redraw()
 
 
 func _draw() -> void:
@@ -133,17 +142,27 @@ func _draw() -> void:
 	else:
 		draw_line(Vector2(cx - 2.6 * sc, mouth_y), Vector2(cx + 2.6 * sc, mouth_y - 0.5 * sc), Color("#8E5649"), 1.5 * sc, true)
 
-	# Side-swept bangs & locks framing face
-	var bangs := PackedVector2Array([
-		Vector2(cx - 16.0 * sc, cy - 8.0 * sc + breath),
+	# Side-swept bangs & locks framing face (convex polygons to avoid runtime earcut triangulation)
+	var bangs_top := PackedVector2Array([
+		Vector2(cx - 16.0 * sc, cy - 8.5 * sc + breath),
 		Vector2(cx - 12.0 * sc, cy - 19.0 * sc + breath),
 		Vector2(cx + 12.0 * sc, cy - 19.0 * sc + breath),
-		Vector2(cx + 16.0 * sc, cy - 7.0 * sc + breath),
-		Vector2(cx + 8.0 * sc, cy - 11.0 * sc + breath),
-		Vector2(cx + 1.0 * sc, cy - 7.0 * sc + breath),
-		Vector2(cx - 7.0 * sc, cy - 12.0 * sc + breath),
+		Vector2(cx + 16.0 * sc, cy - 7.5 * sc + breath),
+		Vector2(cx + 1.0 * sc, cy - 10.5 * sc + breath),
 	])
-	draw_colored_polygon(bangs, hair_col)
+	var bang_left := PackedVector2Array([
+		Vector2(cx - 15.5 * sc, cy - 9.0 * sc + breath),
+		Vector2(cx - 6.5 * sc, cy - 12.5 * sc + breath),
+		Vector2(cx - 11.5 * sc, cy - 5.5 * sc + breath),
+	])
+	var bang_center := PackedVector2Array([
+		Vector2(cx - 5.0 * sc, cy - 12.0 * sc + breath),
+		Vector2(cx + 7.5 * sc, cy - 11.5 * sc + breath),
+		Vector2(cx + 1.0 * sc, cy - 7.0 * sc + breath),
+	])
+	draw_colored_polygon(bangs_top, hair_col)
+	draw_colored_polygon(bang_left, hair_col)
+	draw_colored_polygon(bang_center, hair_col)
 	draw_line(Vector2(cx - 9.0 * sc, cy - 15.0 * sc + breath), Vector2(cx - 2.0 * sc, cy - 13.0 * sc + breath), hair_hi, 1.4 * sc, true)
 
 	# Signature Navigator Rose-Gold Brass Aviator Goggles perched on forehead
@@ -167,4 +186,5 @@ func _draw() -> void:
 		draw_circle(b_pos, 8.5 * pulse, Color("#C88A6B", 0.95))
 		draw_arc(b_pos, 8.5 * pulse, 0.0, TAU, 14, Color("#F4EFE6"), 1.5, true)
 		var font: Font = ThemeDB.fallback_font
-		draw_string(font, b_pos + Vector2(-4.0, 4.5), "!", HORIZONTAL_ALIGNMENT_CENTER, 8.0, 13, Color("#141518"))
+		if font != null:
+			draw_string(font, b_pos + Vector2(-4.0, 4.5), "!", HORIZONTAL_ALIGNMENT_CENTER, 8.0, 13, Color("#141518"))

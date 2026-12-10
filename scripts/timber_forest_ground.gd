@@ -624,11 +624,16 @@ func get_terrain_info_at(world_pos: Vector2) -> Dictionary:
 
 	# Priority 1: Stone Road (+15% Titan march speed)
 	for seg in _stone_road_segments:
-		var a: Vector2 = seg["a"] as Vector2
-		var b: Vector2 = seg["b"] as Vector2
-		var half_w: float = float(seg["half_w"])
-		if _dist_point_to_segment(local_pos, a, b) <= half_w:
-			var sr_cfg: Dictionary = _tactical_terrains_cfg.get("stone_road", {}) as Dictionary
+		if not (seg is Dictionary):
+			continue
+		var a_raw: Variant = seg.get("a", Vector2.ZERO)
+		var b_raw: Variant = seg.get("b", Vector2.ZERO)
+		if not (a_raw is Vector2) or not (b_raw is Vector2):
+			continue
+		var half_w: float = maxf(1.0, float(seg.get("half_w", 60.0)))
+		if _dist_point_to_segment(local_pos, a_raw as Vector2, b_raw as Vector2) <= half_w:
+			var sr_raw: Variant = _tactical_terrains_cfg.get("stone_road", {})
+			var sr_cfg: Dictionary = sr_raw if sr_raw is Dictionary else {}
 			return {
 				"type": "stone_road",
 				"label": str(sr_cfg.get("label", "Stone Road (+15% Speed)")),
@@ -639,13 +644,19 @@ func get_terrain_info_at(world_pos: Vector2) -> Dictionary:
 
 	# Priority 2: Highland Ridge / Rocky Mesa (+25% ranged range & damage elevation bonus)
 	for hz in _highland_zones:
-		var c: Vector2 = hz["center"] as Vector2
-		var rx: float = float(hz["rx"])
-		var ry: float = float(hz["ry"])
+		if not (hz is Dictionary):
+			continue
+		var c_raw: Variant = hz.get("center", Vector2.ZERO)
+		if not (c_raw is Vector2):
+			continue
+		var c: Vector2 = c_raw as Vector2
+		var rx: float = maxf(1.0, float(hz.get("rx", 1.0)))
+		var ry: float = maxf(1.0, float(hz.get("ry", 1.0)))
 		var dx: float = (local_pos.x - c.x) / rx
 		var dy: float = (local_pos.y - c.y) / ry
 		if (dx * dx + dy * dy) <= 1.0:
-			var hr_cfg: Dictionary = _tactical_terrains_cfg.get("highland_ridge", {}) as Dictionary
+			var hr_raw: Variant = _tactical_terrains_cfg.get("highland_ridge", {})
+			var hr_cfg: Dictionary = hr_raw if hr_raw is Dictionary else {}
 			return {
 				"type": "highland_ridge",
 				"label": str(hr_cfg.get("label", "Highland Ridge (+25% Ranged)")),
@@ -656,13 +667,19 @@ func get_terrain_info_at(world_pos: Vector2) -> Dictionary:
 
 	# Priority 3: Mud / Boglands (-30% Titan & troop speed + muddy trails)
 	for mz in _mud_zones:
-		var c: Vector2 = mz["center"] as Vector2
-		var rx: float = float(mz["rx"])
-		var ry: float = float(mz["ry"])
+		if not (mz is Dictionary):
+			continue
+		var c_raw: Variant = mz.get("center", Vector2.ZERO)
+		if not (c_raw is Vector2):
+			continue
+		var c: Vector2 = c_raw as Vector2
+		var rx: float = maxf(1.0, float(mz.get("rx", 1.0)))
+		var ry: float = maxf(1.0, float(mz.get("ry", 1.0)))
 		var dx: float = (local_pos.x - c.x) / rx
 		var dy: float = (local_pos.y - c.y) / ry
 		if (dx * dx + dy * dy) <= 1.0:
-			var mb_cfg: Dictionary = _tactical_terrains_cfg.get("mud_bog", {}) as Dictionary
+			var mb_raw: Variant = _tactical_terrains_cfg.get("mud_bog", {})
+			var mb_cfg: Dictionary = mb_raw if mb_raw is Dictionary else {}
 			return {
 				"type": "mud_bog",
 				"label": str(mb_cfg.get("label", "Mud Boglands (-30% Speed)")),
@@ -980,7 +997,8 @@ func _draw_tactical_terrains() -> void:
 		draw_polyline(_close_polyline(poly), Color("#4A3B28", 0.55), 2.2, true)
 		draw_arc(c + Vector2(-24.0, -8.0), 32.0, 0.2, 2.5, 12, Color("#3B3226", 0.45), 2.0, true)
 		draw_arc(c + Vector2(36.0, 14.0), 26.0, 3.2, 5.4, 12, Color("#3B3226", 0.45), 2.0, true)
-		draw_string(font, c + Vector2(-72.0, 6.0), "MUD BOG (-30% SPD)", HORIZONTAL_ALIGNMENT_CENTER, 144.0, 11, Color("#C88A6B", 0.55))
+		if font != null:
+			draw_string(font, c + Vector2(-72.0, 6.0), "MUD BOG (-30% SPD)", HORIZONTAL_ALIGNMENT_CENTER, 144.0, 11, Color("#C88A6B", 0.55))
 
 	# 2. Muddy footstep / hydraulic leg trails left by marching Titan & troops
 	for trk in _mud_tracks:
@@ -998,7 +1016,8 @@ func _draw_tactical_terrains() -> void:
 		draw_polyline(_close_polyline(outer), Color("#C88A6B", 0.48), 2.4, true)
 		draw_colored_polygon(inner, Color("#2F3542", 0.96))
 		draw_polyline(_close_polyline(inner), Color("#F4EFE6", 0.55), 1.8, true)
-		draw_string(font, c + Vector2(-84.0, -4.0), "HIGHLAND (+25% RNG)", HORIZONTAL_ALIGNMENT_CENTER, 168.0, 11, Color("#F4EFE6", 0.72))
+		if font != null:
+			draw_string(font, c + Vector2(-84.0, -4.0), "HIGHLAND (+25% RNG)", HORIZONTAL_ALIGNMENT_CENTER, 168.0, 11, Color("#F4EFE6", 0.72))
 
 	# 4. Stone Road (+15% Titan march speed cobbled highway)
 	for seg in _stone_road_segments:
@@ -1022,7 +1041,7 @@ func _draw_tactical_terrains() -> void:
 			draw_line(pt + perp * 0.78, pt - perp * 0.78, Color("#F4EFE6", 0.14), 1.5, true)
 			dist_cur += step
 		var mid: Vector2 = (a + b) * 0.5
-		if hw >= 70.0:
+		if hw >= 70.0 and font != null:
 			draw_string(font, mid + Vector2(-88.0, 4.0), "STONE ROAD (+15% SPD)", HORIZONTAL_ALIGNMENT_CENTER, 176.0, 11, Color("#F4EFE6", 0.55))
 
 
@@ -1062,17 +1081,18 @@ func _draw_sector_gateway() -> void:
 
 	# Stencil label beneath gateway pad
 	var font: Font = ThemeDB.fallback_font
-	var caption: String = "SECTOR GATEWAY  >>>" if has_next_sector() else "IRON WASTES FRONTIER"
-	var text_size: Vector2 = font.get_string_size(caption, HORIZONTAL_ALIGNMENT_LEFT, -1, 22)
-	draw_string(
-		font,
-		Vector2(g.x - text_size.x * 0.5, g.y + r * 0.62 + 34.0),
-		caption,
-		HORIZONTAL_ALIGNMENT_LEFT,
-		-1,
-		22,
-		Color("#F4EFE6", 0.92)
-	)
+	if font != null:
+		var caption: String = "SECTOR GATEWAY  >>>" if has_next_sector() else "IRON WASTES FRONTIER"
+		var text_size: Vector2 = font.get_string_size(caption, HORIZONTAL_ALIGNMENT_LEFT, -1, 22)
+		draw_string(
+			font,
+			Vector2(g.x - text_size.x * 0.5, g.y + r * 0.62 + 34.0),
+			caption,
+			HORIZONTAL_ALIGNMENT_LEFT,
+			-1,
+			22,
+			Color("#F4EFE6", 0.92)
+		)
 
 
 func _close_polyline(pts: PackedVector2Array) -> PackedVector2Array:

@@ -430,8 +430,10 @@ func _ready() -> void:
 
 	_mute_button.set_muted_visual(AudioManager.is_muted)
 	_apply_sim_speed()
-	_guide_advisor.configure_codex(_codex_cfg)
-	_highlight_pulse_layer.clear_target()
+	if _guide_advisor != null and is_instance_valid(_guide_advisor):
+		_guide_advisor.configure_codex(_codex_cfg)
+	if _highlight_pulse_layer != null and is_instance_valid(_highlight_pulse_layer):
+		_highlight_pulse_layer.clear_target()
 	_status_alert_panel.visible = false
 	_scout_alert_panel.visible = false
 	_hail_outpost_button.visible = false
@@ -486,8 +488,14 @@ func _exit_tree() -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_WM_CLOSE_REQUEST:
+		Engine.time_scale = 1.0
 		if _titan_chassis != null and is_instance_valid(_titan_chassis):
 			SaveManager.save_slot(SaveManager.autosave_id, _serialize_game_state())
+	elif what == NOTIFICATION_APPLICATION_RESUMED:
+		_apply_sim_speed()
+	elif what == NOTIFICATION_CRASH:
+		Engine.time_scale = 1.0
+		SaveManager.log_error("Main", "NOTIFICATION_CRASH received during mission=%s sector=%d" % [_active_mission_id, _forest_ground.current_sector_index if _forest_ground != null and is_instance_valid(_forest_ground) else -1])
 
 
 func _load_enemy_config() -> void:
@@ -709,7 +717,8 @@ func _open_outpost_modal(tab_mode: String = "outpost") -> void:
 	_comms_toggle_button.set_pressed_no_signal(false)
 	get_tree().paused = true
 	_apply_sim_speed()
-	_highlight_pulse_layer.clear_target()
+	if _highlight_pulse_layer != null and is_instance_valid(_highlight_pulse_layer):
+		_highlight_pulse_layer.clear_target()
 	_outpost_feedback_label.text = ""
 	_outpost_overlay.visible = true
 	_set_outpost_tab(tab_mode)
@@ -2096,7 +2105,8 @@ func _open_market_modal() -> void:
 	_comms_toggle_button.set_pressed_no_signal(false)
 	get_tree().paused = true
 	_apply_sim_speed()
-	_highlight_pulse_layer.clear_target()
+	if _highlight_pulse_layer != null and is_instance_valid(_highlight_pulse_layer):
+		_highlight_pulse_layer.clear_target()
 	_market_feedback_label.text = ""
 	_market_overlay.visible = true
 	_refresh_market_modal()
@@ -2521,7 +2531,8 @@ func _open_pause_menu() -> void:
 	_comms_toggle_button.set_pressed_no_signal(false)
 	get_tree().paused = true
 	_apply_sim_speed()
-	_highlight_pulse_layer.clear_target()
+	if _highlight_pulse_layer != null and is_instance_valid(_highlight_pulse_layer):
+		_highlight_pulse_layer.clear_target()
 	_pause_feedback_label.text = ""
 	_pause_overlay.visible = true
 	_set_pause_tab(_pause_tab_mode)
@@ -2782,7 +2793,7 @@ func _serialize_game_state() -> Dictionary:
 			"completed_missions": comp_missions_arr,
 			"reward_claimed_missions": claimed_missions_arr,
 			"guide_step_index": _guide_step_index,
-			"lyra_expanded": _guide_advisor.is_expanded(),
+			"lyra_expanded": _guide_advisor.is_expanded() if (_guide_advisor != null and is_instance_valid(_guide_advisor)) else true,
 			"highlight_active": _highlight_active,
 			"mission_enemies_defeated": _mission_enemies_defeated,
 		},
@@ -3092,7 +3103,8 @@ func _restore_game_state(data: Dictionary) -> void:
 	_update_squad_dock_labels()
 
 	# 5. Restore Campaign Mission progress, completed mission stars, guide step, and Navigator Lyra state
-	_mission_select_overlay.visible = false
+	if _mission_select_overlay != null and is_instance_valid(_mission_select_overlay):
+		_mission_select_overlay.visible = false
 	_completed_missions.clear()
 	_reward_claimed_missions.clear()
 	_active_mission_id = "mission_1"
@@ -3118,8 +3130,9 @@ func _restore_game_state(data: Dictionary) -> void:
 		lyra_open = bool(m_dict.get("lyra_expanded", true))
 		_highlight_active = bool(m_dict.get("highlight_active", false))
 		_mission_enemies_defeated = maxi(0, int(m_dict.get("mission_enemies_defeated", 0)))
-	_guide_advisor.set_expanded(lyra_open, true)
-	_guide_advisor.set_highlight_active(_highlight_active)
+	if _guide_advisor != null and is_instance_valid(_guide_advisor):
+		_guide_advisor.set_expanded(lyra_open, true)
+		_guide_advisor.set_highlight_active(_highlight_active)
 	_evaluate_mission_progress(true)
 	_refresh_highlight_target()
 
@@ -3315,9 +3328,13 @@ func _on_speed_toggled(toggled_on: bool) -> void:
 
 
 func _apply_sim_speed() -> void:
-	_speed_toggle_button.set_pressed_no_signal(_sim_speed >= 2)
-	_speed_toggle_button.text = "%dx" % _sim_speed
-	Engine.time_scale = 1.0 if get_tree().paused else float(_sim_speed)
+	_sim_speed = 2 if _sim_speed >= 2 else 1
+	if _speed_toggle_button != null and is_instance_valid(_speed_toggle_button):
+		_speed_toggle_button.set_pressed_no_signal(_sim_speed >= 2)
+		_speed_toggle_button.text = "%dx" % _sim_speed
+	var tree: SceneTree = get_tree()
+	var is_paused: bool = (tree != null and tree.paused)
+	Engine.time_scale = 1.0 if is_paused else clampf(float(_sim_speed), 1.0, 2.0)
 
 
 func _on_summon_rival_pressed() -> void:
@@ -4470,7 +4487,7 @@ func _evaluate_mission_progress(silent: bool = false) -> void:
 	var m_code: String = str(mission.get("code", "M1"))
 	var m_short: String = str(mission.get("short_title", "Expedition"))
 	var objs_raw: Variant = mission.get("objectives", [])
-	var objs: Array = objs_raw as Array if objs_raw is Array else []
+	var objs: Array = objs_raw if objs_raw is Array else []
 	if objs.is_empty():
 		return
 
@@ -4479,7 +4496,10 @@ func _evaluate_mission_progress(silent: bool = false) -> void:
 	var active_eval: Dictionary = {}
 
 	for i in range(objs.size()):
-		var obj: Dictionary = objs[i] as Dictionary
+		var obj_raw: Variant = objs[i]
+		if not (obj_raw is Dictionary):
+			continue
+		var obj: Dictionary = obj_raw as Dictionary
 		var ev: Dictionary = _evaluate_objective(obj)
 		if not bool(ev.get("done", false)) and first_incomplete == -1:
 			first_incomplete = i
@@ -4493,59 +4513,67 @@ func _evaluate_mission_progress(silent: bool = false) -> void:
 		if newly_completed and not silent:
 			_award_mission_completion(mission)
 
-		_mission_tracker_label.text = "★ %s COMPLETE — Open Missions for Next!" % m_code
-		_mission_tracker_label.add_theme_color_override("font_color", Color("#F4EFE6"))
-		_guide_advisor.update_guidance(
-			m_code,
-			m_short,
-			objs.size() - 1,
-			objs.size(),
-			"★ Mission Complete!",
-			"COMPLETE",
-			"All mission objectives achieved! Keep fortifying or collect spoils.",
-			"Tap Missions below to launch the next Campaign Mission or Free Expedition.",
-			str((mission.get("rewards", {}) as Dictionary).get("label", "Mission Star Unlocked!")),
-			"happy",
-			false
-		)
+		if _mission_tracker_label != null and is_instance_valid(_mission_tracker_label):
+			_mission_tracker_label.text = "★ %s COMPLETE — Open Missions for Next!" % m_code
+			_mission_tracker_label.add_theme_color_override("font_color", Color("#F4EFE6"))
+		var rew_raw: Variant = mission.get("rewards", {})
+		var rew_dict: Dictionary = rew_raw if rew_raw is Dictionary else {}
+		if _guide_advisor != null and is_instance_valid(_guide_advisor):
+			_guide_advisor.update_guidance(
+				m_code,
+				m_short,
+				objs.size() - 1,
+				objs.size(),
+				"★ Mission Complete!",
+				"COMPLETE",
+				"All mission objectives achieved! Keep fortifying or collect spoils.",
+				"Tap Missions below to launch the next Campaign Mission or Free Expedition.",
+				str(rew_dict.get("label", "Mission Star Unlocked!")),
+				"happy",
+				false
+			)
 		if _highlight_active:
 			_refresh_highlight_target()
 		return
 
-	var step_idx: int = 0 if is_sandbox else first_incomplete
+	var step_idx: int = clampi(0 if is_sandbox else first_incomplete, 0, objs.size() - 1)
 	if step_idx > _guide_step_index and not silent:
 		AudioManager.play_sfx("deposit_chime")
-		_guide_advisor.set_new_step_badge(true)
+		if _guide_advisor != null and is_instance_valid(_guide_advisor):
+			_guide_advisor.set_new_step_badge(true)
 		# Auto-trigger Scout Alert in Mission 2 as soon as player finishes placing Obsidian Walls!
 		if m_id == "mission_2" and step_idx == 3 and _enemy_titan == null and not _scout_warning_active:
 			_begin_scout_warning()
 	_guide_step_index = step_idx
 
-	var cur_obj: Dictionary = objs[step_idx] as Dictionary
+	var cur_obj_raw: Variant = objs[step_idx]
+	var cur_obj: Dictionary = cur_obj_raw if cur_obj_raw is Dictionary else {}
 	var obj_label: String = str(cur_obj.get("label", "Objective"))
 	var prog_txt: String = str(active_eval.get("progress_text", ""))
-	if is_sandbox:
-		_mission_tracker_label.text = "FREE • %s  (%d/5 ★)" % [obj_label, _count_completed_campaign_missions()]
-	elif prog_txt == "ACTIVE":
-		_mission_tracker_label.text = "%s • %s" % [m_code, obj_label]
-	else:
-		_mission_tracker_label.text = "%s • %s: %s" % [m_code, obj_label, prog_txt]
-	_mission_tracker_label.add_theme_color_override("font_color", Color("#C88A6B"))
+	if _mission_tracker_label != null and is_instance_valid(_mission_tracker_label):
+		if is_sandbox:
+			_mission_tracker_label.text = "FREE • %s  (%d/5 ★)" % [obj_label, _count_completed_campaign_missions()]
+		elif prog_txt == "ACTIVE":
+			_mission_tracker_label.text = "%s • %s" % [m_code, obj_label]
+		else:
+			_mission_tracker_label.text = "%s • %s: %s" % [m_code, obj_label, prog_txt]
+		_mission_tracker_label.add_theme_color_override("font_color", Color("#C88A6B"))
 
 	var show_core_shortcut: bool = (str(cur_obj.get("type", "")) == "furnace_tier")
-	_guide_advisor.update_guidance(
-		m_code,
-		m_short,
-		step_idx,
-		objs.size(),
-		obj_label,
-		prog_txt,
-		str(cur_obj.get("lyra_gather", "")),
-		str(cur_obj.get("lyra_build", "")),
-		str(cur_obj.get("lyra_reward", "")),
-		str(cur_obj.get("lyra_mood", "happy")),
-		show_core_shortcut
-	)
+	if _guide_advisor != null and is_instance_valid(_guide_advisor):
+		_guide_advisor.update_guidance(
+			m_code,
+			m_short,
+			step_idx,
+			objs.size(),
+			obj_label,
+			prog_txt,
+			str(cur_obj.get("lyra_gather", "")),
+			str(cur_obj.get("lyra_build", "")),
+			str(cur_obj.get("lyra_reward", "")),
+			str(cur_obj.get("lyra_mood", "happy")),
+			show_core_shortcut
+		)
 
 
 func _count_completed_campaign_missions() -> int:
@@ -4564,15 +4592,17 @@ func _award_mission_completion(mission: Dictionary) -> void:
 	var rew: Dictionary = rew_raw if rew_raw is Dictionary else {}
 	if not _reward_claimed_missions.has(m_id):
 		_reward_claimed_missions[m_id] = true
-		_titan_chassis.award_fortress_loot(
-			float(rew.get("coal", 0)),
-			int(rew.get("lumber", 0)),
-			int(rew.get("planks", 0)),
-			int(rew.get("steel", 0)),
-			int(rew.get("relics", 0))
-		)
+		if _titan_chassis != null and is_instance_valid(_titan_chassis):
+			_titan_chassis.award_fortress_loot(
+				float(rew.get("coal", 0)),
+				int(rew.get("lumber", 0)),
+				int(rew.get("planks", 0)),
+				int(rew.get("steel", 0)),
+				int(rew.get("relics", 0))
+			)
 	AudioManager.play_sfx("victory_fanfare")
-	_guide_advisor.set_new_step_badge(true)
+	if _guide_advisor != null and is_instance_valid(_guide_advisor):
+		_guide_advisor.set_new_step_badge(true)
 	_show_status_alert("★ %s COMPLETE! %s" % [m_title, str(rew.get("label", ""))])
 	SaveManager.save_slot(SaveManager.autosave_id, _serialize_game_state())
 
@@ -4589,6 +4619,8 @@ func _on_guide_core_upgrade_requested() -> void:
 
 
 func _refresh_highlight_target() -> void:
+	if _highlight_pulse_layer == null or not is_instance_valid(_highlight_pulse_layer):
+		return
 	if not _highlight_active or _pause_overlay.visible or _mission_select_overlay.visible or _outpost_overlay.visible or _market_overlay.visible:
 		_highlight_pulse_layer.clear_target()
 		return
@@ -4600,20 +4632,23 @@ func _refresh_highlight_target() -> void:
 
 	var m_id: String = str(mission.get("id", ""))
 	if _completed_missions.has(m_id) and m_id != "free_expedition":
-		_highlight_pulse_layer.set_target_control(_missions_button, "NEXT MISSION")
+		if _missions_button != null and is_instance_valid(_missions_button):
+			_highlight_pulse_layer.set_target_control(_missions_button, "NEXT MISSION")
 		return
 
 	var objs_raw: Variant = mission.get("objectives", [])
-	var objs: Array = objs_raw as Array if objs_raw is Array else []
+	var objs: Array = objs_raw if objs_raw is Array else []
 	if objs.is_empty():
 		_highlight_pulse_layer.clear_target()
 		return
 
 	var idx: int = clampi(_guide_step_index, 0, objs.size() - 1)
-	var cur_obj: Dictionary = objs[idx] as Dictionary
+	var cur_obj_raw: Variant = objs[idx]
+	var cur_obj: Dictionary = cur_obj_raw if cur_obj_raw is Dictionary else {}
 	var h_key: String = str(cur_obj.get("highlight_key", ""))
 	var resolved: Dictionary = _resolve_highlight_control(h_key)
-	var ctrl: Control = resolved.get("control", null) as Control
+	var ctrl_raw: Variant = resolved.get("control", null)
+	var ctrl: Control = ctrl_raw if ctrl_raw is Control else null
 	var callout: String = str(resolved.get("callout", "NEXT STEP"))
 	if ctrl != null and is_instance_valid(ctrl) and ctrl.is_visible_in_tree():
 		_highlight_pulse_layer.set_target_control(ctrl, callout)
@@ -4633,9 +4668,10 @@ func _resolve_highlight_control(h_key: String) -> Dictionary:
 		"build_granary": { "control": _build_granary_button, "callout": "PLACE GRANARY" },
 	}
 	if build_map.has(h_key):
-		if not _build_drawer_panel.visible:
+		if _build_drawer_panel == null or not is_instance_valid(_build_drawer_panel) or not _build_drawer_panel.visible:
 			return { "control": _build_drawer_toggle_button, "callout": "OPEN BUILD DRAWER" }
-		return build_map[h_key] as Dictionary
+		var mapped_raw: Variant = build_map.get(h_key, {})
+		return mapped_raw if mapped_raw is Dictionary else { "control": _build_drawer_toggle_button, "callout": "BUILD DRAWER" }
 
 	match h_key:
 		"anchor_button":
@@ -4657,11 +4693,11 @@ func _resolve_highlight_control(h_key: String) -> Dictionary:
 		"radar_toggle":
 			return { "control": _radar_toggle_button, "callout": "OPEN RADAR" }
 		"siege_ramp":
-			if _siege_ramp_button.visible:
+			if _siege_ramp_button != null and is_instance_valid(_siege_ramp_button) and _siege_ramp_button.visible:
 				return { "control": _siege_ramp_button, "callout": "DEPLOY SIEGE RAMP" }
 			return { "control": _radar_toggle_button, "callout": "MARCH EAST TO KEEP" }
 		"hail_outpost":
-			if _hail_outpost_button.visible:
+			if _hail_outpost_button != null and is_instance_valid(_hail_outpost_button) and _hail_outpost_button.visible:
 				return { "control": _hail_outpost_button, "callout": "HAIL OUTPOST" }
 			return { "control": _radar_toggle_button, "callout": "UPGRADE CORE T3" }
 		"missions_button":
@@ -4688,25 +4724,36 @@ func _on_pause_missions_pressed() -> void:
 func _open_mission_select_modal() -> void:
 	_comms_overlay.visible = false
 	_comms_toggle_button.set_pressed_no_signal(false)
-	get_tree().paused = true
+	var tree: SceneTree = get_tree()
+	if tree != null:
+		tree.paused = true
 	_apply_sim_speed()
-	_highlight_pulse_layer.clear_target()
-	_mission_feedback_label.text = ""
-	_mission_select_overlay.visible = true
+	if _highlight_pulse_layer != null and is_instance_valid(_highlight_pulse_layer):
+		_highlight_pulse_layer.clear_target()
+	if _mission_feedback_label != null and is_instance_valid(_mission_feedback_label):
+		_mission_feedback_label.text = ""
+	if _mission_select_overlay != null and is_instance_valid(_mission_select_overlay):
+		_mission_select_overlay.visible = true
 	_refresh_mission_select_modal()
 
 
 func _close_mission_select_modal() -> void:
 	AudioManager.play_sfx("ui_click")
-	_mission_select_overlay.visible = false
-	get_tree().paused = false
+	if _mission_select_overlay != null and is_instance_valid(_mission_select_overlay):
+		_mission_select_overlay.visible = false
+	var tree: SceneTree = get_tree()
+	if tree != null:
+		tree.paused = false
 	_apply_sim_speed()
 	_refresh_highlight_target()
 
 
 func _refresh_mission_select_modal() -> void:
+	if _mission_cards_vbox == null or not is_instance_valid(_mission_cards_vbox):
+		return
 	for child in _mission_cards_vbox.get_children():
-		child.queue_free()
+		if is_instance_valid(child):
+			child.queue_free()
 
 	for m in _missions_list:
 		var m_id: String = str(m.get("id", ""))
@@ -4716,7 +4763,9 @@ func _refresh_mission_select_modal() -> void:
 		var m_desc: String = str(m.get("description", ""))
 		var is_active: bool = (m_id == _active_mission_id)
 		var is_completed: bool = _completed_missions.has(m_id)
-		var rew_lbl: String = str((m.get("rewards", {}) as Dictionary).get("label", ""))
+		var rew_raw: Variant = m.get("rewards", {})
+		var rew_d: Dictionary = rew_raw if rew_raw is Dictionary else {}
+		var rew_lbl: String = str(rew_d.get("label", ""))
 
 		var row: PanelContainer = _make_modal_row_panel()
 		var hbox := HBoxContainer.new()
@@ -4802,7 +4851,10 @@ func _refresh_mission_select_modal() -> void:
 func _launch_mission(mission_id: String) -> void:
 	if not _missions_by_id.has(mission_id):
 		return
-	var mission: Dictionary = _missions_by_id[mission_id] as Dictionary
+	var mission_raw: Variant = _missions_by_id.get(mission_id, {})
+	if not (mission_raw is Dictionary):
+		return
+	var mission: Dictionary = mission_raw as Dictionary
 	var start_raw: Variant = mission.get("starting_state", {})
 	var start_cfg: Dictionary = start_raw if start_raw is Dictionary else {}
 	var target_sector: int = clampi(int(mission.get("sector_index", 0)), 0, 2)
@@ -4811,9 +4863,12 @@ func _launch_mission(mission_id: String) -> void:
 	_clear_build_selection()
 	_stop_fortress_siege()
 	_clear_all_combat_units()
-	_combat_vfx.clear_all()
-	_speech_bubbles.clear_all()
-	_harpoon_bridge.reset_grapple()
+	if _combat_vfx != null and is_instance_valid(_combat_vfx):
+		_combat_vfx.clear_all()
+	if _speech_bubbles != null and is_instance_valid(_speech_bubbles):
+		_speech_bubbles.clear_all()
+	if _harpoon_bridge != null and is_instance_valid(_harpoon_bridge):
+		_harpoon_bridge.reset_grapple()
 	if _enemy_titan != null and is_instance_valid(_enemy_titan):
 		_enemy_titan.queue_free()
 		_enemy_titan = null
@@ -4829,9 +4884,12 @@ func _launch_mission(mission_id: String) -> void:
 	_expedition_day = 1
 	_day_elapsed_sec = 0.0
 	_gateway_prompt_dismissed = false
-	_fire_harpoons_button.visible = false
-	_siege_ramp_button.visible = false
-	_destination_marker.hide_marker()
+	if _fire_harpoons_button != null and is_instance_valid(_fire_harpoons_button):
+		_fire_harpoons_button.visible = false
+	if _siege_ramp_button != null and is_instance_valid(_siege_ramp_button):
+		_siege_ramp_button.visible = false
+	if _destination_marker != null and is_instance_valid(_destination_marker):
+		_destination_marker.hide_marker()
 
 	_apply_current_chapter_scaling()
 	var sec_cfg: Dictionary = _forest_ground.load_sector(target_sector, _ysort_layer)
@@ -4848,10 +4906,12 @@ func _launch_mission(mission_id: String) -> void:
 	_update_squad_dock_labels()
 	_update_outpost_proximity()
 	_update_fortress_siege_proximity()
-	_radar_minimap.refresh_now()
+	if _radar_minimap != null and is_instance_valid(_radar_minimap):
+		_radar_minimap.refresh_now()
 
 	_close_mission_select_modal()
-	_guide_advisor.set_expanded(true)
+	if _guide_advisor != null and is_instance_valid(_guide_advisor):
+		_guide_advisor.set_expanded(true)
 	_evaluate_mission_progress(true)
 	_refresh_highlight_target()
 	_save_checkpoint()
