@@ -299,6 +299,23 @@ var _checkpoint_lumber: int = 0
 var _checkpoint_planks: int = 0
 var _checkpoint_titan_pos: Vector2 = Vector2.ZERO
 
+# Step 2 (leviathan2.md): Living world, Supply Posts, Auto-Defense Control Pill & Stronghold Enemy Lords
+var _structures_master_cfg: Dictionary = {}
+var _difficulty_master_cfg: Dictionary = {}
+var _enemy_lord: EnemyLordController = null
+var _supply_posts: Array[SupplyPost] = []
+var _supply_post_place_mode: bool = false
+var _selected_turret_bldg: DeckBuilding = null
+var _roam_workers_button: Button = null
+var _supply_post_button: Button = null
+var _repair_parts_button: Button = null
+var _turret_pill_panel: PanelContainer = null
+var _turret_pill_title: Label = null
+var _turret_prio_btn: Button = null
+var _turret_upgrade_btn: Button = null
+var _turret_repair_btn: Button = null
+var _worker_combat_tick: float = 0.0
+
 
 func _ready() -> void:
 	_load_enemy_config()
@@ -310,6 +327,8 @@ func _ready() -> void:
 	_load_director_config()
 	_load_campaign_chapters_config()
 	_load_missions_config()
+	_structures_master_cfg = _read_json_dict("res://data/structures.json")
+	_difficulty_master_cfg = _read_json_dict("res://data/difficulty.json")
 
 	_background.color = _deck_grid.background_color
 	_tile_coord_label.add_theme_color_override("font_color", _deck_grid.label_text_color)
@@ -320,6 +339,9 @@ func _ready() -> void:
 	_titan_chassis.mount_deck(_deck_grid, _deck_buildings)
 	_titan_chassis.set_worker_container(_ysort_layer)
 	_titan_chassis.set_forest_ground(_forest_ground)
+	_titan_chassis.set_worker_dropoff_provider(Callable(self, "_get_worker_dropoff_world"))
+	if not _titan_chassis.worker_killed_in_field.is_connected(_on_player_worker_killed):
+		_titan_chassis.worker_killed_in_field.connect(_on_player_worker_killed)
 	_titan_chassis.apply_furnace_tier(_titan_chassis.furnace_tier, false)
 	_titan_chassis.ore = _forest_ground.starting_ore
 	_apply_sector_config(sec_cfg, true)
@@ -510,6 +532,7 @@ func _ready() -> void:
 	_trigger_sector_dispatch(_forest_ground.current_sector_index)
 	_update_comms_button_badge()
 	_evaluate_mission_progress(true)
+	_setup_step2_living_world()
 
 
 func _exit_tree() -> void:
@@ -651,7 +674,7 @@ func _build_radar_snapshot() -> Dictionary:
 	var outpost_active: bool = outpost != null
 	var fortress: EnemyFortress = _forest_ground.get_active_fortress()
 	var fortress_active: bool = fortress != null
-	var enemy_active: bool = _enemy_titan != null and is_instance_valid(_enemy_titan)
+	var enemy_active: bool = _enemy_titan != null and is_instance_valid(_enemy_titan) and not _enemy_titan.is_stealthed
 	var enemy_heading: Vector2 = Vector2.ZERO
 	if enemy_active and not _titan_chassis.is_grappled:
 		var diff: Vector2 = _titan_chassis.global_position - _enemy_titan.global_position
@@ -667,6 +690,30 @@ func _build_radar_snapshot() -> Dictionary:
 	for eu in _enemy_units:
 		if is_instance_valid(eu) and not eu.is_dead:
 			e_positions.append(eu.global_position)
+
+	var sp_positions: Array[Vector2] = []
+	for sp in _supply_posts:
+		if is_instance_valid(sp) and not sp.is_destroyed:
+			sp_positions.append(sp.global_position)
+
+	var pw_positions: Array[Vector2] = []
+	for pw in _titan_chassis.get_active_workers():
+		pw_positions.append(pw.global_position)
+
+	var ew_positions: Array[Vector2] = []
+	var lord_power: int = 0
+	var lord_army: int = 0
+	if _enemy_lord != null and is_instance_valid(_enemy_lord):
+		for ew in _enemy_lord.get_active_enemy_workers():
+			ew_positions.append(ew.global_position)
+		lord_power = _enemy_lord.get_strength_power()
+		lord_army = _enemy_lord.get_visible_army_count()
+
+	var enemy_power: int = lord_power + e_positions.size() * 18
+	if enemy_active:
+		enemy_power += _enemy_titan.get_strength_power()
+	var enemy_army: int = lord_army + e_positions.size()
+	var player_power: int = _titan_chassis.get_strength_power(p_positions.size())
 
 	return {
 		"titan_pos": _titan_chassis.global_position,
@@ -690,6 +737,13 @@ func _build_radar_snapshot() -> Dictionary:
 		"rally_pos": _rally_world_pos,
 		"player_units": p_positions,
 		"enemy_units": e_positions,
+		"supply_posts": sp_positions,
+		"player_workers": pw_positions,
+		"enemy_workers": ew_positions,
+		"player_power": player_power,
+		"player_army_count": p_positions.size(),
+		"enemy_power": enemy_power,
+		"enemy_army_count": enemy_army,
 		"nodes": _forest_ground.get_radar_nodes(),
 	}
 
@@ -1744,6 +1798,7 @@ func _bind_active_fortress() -> void:
 			"siege_active": false,
 		})
 	_update_fortress_siege_proximity()
+	_bind_sector_enemy_lord(fort)
 
 
 func _update_fortress_siege_proximity() -> void:
@@ -2545,14 +2600,16 @@ func _process(delta: float) -> void:
 			AudioManager.play_sfx("breacher_blast")
 			_show_status_alert("RAM IMPACT! %d damage & hull knockback!" % ram_dmg)
 
-	# Keep any pre-recruited staged soldiers and deck rally banner riding cleanly with the player Titan
+	# Keep staged soldiers on deck riding cleanly with the player Titan (leave disembarked land squads on terrain!)
 	var titan_delta: Vector2 = _titan_chassis.global_position - _last_titan_pos
 	_last_titan_pos = _titan_chassis.global_position
 	if titan_delta.length_squared() > 0.0001 and not _harpoon_bridge.is_bridge_ready() and not _fortress_siege_active:
+		var rally_on_deck: bool = _has_rally_point and _titan_chassis.is_world_point_under_hull(_rally_world_pos)
 		for unit in _player_units:
 			if is_instance_valid(unit) and not unit.is_dead:
-				unit.global_position += titan_delta
-		if _has_rally_point:
+				if not _has_rally_point or rally_on_deck or _titan_chassis.is_world_point_under_hull(unit.global_position):
+					unit.global_position += titan_delta
+		if rally_on_deck:
 			_rally_world_pos += titan_delta
 			_combat_vfx.set_rally_banner(true, _rally_world_pos)
 
@@ -2604,6 +2661,12 @@ func _process(delta: float) -> void:
 
 	_update_harpoon_range_check()
 	_update_step1_combat_buttons()
+	_update_step2_hud_buttons()
+
+	# Keep visible strength banners synced with live squad counts
+	_titan_chassis.visible_squad_count = _player_units.size()
+	if _enemy_titan != null and is_instance_valid(_enemy_titan):
+		_enemy_titan.visible_army_count = _enemy_units.size()
 
 	# Manned Main Cannon heavy bombardment (pauses automatically if operator is killed)
 	var cannon_res: Dictionary = _titan_chassis.tick_main_cannon(
@@ -2619,6 +2682,7 @@ func _process(delta: float) -> void:
 		if hs > 0.0:
 			_trigger_hit_stop(hs)
 
+	var active_enemy_workers: Array = _enemy_lord.get_active_enemy_workers() if (_enemy_lord != null and is_instance_valid(_enemy_lord)) else []
 	_titan_chassis.tick_turrets(
 		delta,
 		_enemy_units,
@@ -2626,8 +2690,11 @@ func _process(delta: float) -> void:
 		_combat_vfx,
 		active_fortress,
 		_sponson_tower_bonus_range,
-		_sponson_blueprint_dmg_mult
+		_sponson_blueprint_dmg_mult,
+		_player_units,
+		active_enemy_workers
 	)
+	_tick_step2_living_world(delta)
 	_tick_combat(delta)
 	AudioManager.set_combat_music_intensity(_battle_active or _fortress_siege_active or not _enemy_units.is_empty())
 
@@ -2936,6 +3003,10 @@ func _serialize_game_state() -> Dictionary:
 			"radio_log": _radio_log.duplicate(true),
 		},
 		"forest": _forest_ground.serialize_state(),
+		"living_world": {
+			"supply_posts": _serialize_supply_posts(),
+			"enemy_lord": _enemy_lord.serialize_state() if (_enemy_lord != null and is_instance_valid(_enemy_lord)) else {},
+		},
 		"combat": {
 			"rival_spawned": _rival_spawned,
 			"auto_spawn_timer": _auto_spawn_timer,
@@ -3223,6 +3294,8 @@ func _restore_game_state(data: Dictionary) -> void:
 	var radar_open: bool = bool((ui_raw as Dictionary).get("radar_open", false)) if ui_raw is Dictionary else false
 	var saved_speed: int = int((ui_raw as Dictionary).get("sim_speed", 1)) if ui_raw is Dictionary else 1
 	_sim_speed = 2 if saved_speed >= 2 else 1
+	_close_turret_control_pill()
+	_restore_living_world_state(data.get("living_world", {}))
 	_apply_sim_speed()
 	_radar_drawer_panel.visible = radar_open
 	_radar_toggle_button.set_pressed_no_signal(radar_open)
@@ -4176,6 +4249,14 @@ func _on_camera_short_tap(screen_pos: Vector2) -> void:
 	var tapped_sponson: String = _deck_grid.screen_to_sponson_id(screen_pos)
 	var world_pos: Vector2 = get_viewport().get_canvas_transform().affine_inverse() * screen_pos
 
+	# Step 2: Place forward Supply Post on open ground to shorten roaming worker haul trips
+	if _supply_post_place_mode:
+		if on_deck or not tapped_sponson.is_empty():
+			_show_status_alert("Tap open terrain outside your Titan to build a Supply Post!")
+			return
+		_try_place_supply_post_at(world_pos)
+		return
+
 	if not _selected_build_id.is_empty():
 		if _titan_chassis.is_building_sponson_only(_selected_build_id):
 			if tapped_sponson.is_empty():
@@ -4234,7 +4315,7 @@ func _on_camera_short_tap(screen_pos: Vector2) -> void:
 		_show_status_alert("Squad Focus Target: Enemy %s!" % tapped_enemy.unit_type.capitalize())
 		return
 
-	# Interactive Rally Banner mode: tap any deck defense spot, Obsidian Wall cover, or Castle gate/Keep!
+	# Interactive Rally Banner mode: tap any deck wall cover, open terrain (disembark on land!), enemy worker, or Castle gate!
 	if _rally_order_mode:
 		_has_rally_point = true
 		_rally_world_pos = world_pos
@@ -4248,12 +4329,21 @@ func _on_camera_short_tap(screen_pos: Vector2) -> void:
 		var cov_bonus: float = _titan_chassis.get_cover_bonus_at(_rally_world_pos)
 		if cov_bonus > 0.01:
 			_show_status_alert("Squad Rally: Obsidian Wall Cover (+%d%% Def)!" % int(round(cov_bonus * 100.0)))
+		elif not on_deck:
+			_show_status_alert("Squads disembarking onto land — marching to Rally Banner!")
 		else:
-			_show_status_alert("Squad Rally Banner planted!")
+			_show_status_alert("Squad Rally Banner planted on deck!")
 		_radar_minimap.refresh_now()
 		return
 
 	if on_deck or not tapped_sponson.is_empty():
+		# Step 2: Tap any placed turret / sponson on deck to inspect range ring, toggle priority, upgrade, or repair!
+		var tapped_bldg: DeckBuilding = _titan_chassis.find_building_near_world(world_pos, 96.0)
+		if tapped_bldg != null and tapped_bldg.is_turret:
+			_select_turret_for_control(tapped_bldg)
+			AudioManager.play_sfx("ui_click")
+			return
+		_close_turret_control_pill()
 		# Tap wrecked/damaged deck rubble for quick manual field repair!
 		if on_deck:
 			var rep_res: Dictionary = _titan_chassis.try_repair_building_at_tile(tapped_tile)
@@ -4266,6 +4356,7 @@ func _on_camera_short_tap(screen_pos: Vector2) -> void:
 		_deck_grid.select_tile_at_screen_pos(screen_pos)
 		return
 
+	_close_turret_control_pill()
 	_deck_grid.select_tile_at_screen_pos(screen_pos)
 	var walk_target: Vector2 = _titan_chassis.clamp_walk_target(world_pos)
 
@@ -5536,5 +5627,460 @@ func _restore_carried_soldiers(soldiers_arr: Array) -> void:
 				unit.hero_trait = str(s.get("hero_trait", ""))
 				unit.hero_level = maxi(1, int(s.get("hero_level", 1)))
 				unit.queue_redraw()
+
+
+# ============================================================================
+# STEP 2 (leviathan2.md): Living World Rules, Physical Destruction,
+# Auto-Defense Turret Controls & Stronghold-Style Enemy Lords
+# ============================================================================
+
+func _setup_step2_living_world() -> void:
+	# 1. Compact Step 2 utility buttons in BottomRightHud (Roam Gather, Supply Post, Repair Parts)
+	var bottom_right_hud: Node = get_node_or_null("HudLayer/SafeAreaMargin/BottomRightHud")
+	if bottom_right_hud is VBoxContainer:
+		var step2_row := HBoxContainer.new()
+		step2_row.name = "Step2LivingWorldRow"
+		step2_row.size_flags_horizontal = Control.SIZE_SHRINK_END
+		step2_row.add_theme_constant_override("separation", 6)
+
+		_roam_workers_button = _make_step1_action_button("Roam Gather", 122, 42)
+		_roam_workers_button.add_theme_font_size_override("font_size", 13)
+		_roam_workers_button.toggle_mode = true
+		_roam_workers_button.pressed.connect(_on_roam_workers_pressed)
+		step2_row.add_child(_roam_workers_button)
+		_camera.register_ui_blocker(_roam_workers_button)
+
+		var sp_raw: Variant = _structures_master_cfg.get("supply_post", {})
+		var sp_cfg: Dictionary = sp_raw if sp_raw is Dictionary else {}
+		var sp_l: int = int(sp_cfg.get("lumber_cost", 16))
+		var sp_p: int = int(sp_cfg.get("planks_cost", 2))
+		_supply_post_button = _make_step1_action_button("Post (%dL/%dP)" % [sp_l, sp_p], 118, 42)
+		_supply_post_button.add_theme_font_size_override("font_size", 13)
+		_supply_post_button.toggle_mode = true
+		_supply_post_button.pressed.connect(_on_supply_post_pressed)
+		step2_row.add_child(_supply_post_button)
+		_camera.register_ui_blocker(_supply_post_button)
+
+		bottom_right_hud.add_child(step2_row)
+		bottom_right_hud.move_child(step2_row, 0)
+
+		_repair_parts_button = _make_step1_action_button("Repair Hull", 246, 40)
+		_repair_parts_button.add_theme_font_size_override("font_size", 14)
+		_repair_parts_button.visible = false
+		_repair_parts_button.pressed.connect(_on_repair_parts_pressed)
+		bottom_right_hud.add_child(_repair_parts_button)
+		bottom_right_hud.move_child(_repair_parts_button, 0)
+		_camera.register_ui_blocker(_repair_parts_button)
+
+	# 2. Compact non-blocking Auto-Defense Turret Control Pill (Priority, Upgrade, Repair + visible range ring)
+	var hud_root: Node = get_node_or_null("HudLayer/SafeAreaMargin")
+	if hud_root is Control:
+		_turret_pill_panel = _make_step1_badge_panel(Color("#C88A6B", 0.95))
+		_turret_pill_panel.name = "TurretControlPill"
+		_turret_pill_panel.visible = false
+		_turret_pill_panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		_turret_pill_panel.size_flags_vertical = Control.SIZE_SHRINK_END
+
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
+		_turret_pill_panel.add_child(row)
+
+		_turret_pill_title = Label.new()
+		_turret_pill_title.text = "Turret Lv 1"
+		_turret_pill_title.add_theme_font_size_override("font_size", 13)
+		_turret_pill_title.add_theme_color_override("font_color", Color("#F4EFE6"))
+		row.add_child(_turret_pill_title)
+
+		_turret_prio_btn = _make_modal_action_button("Prio: NEAREST", 138, 34)
+		_turret_prio_btn.pressed.connect(func() -> void:
+			if _selected_turret_bldg != null and is_instance_valid(_selected_turret_bldg):
+				AudioManager.play_sfx("ui_click")
+				var next_p: String = _selected_turret_bldg.cycle_target_priority()
+				_refresh_turret_control_pill()
+				_show_status_alert("%s targeting: %s first!" % [_selected_turret_bldg.display_name, next_p.to_upper()])
+		)
+		row.add_child(_turret_prio_btn)
+
+		_turret_upgrade_btn = _make_modal_action_button("Upgrade", 112, 34)
+		_turret_upgrade_btn.pressed.connect(func() -> void:
+			if _selected_turret_bldg != null and is_instance_valid(_selected_turret_bldg):
+				var res: Dictionary = _titan_chassis.upgrade_deck_building(_selected_turret_bldg)
+				if bool(res.get("ok", false)):
+					_show_status_alert("%s upgraded to Lv %d!" % [str(res.get("name", "Turret")), int(res.get("level", 2))])
+					_refresh_turret_control_pill()
+				else:
+					_show_status_alert(str(res.get("reason", "Cannot upgrade")))
+		)
+		row.add_child(_turret_upgrade_btn)
+
+		_turret_repair_btn = _make_modal_action_button("Repair", 84, 34)
+		_turret_repair_btn.pressed.connect(func() -> void:
+			if _selected_turret_bldg != null and is_instance_valid(_selected_turret_bldg):
+				var res: Dictionary = _titan_chassis.repair_deck_building(_selected_turret_bldg, _is_free_repair_mission())
+				if bool(res.get("ok", false)):
+					_show_status_alert("Repaired %s!" % str(res.get("name", "Turret")))
+					_refresh_turret_control_pill()
+				else:
+					_show_status_alert(str(res.get("reason", "Cannot repair")))
+		)
+		row.add_child(_turret_repair_btn)
+
+		var close_btn: Button = _make_modal_action_button("X", 34, 34)
+		close_btn.pressed.connect(_close_turret_control_pill)
+		row.add_child(close_btn)
+
+		var pill_anchor := CenterContainer.new()
+		pill_anchor.name = "TurretControlAnchor"
+		pill_anchor.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		pill_anchor.set_anchors_preset(Control.PRESET_TOP_WIDE)
+		pill_anchor.offset_top = 86.0
+		pill_anchor.add_child(_turret_pill_panel)
+		hud_root.add_child(pill_anchor)
+		_camera.register_ui_blocker(_turret_pill_panel)
+
+	# Bind EnemyLordController for the initial sector if not already bound
+	var init_fort: EnemyFortress = _forest_ground.get_active_fortress()
+	if _enemy_lord == null and init_fort != null:
+		_bind_sector_enemy_lord(init_fort)
+	_update_step2_hud_buttons()
+
+
+func _is_free_repair_mission() -> bool:
+	var m_num: int = 1
+	if _active_mission_id.begins_with("m"):
+		var parts: PackedStringArray = _active_mission_id.split("_")
+		if not parts.is_empty():
+			var num_str: String = parts[0].substr(1)
+			if num_str.is_valid_int():
+				m_num = int(num_str)
+	var stages_raw: Variant = _difficulty_master_cfg.get("stages", {})
+	if stages_raw is Dictionary:
+		var easy_raw: Variant = (stages_raw as Dictionary).get("easy", {})
+		if easy_raw is Dictionary:
+			var max_easy: int = int((easy_raw as Dictionary).get("max_mission", 3))
+			if m_num <= max_easy:
+				return bool((easy_raw as Dictionary).get("free_repairs", true))
+	return m_num <= 3
+
+
+func _get_worker_dropoff_world(worker_pos: Vector2) -> Vector2:
+	var best_pos: Vector2 = _titan_chassis.to_global(_titan_chassis._get_ramp_foot_local())
+	var best_d2: float = worker_pos.distance_squared_to(best_pos)
+	for sp in _supply_posts:
+		if is_instance_valid(sp) and not sp.is_destroyed:
+			var d2: float = worker_pos.distance_squared_to(sp.global_position)
+			if d2 < best_d2:
+				best_d2 = d2
+				best_pos = sp.global_position
+	return best_pos
+
+
+func _is_point_under_any_titan(world_pos: Vector2) -> bool:
+	if _titan_chassis != null and is_instance_valid(_titan_chassis) and _titan_chassis.is_world_point_under_hull(world_pos):
+		return true
+	if _enemy_titan != null and is_instance_valid(_enemy_titan) and _enemy_titan.is_world_point_under_hull(world_pos):
+		return true
+	return false
+
+
+func _bind_sector_enemy_lord(fort: EnemyFortress) -> void:
+	if _enemy_lord != null and is_instance_valid(_enemy_lord):
+		_enemy_lord._clear_workers()
+		_enemy_lord.queue_free()
+		_enemy_lord = null
+	if fort == null or not is_instance_valid(fort):
+		return
+	_enemy_lord = EnemyLordController.new()
+	_ysort_layer.add_child(_enemy_lord)
+	var diff_mult: float = 1.0 + float(_chapter_index) * 0.25 + float(maxi(0, _expedition_day - 1)) * 0.08
+	_enemy_lord.setup_for_sector(_forest_ground.current_sector_index, fort.global_position, _ysort_layer, diff_mult)
+	_enemy_lord.is_defeated = fort.is_destroyed
+	_enemy_lord.wave_ready.connect(_on_lord_wave_ready)
+	_enemy_lord.structure_built.connect(_on_lord_structure_built)
+	_enemy_lord.enemy_worker_killed.connect(_on_lord_enemy_worker_killed)
+
+
+func _on_lord_wave_ready(lord: EnemyLordController, wave_units: Array[String], rally_world: Vector2) -> void:
+	var fort: EnemyFortress = _forest_ground.get_active_fortress()
+	if fort == null or fort.is_destroyed:
+		return
+	for i in range(wave_units.size()):
+		var u_type: String = wave_units[i]
+		_spawn_fortress_garrison_unit(fort, u_type, i, true)
+		if not _enemy_units.is_empty():
+			var spawned: CombatUnit = _enemy_units[_enemy_units.size() - 1]
+			if is_instance_valid(spawned):
+				spawned.global_position = rally_world + Vector2(randf_range(-48.0, 48.0), randf_range(-28.0, 28.0))
+	AudioManager.play_sfx("harpoon_launch")
+	_show_status_alert("LYRA ALERT: %s launched an organized %d-unit warband!" % [lord.lord_name, wave_units.size()])
+	_radar_minimap.refresh_now()
+
+
+func _on_lord_structure_built(lord: EnemyLordController, structure_name: String) -> void:
+	_show_status_alert("%s constructed a %s — raid their camp to weaken their economy!" % [lord.lord_name, structure_name])
+
+
+func _on_lord_enemy_worker_killed(world_pos: Vector2) -> void:
+	var wc_raw: Variant = _structures_master_cfg.get("worker_combat", {})
+	var wc: Dictionary = wc_raw if wc_raw is Dictionary else {}
+	var l_gain: int = maxi(1, int(wc.get("enemy_worker_kill_lumber", 6)))
+	var c_gain: float = maxf(1.0, float(wc.get("enemy_worker_kill_coal", 4.0)))
+	_titan_chassis.award_salvage(c_gain, l_gain, 0)
+	_combat_vfx.spawn_banner_callout(world_pos, "+%dL +%dC RAID!" % [l_gain, int(c_gain)], Color("#C88A6B"))
+	_show_status_alert("Raided enemy worker! Salvaged +%d Lumber & +%d Coal." % [l_gain, int(c_gain)])
+	_radar_minimap.refresh_now()
+
+
+func _on_player_worker_killed(world_pos: Vector2) -> void:
+	_combat_vfx.spawn_debris_burst(world_pos, 6, Color("#C95A5A"), Color("#F4EFE6"))
+	_combat_vfx.spawn_banner_callout(world_pos, "WORKER LOST!", Color("#C95A5A"))
+	_show_status_alert("ALERT: Enemy raiders killed a roaming Worker! Escort workers with squads.")
+
+
+func _tick_step2_living_world(delta: float) -> void:
+	# 1. Tick Stronghold-style Enemy Lord economy & roaming enemy workers
+	var active_fort: EnemyFortress = _forest_ground.get_active_fortress()
+	if _enemy_lord != null and is_instance_valid(_enemy_lord):
+		if active_fort != null and active_fort.is_destroyed:
+			_enemy_lord.is_defeated = true
+		_enemy_lord.tick_lord(delta, _forest_ground, _ysort_layer, Callable(self, "_is_point_under_any_titan"))
+
+	# 2. Section 7: Shadow tint + bright rim outline whenever workers or soldiers walk underneath a Titan hull
+	var active_p_workers: Array[DeckWorker] = _titan_chassis.get_active_workers()
+	for pw in active_p_workers:
+		pw.set_under_titan_hull(_is_point_under_any_titan(pw.global_position))
+	for pu in _player_units:
+		if is_instance_valid(pu) and not pu.is_dead:
+			pu.set_under_titan_hull(_is_point_under_any_titan(pu.global_position))
+	for eu in _enemy_units:
+		if is_instance_valid(eu) and not eu.is_dead:
+			eu.set_under_titan_hull(_is_point_under_any_titan(eu.global_position))
+
+	# 3. Living-world worker & camp raids (0.5s combat cadence so 60 FPS stays rock solid)
+	_worker_combat_tick -= delta
+	if _worker_combat_tick > 0.0:
+		return
+	_worker_combat_tick = 0.50
+
+	# Enemies attack roaming player workers & forward Supply Posts
+	for eu in _enemy_units:
+		if not is_instance_valid(eu) or eu.is_dead:
+			continue
+		var hit_something: bool = false
+		for pw in active_p_workers:
+			if is_instance_valid(pw) and not pw.is_dead and eu.global_position.distance_to(pw.global_position) <= maxf(eu.attack_range, 92.0):
+				var dmg: int = maxi(8, int(round(float(eu.attack_damage) * 0.65)))
+				pw.take_damage(dmg, _combat_vfx)
+				_combat_vfx.spawn_melee_slash(eu.global_position, pw.global_position, Color("#C95A5A"))
+				hit_something = true
+				break
+		if hit_something:
+			continue
+		for sp in _supply_posts:
+			if is_instance_valid(sp) and not sp.is_destroyed and eu.global_position.distance_to(sp.global_position) <= maxf(eu.attack_range, 110.0):
+				var dmg: int = maxi(10, int(round(float(eu.attack_damage) * 0.75)))
+				sp.take_damage(dmg, _combat_vfx)
+				_combat_vfx.spawn_melee_slash(eu.global_position, sp.global_position, Color("#C95A5A"))
+				break
+
+	# Player squads on land raid roaming Enemy Workers & Enemy Lord camp structures!
+	if _enemy_lord != null and is_instance_valid(_enemy_lord) and not _enemy_lord.is_defeated:
+		for pu in _player_units:
+			if not is_instance_valid(pu) or pu.is_dead:
+				continue
+			var reach: float = maxf(pu.attack_range, 105.0)
+			var ew: EnemyWorker = _enemy_lord.find_nearest_enemy_worker(pu.global_position, reach)
+			if ew != null:
+				var dmg: int = maxi(12, int(round(float(pu.attack_damage) * (1.0 + _kill_streak_dmg_bonus))))
+				ew.take_damage(dmg, _combat_vfx)
+				if pu.attack_range > 85.0:
+					_combat_vfx.spawn_tracer(pu.global_position + Vector2(0.0, -14.0), ew.global_position + Vector2(0.0, -10.0), Color("#F4EFE6"))
+				else:
+					_combat_vfx.spawn_melee_slash(pu.global_position, ew.global_position, Color("#F4EFE6"))
+				continue
+			var wrecked_id: String = _enemy_lord.damage_nearest_camp_structure(pu.global_position, reach + 32.0, maxi(10, pu.attack_damage), _combat_vfx)
+			if not wrecked_id.is_empty():
+				_combat_vfx.spawn_banner_callout(pu.global_position, "CAMP RAIDED!", Color("#C88A6B"))
+				_show_status_alert("Squad destroyed %s's %s — enemy economy crippled!" % [_enemy_lord.lord_name, wrecked_id.capitalize()])
+
+
+func _update_step2_hud_buttons() -> void:
+	if _roam_workers_button != null and is_instance_valid(_roam_workers_button):
+		var active: bool = _titan_chassis.roaming_workers_active
+		_roam_workers_button.set_pressed_no_signal(active)
+		_roam_workers_button.text = "Recall Roam" if active else "Roam Gather"
+
+	if _supply_post_button != null and is_instance_valid(_supply_post_button):
+		_supply_post_button.set_pressed_no_signal(_supply_post_place_mode)
+		if _supply_post_place_mode:
+			_supply_post_button.text = "Tap Ground..."
+		else:
+			var sp_raw: Variant = _structures_master_cfg.get("supply_post", {})
+			var sp_cfg: Dictionary = sp_raw if sp_raw is Dictionary else {}
+			_supply_post_button.text = "Post (%dL/%dP)" % [int(sp_cfg.get("lumber_cost", 16)), int(sp_cfg.get("planks_cost", 2))]
+
+	if _repair_parts_button != null and is_instance_valid(_repair_parts_button):
+		var needs_rep: bool = _titan_chassis.has_damaged_parts_or_buildings()
+		_repair_parts_button.visible = needs_rep
+		if needs_rep:
+			if _is_free_repair_mission():
+				_repair_parts_button.text = "Repair Hull & Deck (FREE)"
+			else:
+				var tp_raw: Variant = _structures_master_cfg.get("titan_parts", {})
+				var tp: Dictionary = tp_raw if tp_raw is Dictionary else {}
+				_repair_parts_button.text = "Repair Hull (%dL/%dS)" % [int(tp.get("repair_pulse_lumber", 6)), int(tp.get("repair_pulse_steel", 2))]
+
+	if _turret_pill_panel != null and is_instance_valid(_turret_pill_panel) and _turret_pill_panel.visible:
+		if _selected_turret_bldg == null or not is_instance_valid(_selected_turret_bldg):
+			_close_turret_control_pill()
+		else:
+			_refresh_turret_control_pill()
+
+
+func _on_roam_workers_pressed() -> void:
+	if _pause_overlay.visible or _battle_result_overlay.visible or _sector_gateway_overlay.visible:
+		return
+	var now_roaming: bool = _titan_chassis.toggle_roaming_workers()
+	if now_roaming:
+		_show_status_alert("Workers dispatched to gather across the whole map! Build Supply Posts or escort them.")
+	else:
+		_show_status_alert("Recalling roaming Workers back to Titan deck.")
+	_update_step2_hud_buttons()
+
+
+func _on_supply_post_pressed() -> void:
+	if _pause_overlay.visible or _battle_result_overlay.visible or _sector_gateway_overlay.visible:
+		return
+	AudioManager.play_sfx("ui_click")
+	_supply_post_place_mode = not _supply_post_place_mode
+	if _supply_post_place_mode:
+		_clear_build_selection()
+		_rally_order_mode = false
+		_rally_order_button.set_pressed_no_signal(false)
+		_rally_order_button.text = "Rally Order"
+		_show_status_alert("Tap open terrain to build a forward Supply Post (shortens worker trips)!")
+	_update_step2_hud_buttons()
+
+
+func _try_place_supply_post_at(world_pos: Vector2) -> void:
+	var sp_raw: Variant = _structures_master_cfg.get("supply_post", {})
+	var sp_cfg: Dictionary = sp_raw if sp_raw is Dictionary else {}
+	var l_cost: int = maxi(0, int(sp_cfg.get("lumber_cost", 16)))
+	var p_cost: int = maxi(0, int(sp_cfg.get("planks_cost", 2)))
+	var hp_val: int = maxi(80, int(sp_cfg.get("max_hp", 180)))
+	if not _titan_chassis.can_afford(l_cost, p_cost):
+		_show_status_alert("Need %d Lumber & %d Planks to build a Supply Post!" % [l_cost, p_cost])
+		return
+	_titan_chassis.spend_resources(l_cost, p_cost)
+	var post := SupplyPost.new()
+	_ysort_layer.add_child(post)
+	post.setup(world_pos, hp_val)
+	_supply_posts.append(post)
+	_supply_post_place_mode = false
+	AudioManager.play_storage_sfx("planks")
+	_combat_vfx.spawn_banner_callout(world_pos, "SUPPLY POST!", Color("#C88A6B"))
+	_show_status_alert("Supply Post built! Roaming workers now drop off loads at the nearest depot.")
+	_radar_minimap.refresh_now()
+	_update_step2_hud_buttons()
+
+
+func _on_repair_parts_pressed() -> void:
+	if _pause_overlay.visible or _battle_result_overlay.visible or _sector_gateway_overlay.visible:
+		return
+	var res: Dictionary = _titan_chassis.repair_titan_parts(_is_free_repair_mission())
+	if bool(res.get("ok", false)):
+		var cost_tag: String = "FREE" if bool(res.get("free", false)) else "-%dL -%dS" % [int(res.get("lumber_cost", 0)), int(res.get("steel_cost", 0))]
+		_combat_vfx.spawn_banner_callout(_titan_chassis.global_position, "HULL REPAIRED!", Color("#F4EFE6"))
+		_show_status_alert("Repaired Titan legs, boilers & deck structures (%s)!" % cost_tag)
+	else:
+		_show_status_alert(str(res.get("reason", "Cannot repair")))
+	_update_step2_hud_buttons()
+
+
+func _select_turret_for_control(bldg: DeckBuilding) -> void:
+	if _selected_turret_bldg != null and is_instance_valid(_selected_turret_bldg):
+		_selected_turret_bldg.show_range_circle = false
+		_selected_turret_bldg.queue_redraw()
+	_selected_turret_bldg = bldg
+	if _selected_turret_bldg != null and is_instance_valid(_selected_turret_bldg):
+		_selected_turret_bldg.show_range_circle = true
+		_selected_turret_bldg.queue_redraw()
+		if _turret_pill_panel != null and is_instance_valid(_turret_pill_panel):
+			_turret_pill_panel.visible = true
+		_refresh_turret_control_pill()
+
+
+func _close_turret_control_pill() -> void:
+	if _selected_turret_bldg != null and is_instance_valid(_selected_turret_bldg):
+		_selected_turret_bldg.show_range_circle = false
+		_selected_turret_bldg.queue_redraw()
+	_selected_turret_bldg = null
+	if _turret_pill_panel != null and is_instance_valid(_turret_pill_panel):
+		_turret_pill_panel.visible = false
+
+
+func _refresh_turret_control_pill() -> void:
+	if _selected_turret_bldg == null or not is_instance_valid(_selected_turret_bldg):
+		return
+	var crew_tag: String = " • CREW +25%" if _selected_turret_bldg.crew_stationed else ""
+	var ammo_tag: String = " • NO AMMO" if _selected_turret_bldg.no_ammo_flag else ""
+	if _turret_pill_title != null:
+		_turret_pill_title.text = "%s Lv%d%s%s" % [_selected_turret_bldg.display_name, _selected_turret_bldg.upgrade_level, crew_tag, ammo_tag]
+	if _turret_prio_btn != null:
+		_turret_prio_btn.text = "Prio: %s" % _selected_turret_bldg.target_priority.to_upper()
+	if _turret_upgrade_btn != null:
+		if _selected_turret_bldg.upgrade_level >= 3:
+			_turret_upgrade_btn.text = "MAX Lv3"
+			_turret_upgrade_btn.disabled = true
+		else:
+			var next_lv: int = _selected_turret_bldg.upgrade_level + 1
+			_turret_upgrade_btn.text = "Upgr Lv%d" % next_lv
+			_turret_upgrade_btn.disabled = false
+	if _turret_repair_btn != null:
+		var dmgd: bool = _selected_turret_bldg.current_hp < _selected_turret_bldg.max_hp or _selected_turret_bldg.is_disabled
+		_turret_repair_btn.visible = dmgd
+
+
+func _clear_supply_posts() -> void:
+	for sp in _supply_posts:
+		if is_instance_valid(sp):
+			sp.queue_free()
+	_supply_posts.clear()
+
+
+func _serialize_supply_posts() -> Array:
+	var out: Array = []
+	for sp in _supply_posts:
+		if is_instance_valid(sp) and not sp.is_destroyed:
+			out.append(sp.serialize_state())
+	return out
+
+
+func _restore_living_world_state(lw_raw: Variant) -> void:
+	_clear_supply_posts()
+	if not (lw_raw is Dictionary):
+		return
+	var lw: Dictionary = lw_raw as Dictionary
+	var sp_raw: Variant = lw.get("supply_posts", [])
+	if sp_raw is Array:
+		for item in sp_raw as Array:
+			if item is Dictionary:
+				var d: Dictionary = item as Dictionary
+				var p_raw: Variant = d.get("position", [0.0, 0.0])
+				if p_raw is Array and (p_raw as Array).size() >= 2:
+					var pa: Array = p_raw as Array
+					var post := SupplyPost.new()
+					_ysort_layer.add_child(post)
+					post.setup(Vector2(float(pa[0]), float(pa[1])), maxi(80, int(d.get("max_hp", 180))))
+					post.current_hp = clampi(int(d.get("current_hp", post.max_hp)), 0, post.max_hp)
+					post.is_destroyed = bool(d.get("is_destroyed", false))
+					post.queue_redraw()
+					_supply_posts.append(post)
+
+	var lord_raw: Variant = lw.get("enemy_lord", {})
+	if lord_raw is Dictionary and not (lord_raw as Dictionary).is_empty():
+		if _enemy_lord != null and is_instance_valid(_enemy_lord):
+			_enemy_lord.restore_state(lord_raw as Dictionary)
+
 
 

@@ -19,6 +19,12 @@ var leg_width: float = 34.0
 
 var max_hp: int = 1000
 var current_hp: int = 1000
+var legs_max_hp: int = 380
+var legs_hp: int = 380
+var boilers_max_hp: int = 340
+var boilers_hp: int = 340
+var visible_army_count: int = 0
+var is_stealthed: bool = false
 var armor_reduction: float = 0.0
 var expedition_day: int = 1
 var doctrine_id: String = "dreadnought_vanguard"
@@ -179,11 +185,34 @@ func set_furnace_max_hp(hp: int) -> void:
 	queue_redraw()
 
 
+func is_world_point_under_hull(world_pos: Vector2) -> bool:
+	var lp: Vector2 = to_local(world_pos)
+	var dy: float = lp.y - deck_elevation_y
+	return (absf(lp.x) / maxf(1.0, hull_half_width) + absf(dy) / maxf(1.0, hull_half_height)) <= 1.04
+
+
+func get_strength_power() -> int:
+	var hull_pwr: int = int(round(float(current_hp) * 0.35))
+	var army_pwr: int = visible_army_count * 45
+	return maxi(0, hull_pwr + army_pwr)
+
+
+func get_effective_approach_speed() -> float:
+	var leg_damage_ratio: float = 1.0 - clampf(float(legs_hp) / float(maxi(1, legs_max_hp)), 0.0, 1.0)
+	return approach_speed * (1.0 - leg_damage_ratio * 0.45)
+
+
 func take_furnace_damage(amount: int) -> void:
 	if current_hp <= 0 or amount <= 0:
 		return
 	var mitigated: int = maxi(1, int(round(float(amount) * (1.0 - armor_reduction))))
 	current_hp = maxi(0, current_hp - mitigated)
+	# Heavy impacts also physically chip Enemy Titan legs and boilers!
+	if mitigated >= 20:
+		if randf() < 0.5:
+			legs_hp = maxi(0, legs_hp - int(round(float(mitigated) * 0.65)))
+		else:
+			boilers_hp = maxi(0, boilers_hp - int(round(float(mitigated) * 0.65)))
 	_hit_flash_timer = 0.14
 	AudioManager.play_sfx("furnace_pulse")
 	queue_redraw()
@@ -308,7 +337,7 @@ func _process(delta: float) -> void:
 			if center_dist > desired_center_dist + 12.0:
 				state = EnemyState.APPROACHING
 				_move_dir = dir_to_player
-				var step: float = minf(approach_speed * delta, center_dist - desired_center_dist)
+				var step: float = minf(get_effective_approach_speed() * delta, center_dist - desired_center_dist)
 				global_position += _move_dir * step
 				_walk_phase = fmod(_walk_phase + leg_cycle_speed * delta, TAU)
 				_walk_blend = minf(1.0, _walk_blend + delta * 6.0)
@@ -441,6 +470,16 @@ func _draw_heart_furnace(center: Vector2) -> void:
 	draw_circle(core_center, lerpf(11.0, 14.0, pulse), _furnace_core)
 	draw_arc(core_center, 26.0, 0.0, TAU, 24, _furnace_ring, 3.0, true)
 
+	# Physical damage fire & smoke embers on legs / boilers when damaged
+	if legs_hp < legs_max_hp or boilers_hp < boilers_max_hp:
+		var smoke_lift: float = fmod(_furnace_pulse * 12.0, 26.0)
+		var dmg_pt_l: Vector2 = center + Vector2(-94.0, 32.0 - smoke_lift)
+		var dmg_pt_r: Vector2 = center + Vector2(88.0, 18.0 - smoke_lift * 0.85)
+		draw_circle(dmg_pt_l, 12.0, Color("#241F1F", 0.52))
+		draw_circle(dmg_pt_l + Vector2(3.0, 10.0), 6.0, Color("#E56B38", 0.72))
+		draw_circle(dmg_pt_r, 10.0, Color("#241F1F", 0.46))
+		draw_circle(dmg_pt_r + Vector2(-2.0, 8.0), 5.0, Color("#F2A65A", 0.65))
+
 	# Compact HP bar hovering above the Heart Furnace
 	var bar_w: float = 128.0
 	var bar_h: float = 10.0
@@ -450,6 +489,20 @@ func _draw_heart_furnace(center: Vector2) -> void:
 	if hp_frac > 0.0:
 		draw_rect(Rect2(bar_pos + Vector2(1.0, 1.0), Vector2((bar_w - 2.0) * hp_frac, bar_h - 2.0)), _hp_fill)
 	draw_rect(Rect2(bar_pos, Vector2(bar_w, bar_h)), Color(_hp_outline, 0.8), false, 1.5)
+
+	# Section 6.4: Visible Enemy Strength Banner (hidden if stealthed)
+	if not is_stealthed:
+		var font: Font = ThemeDB.fallback_font
+		if font != null:
+			var pwr: int = get_strength_power()
+			var banner_txt: String = "PWR %d • %d TROOPS" % [pwr, visible_army_count]
+			var leg_pct: int = int(round((float(legs_hp) / float(maxi(1, legs_max_hp))) * 100.0))
+			if leg_pct < 90:
+				banner_txt += " • LEGS %d%%" % leg_pct
+			var b_rect := Rect2(core_center.x - 104.0, bar_pos.y - 28.0, 208.0, 22.0)
+			draw_rect(b_rect, Color("#141518", 0.88))
+			draw_rect(b_rect, Color("#D64B3A", 0.9), false, 1.5)
+			draw_string(font, b_rect.position + Vector2(6.0, 15.0), banner_txt, HORIZONTAL_ALIGNMENT_CENTER, b_rect.size.x - 12.0, 11, Color("#F4EFE6"))
 
 
 func _draw_leg(hip: Vector2, side_dir: float, is_front: bool, phase: float) -> void:

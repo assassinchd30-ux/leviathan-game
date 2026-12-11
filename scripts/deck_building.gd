@@ -57,7 +57,7 @@ var _repair_timer: float = 0.0
 var _hit_flash: float = 0.0
 var _smoke_phase: float = 0.0
 
-# Turret & Heavy Broadside Cannon parameters
+# Turret & Auto-Defense parameters (Section 8.1)
 var is_turret: bool = false
 var is_heavy_cannon: bool = false
 var turret_range: float = 1450.0
@@ -67,6 +67,14 @@ var burst_shot_interval: float = 0.14
 var fire_cooldown: float = 2.1
 var ammo_coal_per_burst: float = 1.0
 var ammo_steel_every_n_bursts: int = 3
+var turn_speed_rad: float = 5.0
+var target_priority: String = "nearest" # "nearest", "strongest", "weakest"
+var upgrade_level: int = 1
+var max_upgrade_level: int = 3
+var crew_stationed: bool = false
+var crew_bonus_mult: float = 1.25
+var show_range_circle: bool = false
+var no_ammo_flag: bool = false
 
 var _turret_angle: float = 0.0
 var _fire_cooldown_remaining: float = 0.0
@@ -279,6 +287,31 @@ func start_cycle() -> void:
 	queue_redraw()
 
 
+func cycle_target_priority() -> String:
+	match target_priority:
+		"nearest":
+			target_priority = "strongest"
+		"strongest":
+			target_priority = "weakest"
+		_:
+			target_priority = "nearest"
+	queue_redraw()
+	return target_priority
+
+
+func apply_upgrade(hp_scale: float = 0.28, dmg_scale: float = 0.22) -> bool:
+	if upgrade_level >= max_upgrade_level:
+		return false
+	upgrade_level += 1
+	var prev_max: int = max_hp
+	max_hp = maxi(max_hp + 25, int(round(float(max_hp) * (1.0 + hp_scale))))
+	current_hp = mini(max_hp, current_hp + (max_hp - prev_max))
+	if is_turret:
+		turret_damage = maxi(turret_damage + 3, int(round(float(turret_damage) * (1.0 + dmg_scale))))
+	queue_redraw()
+	return true
+
+
 func tick_turret(
 	delta: float,
 	enemy_units: Array[CombatUnit],
@@ -287,7 +320,9 @@ func tick_turret(
 	consume_ammo_cb: Callable,
 	enemy_fortress: EnemyFortress = null,
 	sponson_tower_bonus_range: float = 280.0,
-	dmg_multiplier: float = 1.0
+	dmg_multiplier: float = 1.0,
+	player_units: Array[CombatUnit] = [],
+	enemy_workers: Array[EnemyWorker] = []
 ) -> void:
 	if not is_turret or is_disabled:
 		return
@@ -301,23 +336,56 @@ func tick_turret(
 		_fire_cooldown_remaining = maxf(0.0, _fire_cooldown_remaining - delta)
 
 	var turret_origin: Vector2 = to_global(Vector2(0.0, -34.0))
+
+	# Crew station bonus (Section 8.1): nearby friendly soldier/hero boosts damage & turn speed!
+	var now_crewed: bool = false
+	for pu in player_units:
+		if is_instance_valid(pu) and not pu.is_dead and turret_origin.distance_to(pu.global_position) <= 155.0:
+			now_crewed = true
+			break
+	if now_crewed != crew_stationed:
+		crew_stationed = now_crewed
+		redraw_needed = true
+
 	var target_unit: CombatUnit = null
+	var target_enemy_worker: EnemyWorker = null
 	var target_world: Vector2 = Vector2.ZERO
 	var target_fortress_tower_idx: int = -1
 	var target_fortress_keep: bool = false
 	var has_target: bool = false
 
-	# Priority 1: Enemy boarders / castle garrison within weapon range
-	var best_dist_sq: float = turret_range * turret_range
+	# Priority 1: Enemy boarders / castle garrison using Nearest, Strongest, or Weakest mode!
+	var best_score: float = INF
+	var max_r_sq: float = turret_range * turret_range
 	for eu in enemy_units:
 		if not is_instance_valid(eu) or eu.is_dead:
 			continue
 		var d_sq: float = turret_origin.distance_squared_to(eu.global_position)
-		if d_sq <= best_dist_sq:
-			best_dist_sq = d_sq
+		if d_sq > max_r_sq:
+			continue
+		var score: float = d_sq
+		if target_priority == "strongest":
+			score = -float(eu.current_hp) * 1000.0 + sqrt(d_sq)
+		elif target_priority == "weakest":
+			score = float(eu.current_hp) * 1000.0 + sqrt(d_sq)
+		if score < best_score:
+			best_score = score
 			target_unit = eu
 			target_world = eu.global_position + Vector2(0.0, -18.0)
 			has_target = true
+
+	# Priority 1b: Roaming Enemy Lord Workers within turret range (cripple enemy economy!)
+	if not has_target and not enemy_workers.is_empty():
+		var best_w_d2: float = max_r_sq
+		for ew in enemy_workers:
+			if not is_instance_valid(ew) or ew.is_dead:
+				continue
+			var wd2: float = turret_origin.distance_squared_to(ew.global_position)
+			if wd2 <= best_w_d2:
+				best_w_d2 = wd2
+				target_enemy_worker = ew
+				target_world = ew.global_position + Vector2(0.0, -14.0)
+				has_target = true
 
 	# Priority 2: Approaching or grappled Enemy Titan within range
 	if not has_target and enemy_titan != null and is_instance_valid(enemy_titan) and enemy_titan.current_hp > 0:
@@ -347,14 +415,16 @@ func tick_turret(
 	if has_target:
 		var desired_angle: float = (target_world - turret_origin).angle()
 		if not is_equal_approx(_turret_angle, desired_angle):
-			_turret_angle = lerp_angle(_turret_angle, desired_angle, clampf(delta * 9.0, 0.0, 1.0))
+			var eff_turn: float = turn_speed_rad * (1.25 if crew_stationed else 1.0)
+			_turret_angle = lerp_angle(_turret_angle, desired_angle, clampf(delta * eff_turn, 0.0, 1.0))
 			redraw_needed = true
 
+	var eff_dmg_mult: float = dmg_multiplier * (crew_bonus_mult if crew_stationed else 1.0)
 	if _burst_shots_left > 0:
 		_burst_timer -= delta
 		if _burst_timer <= 0.0:
 			if has_target:
-				_fire_turret_round(turret_origin, target_world, target_unit, enemy_titan, enemy_fortress, target_fortress_tower_idx, target_fortress_keep, dmg_multiplier, vfx_layer)
+				_fire_turret_round(turret_origin, target_world, target_unit, target_enemy_worker, enemy_titan, enemy_fortress, target_fortress_tower_idx, target_fortress_keep, eff_dmg_mult, vfx_layer)
 				_burst_shots_left -= 1
 				_burst_timer = burst_shot_interval
 				redraw_needed = true
@@ -364,12 +434,17 @@ func tick_turret(
 		var next_burst_num: int = _burst_counter + 1
 		var steel_needed: int = 1 if (ammo_steel_every_n_bursts > 0 and (next_burst_num % ammo_steel_every_n_bursts) == 0) else 0
 		if consume_ammo_cb.is_valid() and bool(consume_ammo_cb.call(ammo_coal_per_burst, steel_needed)):
+			no_ammo_flag = false
 			_burst_counter = next_burst_num
-			_fire_turret_round(turret_origin, target_world, target_unit, enemy_titan, enemy_fortress, target_fortress_tower_idx, target_fortress_keep, dmg_multiplier, vfx_layer)
+			_fire_turret_round(turret_origin, target_world, target_unit, target_enemy_worker, enemy_titan, enemy_fortress, target_fortress_tower_idx, target_fortress_keep, eff_dmg_mult, vfx_layer)
 			_burst_shots_left = maxi(0, burst_shots - 1)
 			_burst_timer = burst_shot_interval
-			_fire_cooldown_remaining = fire_cooldown
+			_fire_cooldown_remaining = fire_cooldown / (1.15 if crew_stationed else 1.0)
 			redraw_needed = true
+		else:
+			if not no_ammo_flag:
+				no_ammo_flag = true
+				redraw_needed = true
 
 	if redraw_needed:
 		queue_redraw()
@@ -379,6 +454,7 @@ func _fire_turret_round(
 	origin_world: Vector2,
 	target_world: Vector2,
 	target_unit: CombatUnit,
+	target_enemy_worker: EnemyWorker,
 	enemy_titan: EnemyTitan,
 	enemy_fortress: EnemyFortress,
 	fortress_tower_idx: int,
@@ -392,22 +468,24 @@ func _fire_turret_round(
 	var dmg: int = maxi(1, int(round(float(turret_damage) * maxf(0.5, dmg_multiplier))))
 	AudioManager.play_sfx("breacher_blast" if is_heavy_cannon else "rifle_shot")
 
-	if vfx_layer != null:
+	if vfx_layer != null and is_instance_valid(vfx_layer):
 		if is_heavy_cannon and (fortress_tower_idx >= 0 or fortress_keep):
 			vfx_layer.spawn_artillery_shell(muzzle_world, target_world, _accent_color, 95.0)
 		else:
 			vfx_layer.spawn_tracer(muzzle_world, target_world, _tracer_color)
 
 	if target_unit != null and is_instance_valid(target_unit) and not target_unit.is_dead:
-		if vfx_layer != null:
+		if vfx_layer != null and is_instance_valid(vfx_layer):
 			vfx_layer.spawn_damage_tick(target_world, dmg, _accent_color, is_heavy_cannon)
 		target_unit.take_damage(dmg)
+	elif target_enemy_worker != null and is_instance_valid(target_enemy_worker) and not target_enemy_worker.is_dead:
+		target_enemy_worker.take_damage(dmg, vfx_layer)
 	elif fortress_tower_idx >= 0 and enemy_fortress != null and is_instance_valid(enemy_fortress):
 		enemy_fortress.damage_tower(fortress_tower_idx, dmg, vfx_layer)
 	elif fortress_keep and enemy_fortress != null and is_instance_valid(enemy_fortress):
 		enemy_fortress.take_keep_damage(dmg, vfx_layer)
 	elif enemy_titan != null and is_instance_valid(enemy_titan) and enemy_titan.current_hp > 0:
-		if vfx_layer != null:
+		if vfx_layer != null and is_instance_valid(vfx_layer):
 			vfx_layer.spawn_damage_tick(target_world, dmg, _accent_color, is_heavy_cannon)
 		enemy_titan.take_furnace_damage(dmg)
 
@@ -426,10 +504,17 @@ func serialize_state() -> Dictionary:
 		"current_hp": current_hp,
 		"is_disabled": is_disabled,
 		"repair_timer": _repair_timer,
+		"target_priority": target_priority,
+		"upgrade_level": upgrade_level,
 	}
 
 
-func restore_structural_state(saved_hp: int, saved_disabled: bool, saved_repair_timer: float) -> void:
+func restore_structural_state(saved_hp: int, saved_disabled: bool, saved_repair_timer: float, saved_priority: String = "nearest", saved_level: int = 1) -> void:
+	if saved_priority in ["nearest", "strongest", "weakest"]:
+		target_priority = saved_priority
+	var target_lvl: int = clampi(saved_level, 1, max_upgrade_level)
+	while upgrade_level < target_lvl:
+		apply_upgrade()
 	is_disabled = saved_disabled
 	if is_disabled:
 		current_hp = 0
@@ -700,6 +785,26 @@ func _draw_sponson_weapon(cell_locals: Array[Vector2]) -> void:
 		var tip: Vector2 = pivot + dir * (barrel_len + 4.0)
 		draw_circle(tip, 15.0 if is_heavy_cannon else 10.0, Color(_accent_color, 0.72))
 		draw_circle(tip, 8.0 if is_heavy_cannon else 5.5, _outline_color)
+
+	# Visible range circle when inspected / selected (Section 8.1)
+	if show_range_circle and not is_disabled:
+		draw_arc(pivot, minf(turret_range * 0.45, 420.0), 0.0, TAU, 48, Color("#C88A6B", 0.34), 2.0, true)
+
+	# Upgrade level stars + Crew Stationed bonus badge + NO AMMO indicator
+	var font: Font = ThemeDB.fallback_font
+	if not is_disabled:
+		for lv in range(upgrade_level):
+			draw_circle(pivot + Vector2(-10.0 + float(lv) * 10.0, -cupola_r - 8.0), 3.0, Color("#F4EFE6") if lv == 0 else Color("#C88A6B"))
+		if crew_stationed and font != null:
+			draw_string(font, pivot + Vector2(-38.0, -cupola_r - 14.0), "CREW +25%", HORIZONTAL_ALIGNMENT_CENTER, 76.0, 10, Color("#5CCCE8"))
+		if no_ammo_flag and font != null:
+			draw_string(font, pivot + Vector2(-38.0, -cupola_r - 26.0), "NO AMMO", HORIZONTAL_ALIGNMENT_CENTER, 76.0, 10, Color("#E05A3F"))
+
+	# Physical fire & smoke embers when damaged or destroyed (Section 10)
+	if is_disabled or current_hp < int(float(max_hp) * 0.65):
+		var rise: float = fmod(_smoke_phase * 14.0, 26.0)
+		draw_circle(pivot + Vector2(-5.0, -8.0 - rise), 9.0, Color("#181618", 0.55))
+		draw_circle(pivot + Vector2(6.0, -4.0 - rise * 0.65), 6.0, Color("#E06A3B", 0.78))
 
 	if is_disabled or current_hp < max_hp or _hit_flash > 0.0:
 		_draw_structural_status_bar(-wall_h - 38.0)

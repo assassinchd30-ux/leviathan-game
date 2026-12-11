@@ -32,6 +32,8 @@ signal area_cleared
 signal anchor_state_changed(new_state: AnchorState)
 signal footstep_landed(left_foot_world: Vector2, right_foot_world: Vector2)
 signal weapon_operator_changed(weapon_id: String, is_alive: bool)
+signal titan_parts_changed
+signal worker_killed_in_field(world_pos: Vector2)
 
 const WORLD_CONFIG_PATH: String = "res://data/world_config.json"
 const TITAN_CONFIG_PATH: String = "res://data/titan_config.json"
@@ -44,6 +46,7 @@ const DIPLOMACY_CONFIG_PATH: String = "res://data/diplomacy_upgrades_config.json
 const DECK_EXPANSION_CONFIG_PATH: String = "res://data/deck_expansion_config.json"
 const LOGISTICS_HOUSING_CONFIG_PATH: String = "res://data/logistics_housing_config.json"
 const WEAPONS_CONFIG_PATH: String = "res://data/weapons.json"
+const STRUCTURES_CONFIG_PATH: String = "res://data/structures.json"
 
 var deck_elevation_y: float = -52.0
 var hull_padding: float = 48.0
@@ -54,6 +57,20 @@ var leg_width: float = 40.0
 
 var titan_tier: int = 1
 var shadows_enabled: bool = true
+
+# Step 2 (Section 10): Physical Titan Sub-Parts (legs slow movement, boilers cut fuel efficiency)
+var _structures_master_cfg: Dictionary = {}
+var legs_max_hp: int = 420
+var legs_hp: int = 420
+var boilers_max_hp: int = 380
+var boilers_hp: int = 380
+var hull_armor_max_hp: int = 500
+var hull_armor_hp: int = 500
+var damaged_legs_max_speed_penalty: float = 0.42
+var damaged_boilers_max_fuel_penalty: float = 0.65
+var roaming_workers_active: bool = false
+var visible_squad_count: int = 0
+var _worker_dropoff_provider: Callable = Callable()
 
 # Step 1: Main Cannon & Twin Harpoons visible crew operators + Ram Charge
 var _weapons_cfg: Dictionary = {}
@@ -522,6 +539,19 @@ func load_config() -> void:
 
 	_recalculate_logistics_and_housing()
 	_ensure_worker_roster()
+	# Step 2: Load physical Titan sub-parts & auto-defense structure tuning from /data/structures.json
+	_structures_master_cfg = _read_json_dict(STRUCTURES_CONFIG_PATH)
+	var tp_raw: Variant = _structures_master_cfg.get("titan_parts", {})
+	var tp: Dictionary = tp_raw if tp_raw is Dictionary else {}
+	legs_max_hp = maxi(100, int(tp.get("legs_max_hp", 420)))
+	legs_hp = legs_max_hp
+	boilers_max_hp = maxi(100, int(tp.get("boilers_max_hp", 380)))
+	boilers_hp = boilers_max_hp
+	hull_armor_max_hp = maxi(100, int(tp.get("hull_armor_max_hp", 500)))
+	hull_armor_hp = hull_armor_max_hp
+	damaged_legs_max_speed_penalty = clampf(float(tp.get("damaged_legs_max_speed_penalty", 0.42)), 0.05, 0.75)
+	damaged_boilers_max_fuel_penalty = clampf(float(tp.get("damaged_boilers_max_fuel_penalty", 0.65)), 0.05, 1.25)
+
 	apply_furnace_tier(1, false)
 
 
@@ -1052,7 +1082,9 @@ func tick_turrets(
 	vfx_layer: CombatVfxLayer,
 	enemy_fortress: EnemyFortress = null,
 	sponson_tower_bonus_range: float = 280.0,
-	dmg_multiplier: float = 1.0
+	dmg_multiplier: float = 1.0,
+	player_units: Array = [],
+	enemy_workers: Array = []
 ) -> void:
 	for bldg in _placed_buildings:
 		if is_instance_valid(bldg) and bldg.is_turret:
@@ -1064,8 +1096,197 @@ func tick_turrets(
 				Callable(self, "_consume_turret_ammo"),
 				enemy_fortress,
 				sponson_tower_bonus_range,
-				dmg_multiplier
+				dmg_multiplier,
+				player_units,
+				enemy_workers
 			)
+
+
+func set_worker_dropoff_provider(cb: Callable) -> void:
+	_worker_dropoff_provider = cb
+	for worker in _active_workers:
+		if is_instance_valid(worker):
+			worker.set_dropoff_provider(cb)
+
+
+func get_active_workers() -> Array[DeckWorker]:
+	var out: Array[DeckWorker] = []
+	for w in _active_workers:
+		if is_instance_valid(w) and not w.is_dead:
+			out.append(w)
+	return out
+
+
+func is_world_point_under_hull(world_pos: Vector2) -> bool:
+	var ext: Vector2 = get_hull_half_extents()
+	var local_p: Vector2 = to_local(world_pos)
+	var dy: float = local_p.y - (deck_elevation_y + hull_thickness * 0.65)
+	var rx: float = maxf(60.0, ext.x * 1.02)
+	var ry: float = maxf(40.0, ext.y * 1.05 + 40.0)
+	return (absf(local_p.x) / rx + absf(dy) / ry) <= 1.0
+
+
+func get_strength_power(squad_count: int = -1) -> int:
+	var sc: int = squad_count if squad_count >= 0 else visible_squad_count
+	var turret_pwr: int = 0
+	for bldg in _placed_buildings:
+		if is_instance_valid(bldg) and bldg.is_turret and not bldg.is_disabled:
+			turret_pwr += 16 + bldg.upgrade_level * 8
+	var hull_ratio: float = float(furnace_hp + legs_hp + boilers_hp) / float(maxi(1, furnace_max_hp + legs_max_hp + boilers_max_hp))
+	return int(round((70.0 + float(furnace_tier * 25 + unlocked_floors * 15)) * hull_ratio)) + sc * 22 + turret_pwr
+
+
+func find_building_near_world(world_pos: Vector2, max_dist: float = 96.0) -> DeckBuilding:
+	var best: DeckBuilding = null
+	var best_d2: float = max_dist * max_dist
+	for bldg in _placed_buildings:
+		if not is_instance_valid(bldg):
+			continue
+		if bldg.sponson_id.is_empty() and bldg.floor_index != active_floor:
+			continue
+		var d2: float = bldg.global_position.distance_squared_to(world_pos)
+		if d2 <= best_d2:
+			best_d2 = d2
+			best = bldg
+	return best
+
+
+func upgrade_deck_building(bldg: DeckBuilding) -> Dictionary:
+	if bldg == null or not is_instance_valid(bldg):
+		return { "ok": false, "reason": "No structure selected." }
+	if bldg.upgrade_level >= 3:
+		return { "ok": false, "reason": "%s is already max Lv 3!" % bldg.display_name }
+	var up_raw: Variant = _structures_master_cfg.get("upgrade_scaling", {})
+	var up_cfg: Dictionary = up_raw if up_raw is Dictionary else {}
+	var next_lv: int = bldg.upgrade_level + 1
+	var p_cost: int = maxi(2, int(up_cfg.get("upgrade_planks_cost", 4)) * (next_lv - 1))
+	var s_cost: int = maxi(1, int(up_cfg.get("upgrade_steel_cost", 3)) * (next_lv - 1))
+	if planks < p_cost or steel < s_cost:
+		return { "ok": false, "reason": "Need %d Planks & %d Steel for Lv %d." % [p_cost, s_cost, next_lv] }
+	planks -= p_cost
+	steel -= s_cost
+	planks_changed.emit(planks)
+	steel_changed.emit(steel)
+	bldg.apply_upgrade(next_lv)
+	AudioManager.play_storage_sfx("steel")
+	_update_granary_visuals()
+	return { "ok": true, "level": next_lv, "name": bldg.display_name }
+
+
+func repair_deck_building(bldg: DeckBuilding, free_repair: bool = false) -> Dictionary:
+	if bldg == null or not is_instance_valid(bldg):
+		return { "ok": false, "reason": "No structure selected." }
+	if bldg.current_hp >= bldg.max_hp and not bldg.is_disabled:
+		return { "ok": false, "reason": "%s is already at full integrity." % bldg.display_name }
+	var l_cost: int = 0 if free_repair else 4
+	var s_cost: int = 0 if free_repair else 1
+	if not free_repair and (lumber < l_cost or steel < s_cost):
+		return { "ok": false, "reason": "Need %d Lumber & %d Steel to repair." % [l_cost, s_cost] }
+	if l_cost > 0:
+		lumber -= l_cost
+		lumber_changed.emit(lumber)
+	if s_cost > 0:
+		steel -= s_cost
+		steel_changed.emit(steel)
+	bldg.current_hp = bldg.max_hp
+	bldg.is_disabled = false
+	bldg.repair_timer = 0.0
+	bldg.queue_redraw()
+	AudioManager.play_storage_sfx("steel")
+	_kick_idle_buildings()
+	return { "ok": true, "name": bldg.display_name }
+
+
+func damage_titan_part(part_name: String, amount: int) -> void:
+	var dmg: int = maxi(1, amount)
+	if part_name == "legs":
+		legs_hp = maxi(0, legs_hp - dmg)
+	elif part_name == "boilers":
+		boilers_hp = maxi(0, boilers_hp - dmg)
+	else:
+		hull_armor_hp = maxi(0, hull_armor_hp - dmg)
+	titan_parts_changed.emit()
+	queue_redraw()
+
+
+func has_damaged_parts_or_buildings() -> bool:
+	if legs_hp < legs_max_hp or boilers_hp < boilers_max_hp or hull_armor_hp < hull_armor_max_hp:
+		return true
+	for bldg in _placed_buildings:
+		if is_instance_valid(bldg) and (bldg.current_hp < bldg.max_hp or bldg.is_disabled):
+			return true
+	return false
+
+
+func repair_titan_parts(free_repair: bool = false) -> Dictionary:
+	if not has_damaged_parts_or_buildings():
+		return { "ok": false, "reason": "All Titan legs, boilers & deck structures are intact." }
+	var tp_raw: Variant = _structures_master_cfg.get("titan_parts", {})
+	var tp: Dictionary = tp_raw if tp_raw is Dictionary else {}
+	var l_cost: int = 0 if free_repair else maxi(0, int(tp.get("repair_pulse_lumber", 6)))
+	var s_cost: int = 0 if free_repair else maxi(0, int(tp.get("repair_pulse_steel", 2)))
+	var heal_hp: int = maxi(40, int(tp.get("repair_pulse_hp", 110)))
+	if not free_repair and (lumber < l_cost or steel < s_cost):
+		return { "ok": false, "reason": "Need %d Lumber & %d Steel for Hull Repair." % [l_cost, s_cost] }
+	if l_cost > 0:
+		lumber -= l_cost
+		lumber_changed.emit(lumber)
+	if s_cost > 0:
+		steel -= s_cost
+		steel_changed.emit(steel)
+	legs_hp = mini(legs_max_hp, legs_hp + heal_hp)
+	boilers_hp = mini(boilers_max_hp, boilers_hp + heal_hp)
+	hull_armor_hp = mini(hull_armor_max_hp, hull_armor_hp + heal_hp)
+	for bldg in _placed_buildings:
+		if is_instance_valid(bldg) and (bldg.current_hp < bldg.max_hp or bldg.is_disabled):
+			bldg.current_hp = mini(bldg.max_hp, bldg.current_hp + heal_hp)
+			if bldg.current_hp >= bldg.max_hp:
+				bldg.is_disabled = false
+				bldg.repair_timer = 0.0
+			bldg.queue_redraw()
+	AudioManager.play_storage_sfx("steel")
+	titan_parts_changed.emit()
+	_kick_idle_buildings()
+	_update_granary_visuals()
+	queue_redraw()
+	return { "ok": true, "free": free_repair, "lumber_cost": l_cost, "steel_cost": s_cost }
+
+
+func toggle_roaming_workers() -> bool:
+	if roaming_workers_active:
+		recall_roaming_workers()
+		return false
+	dispatch_roaming_workers()
+	return true
+
+
+func dispatch_roaming_workers() -> void:
+	roaming_workers_active = true
+	_area_cleared_notified = false
+	var alive_count: int = 0
+	for w in _active_workers:
+		if is_instance_valid(w) and not w.is_dead:
+			w.is_roaming_free = true
+			if _worker_dropoff_provider.is_valid():
+				w.set_dropoff_provider(_worker_dropoff_provider)
+			alive_count += 1
+	var missing: int = maxi(0, worker_count - alive_count - _pending_worker_spawns)
+	if missing > 0:
+		_pending_worker_spawns += missing
+		_spawn_index = alive_count
+		_spawn_cooldown = 0.0
+	AudioManager.play_sfx("ramp_clank")
+
+
+func recall_roaming_workers() -> void:
+	roaming_workers_active = false
+	_pending_worker_spawns = 0
+	for w in _active_workers:
+		if is_instance_valid(w) and not w.is_dead:
+			w.is_roaming_free = false
+			if anchor_state != AnchorState.ANCHORED:
+				w.cancel_and_recall()
+	AudioManager.play_sfx("ramp_clank")
 
 
 func get_siege_ramp_origin_world(target_world: Vector2) -> Vector2:
@@ -1177,6 +1398,10 @@ func apply_mission_start_state(start_cfg: Dictionary, spawn_pos: Vector2) -> voi
 
 	is_marching = false
 	is_grappled = false
+	roaming_workers_active = false
+	legs_hp = legs_max_hp
+	boilers_hp = boilers_max_hp
+	hull_armor_hp = hull_armor_max_hp
 	anchor_state = AnchorState.RAISED
 	_anchor_progress = 0.0
 	_ramp_progress = 0.0
@@ -1222,6 +1447,7 @@ func apply_campaign_carryover(carry_titan: Dictionary, start_cfg: Dictionary, sp
 		merged["anchor_progress"] = 0.0
 		merged["ramp_progress"] = 0.0
 		merged["workers"] = []
+		merged["roaming_workers_active"] = false
 		restore_state(merged)
 
 	# Ensure minimum starting mission supplies without ever reducing carried-over stockpiles
@@ -1244,6 +1470,10 @@ func apply_campaign_carryover(carry_titan: Dictionary, start_cfg: Dictionary, sp
 	food = maxf(food, clampf(float(start_cfg.get("food", 40.0)), 0.0, max_food))
 	morale = maxf(morale, clampf(float(start_cfg.get("morale", 70.0)), story_morale_floor, max_morale))
 	furnace_hp = furnace_max_hp
+	legs_hp = legs_max_hp
+	boilers_hp = boilers_max_hp
+	hull_armor_hp = hull_armor_max_hp
+	roaming_workers_active = false
 
 	# Refresh crew operators to full health between missions
 	main_cannon_op_hp = main_cannon_op_max_hp
@@ -1817,7 +2047,13 @@ func restore_furnace_hp() -> void:
 func take_furnace_damage(amount: int) -> void:
 	if furnace_hp <= 0:
 		return
-	furnace_hp = maxi(0, furnace_hp - maxi(0, amount))
+	var dmg: int = maxi(0, amount)
+	furnace_hp = maxi(0, furnace_hp - dmg)
+	if dmg > 0:
+		hull_armor_hp = maxi(0, hull_armor_hp - maxi(1, int(round(float(dmg) * 0.45))))
+		legs_hp = maxi(0, legs_hp - maxi(1, int(round(float(dmg) * 0.30))))
+		boilers_hp = maxi(0, boilers_hp - maxi(1, int(round(float(dmg) * 0.25))))
+		titan_parts_changed.emit()
 	_furnace_hit_flash = 0.14
 	AudioManager.play_sfx("furnace_pulse")
 	queue_redraw()
@@ -1991,6 +2227,10 @@ func serialize_state() -> Dictionary:
 		"max_morale": max_morale,
 		"furnace_hp": furnace_hp,
 		"furnace_max_hp": furnace_max_hp,
+		"legs_hp": legs_hp,
+		"boilers_hp": boilers_hp,
+		"hull_armor_hp": hull_armor_hp,
+		"roaming_workers_active": roaming_workers_active,
 		"is_marching": is_marching,
 		"target_position": [target_position.x, target_position.y],
 		"anchor_state": int(anchor_state),
@@ -2073,6 +2313,10 @@ func restore_state(data: Dictionary) -> void:
 		_mounted_deck.set_active_floor(active_floor)
 	furnace_max_hp = maxi(1, int(data.get("furnace_max_hp", furnace_max_hp)))
 	furnace_hp = clampi(int(data.get("furnace_hp", furnace_max_hp)), 0, furnace_max_hp)
+	legs_hp = clampi(int(data.get("legs_hp", legs_max_hp)), 0, legs_max_hp)
+	boilers_hp = clampi(int(data.get("boilers_hp", boilers_max_hp)), 0, boilers_max_hp)
+	hull_armor_hp = clampi(int(data.get("hull_armor_hp", hull_armor_max_hp)), 0, hull_armor_max_hp)
+	roaming_workers_active = bool(data.get("roaming_workers_active", false))
 	_furnace_hit_flash = 0.0
 
 	var ops_raw: Variant = data.get("weapon_operators", {})
@@ -2140,7 +2384,9 @@ func restore_state(data: Dictionary) -> void:
 				sp_bldg.restore_structural_state(
 					int(b_dict.get("current_hp", sp_bldg.max_hp)),
 					bool(b_dict.get("is_disabled", false)),
-					float(b_dict.get("repair_timer", 0.0))
+					float(b_dict.get("repair_timer", 0.0)),
+					str(b_dict.get("target_priority", "nearest")),
+					int(b_dict.get("upgrade_level", 1))
 				)
 				_mounted_deck.register_building(sp_bldg)
 				_placed_buildings.append(sp_bldg)
@@ -2182,7 +2428,9 @@ func restore_state(data: Dictionary) -> void:
 			bldg.restore_structural_state(
 				int(b_dict.get("current_hp", bldg.max_hp)),
 				bool(b_dict.get("is_disabled", false)),
-				float(b_dict.get("repair_timer", 0.0))
+				float(b_dict.get("repair_timer", 0.0)),
+				str(b_dict.get("target_priority", "nearest")),
+				int(b_dict.get("upgrade_level", 1))
 			)
 			_mounted_deck.register_building(bldg)
 			_placed_buildings.append(bldg)
@@ -2221,12 +2469,16 @@ func restore_state(data: Dictionary) -> void:
 				ramp_top_world,
 				ramp_foot_world
 			)
+			worker.is_roaming_free = roaming_workers_active
+			if _worker_dropoff_provider.is_valid():
+				worker.set_dropoff_provider(_worker_dropoff_provider)
 			worker.set_speed_multiplier(w_mult)
 			worker.set_meta("slot_index", slot_idx)
 			_apply_roster_to_worker(worker, slot_idx)
 			worker.ready_for_task.connect(_on_worker_ready_for_task)
 			worker.resource_deposited.connect(_on_worker_resource_deposited)
 			worker.returned_to_deck.connect(_on_worker_returned_to_deck)
+			worker.died.connect(_on_worker_died)
 			_active_workers.append(worker)
 			worker.restore_state(w_dict, _forest_ground, _get_worker_clearing_offset(slot_idx))
 
@@ -2277,7 +2529,9 @@ func get_effective_move_speed() -> float:
 	if _forest_ground != null:
 		var t_info: Dictionary = _forest_ground.get_terrain_info_at(global_position)
 		terrain_mult = clampf(float(t_info.get("speed_mult", 1.0)), 0.4, 1.5)
-	return move_speed * story_move_speed_multiplier * terrain_mult * (1.0 - speed_penalty_ratio)
+	var leg_dmg_ratio: float = 1.0 - (float(legs_hp) / float(maxi(1, legs_max_hp)))
+	var leg_mult: float = clampf(1.0 - leg_dmg_ratio * damaged_legs_max_speed_penalty, 0.35, 1.0)
+	return move_speed * story_move_speed_multiplier * terrain_mult * leg_mult * (1.0 - speed_penalty_ratio)
 
 
 func clamp_walk_target(world_pos: Vector2) -> Vector2:
@@ -2768,7 +3022,9 @@ func _process(delta: float) -> void:
 					_forest_ground.record_mud_footprint(global_position + Vector2(-leg_spread_x * 0.72, leg_drop_y * 0.38))
 					_forest_ground.record_mud_footprint(global_position + Vector2(leg_spread_x * 0.72, leg_drop_y * 0.38))
 
-			var burned: float = coal_burn_per_sec * sector_coal_burn_multiplier * furnace_coal_burn_multiplier * actual_dt
+			var boiler_dmg_ratio: float = 1.0 - (float(boilers_hp) / float(maxi(1, boilers_max_hp)))
+			var boiler_burn_mult: float = 1.0 + boiler_dmg_ratio * damaged_boilers_max_fuel_penalty
+			var burned: float = coal_burn_per_sec * sector_coal_burn_multiplier * furnace_coal_burn_multiplier * boiler_burn_mult * actual_dt
 			if burned > 0.0:
 				coal = maxf(0.0, coal - burned)
 				coal_changed.emit(coal, max_coal)
@@ -2800,6 +3056,17 @@ func _process(delta: float) -> void:
 
 	AudioManager.set_titan_marching(is_marching or is_ram_charging)
 
+	# Keep roaming workers synced with moving Titan anchor coordinates
+	if roaming_workers_active and not _active_workers.is_empty():
+		var deck_w: Vector2 = to_global(_get_worker_deck_spawn_local())
+		var rtop_w: Vector2 = to_global(_get_ramp_top_local())
+		var rfoot_w: Vector2 = to_global(_get_ramp_foot_local())
+		for w in _active_workers:
+			if is_instance_valid(w) and not w.is_dead:
+				w._deck_spawn_world = deck_w
+				w._ramp_top_world = rtop_w
+				w._ramp_foot_world = rfoot_w
+
 	# Terrain Anchor & Boarding Ramp deploy/retract state machine
 	if anchor_state == AnchorState.DROPPING:
 		_anchor_progress = minf(1.0, _anchor_progress + delta / anchor_drop_duration_sec)
@@ -2812,10 +3079,11 @@ func _process(delta: float) -> void:
 		if _anchor_progress >= 1.0 and _ramp_progress >= 1.0:
 			anchor_state = AnchorState.ANCHORED
 			anchor_state_changed.emit(anchor_state)
-			_pending_worker_spawns = worker_count
-			_spawn_index = 0
+			var existing_alive: int = get_active_workers().size()
+			_pending_worker_spawns = maxi(0, worker_count - existing_alive)
+			_spawn_index = existing_alive
 			_spawn_cooldown = 0.0
-	elif anchor_state == AnchorState.ANCHORED and _pending_worker_spawns > 0:
+	elif (anchor_state == AnchorState.ANCHORED or roaming_workers_active) and _pending_worker_spawns > 0:
 		_spawn_cooldown -= delta
 		if _spawn_cooldown <= 0.0:
 			_spawn_next_worker()
@@ -2855,6 +3123,13 @@ func _spawn_next_worker() -> void:
 		ramp_top_world,
 		ramp_foot_world
 	)
+	var wc_raw: Variant = _structures_master_cfg.get("worker_combat", {})
+	var wc: Dictionary = wc_raw if wc_raw is Dictionary else {}
+	worker.max_hp = maxi(30, int(wc.get("player_worker_hp", 75)))
+	worker.current_hp = worker.max_hp
+	worker.is_roaming_free = roaming_workers_active
+	if _worker_dropoff_provider.is_valid():
+		worker.set_dropoff_provider(_worker_dropoff_provider)
 	worker.set_speed_multiplier(get_worker_speed_multiplier())
 	var assigned_slot: int = _spawn_index
 	worker.set_meta("slot_index", assigned_slot)
@@ -2864,21 +3139,25 @@ func _spawn_next_worker() -> void:
 	worker.ready_for_task.connect(_on_worker_ready_for_task)
 	worker.resource_deposited.connect(_on_worker_resource_deposited)
 	worker.returned_to_deck.connect(_on_worker_returned_to_deck)
+	worker.died.connect(_on_worker_died)
 	_active_workers.append(worker)
 
 	worker.start_exit_ramp()
 
 
 func _on_worker_ready_for_task(worker: DeckWorker) -> void:
-	if not is_instance_valid(worker) or anchor_state != AnchorState.ANCHORED:
+	if not is_instance_valid(worker) or worker.is_dead:
+		return
+	if anchor_state != AnchorState.ANCHORED and not roaming_workers_active:
 		return
 
 	var ramp_foot_world: Vector2 = to_global(_get_ramp_foot_local())
+	var search_radius: float = 99999.0 if roaming_workers_active else anchor_harvest_radius
 	var target: Dictionary = {}
 	if _forest_ground != null:
 		target = _forest_ground.find_nearest_harvestable_target(
 			ramp_foot_world,
-			anchor_harvest_radius,
+			search_radius,
 			worker.global_position,
 			worker.get_instance_id(),
 			coal < max_coal * 0.65
@@ -2935,18 +3214,33 @@ func _on_worker_resource_deposited(worker: DeckWorker, resource_type: String, am
 	if is_instance_valid(worker) and amount > 0:
 		_award_worker_xp(int(worker.get_meta("slot_index", 0)), xp_per_harvest_trip)
 
-	if not is_instance_valid(worker) or anchor_state != AnchorState.ANCHORED:
+	if not is_instance_valid(worker) or worker.is_dead:
+		return
+	if anchor_state != AnchorState.ANCHORED and not roaming_workers_active:
 		return
 
 	var ramp_foot_world: Vector2 = to_global(_get_ramp_foot_local())
-	if _forest_ground != null and _forest_ground.has_harvestable_nodes_in_range(ramp_foot_world, anchor_harvest_radius):
-		worker.start_exit_ramp()
+	var search_radius: float = 99999.0 if roaming_workers_active else anchor_harvest_radius
+	if _forest_ground != null and _forest_ground.has_harvestable_nodes_in_range(ramp_foot_world, search_radius):
+		if roaming_workers_active:
+			_on_worker_ready_for_task(worker)
+		else:
+			worker.start_exit_ramp()
 	else:
 		var slot_idx: int = int(worker.get_meta("slot_index", 0))
 		worker.return_idle_to_ramp(_get_worker_clearing_offset(slot_idx))
 		if not _area_cleared_notified:
 			_area_cleared_notified = true
 			area_cleared.emit()
+
+
+func _on_worker_died(worker: DeckWorker, world_pos: Vector2) -> void:
+	_active_workers.erase(worker)
+	worker_killed_in_field.emit(world_pos)
+	if anchor_state == AnchorState.RECALLING and _active_workers.is_empty():
+		anchor_state = AnchorState.RAISING
+		anchor_state_changed.emit(anchor_state)
+		AudioManager.play_sfx("ramp_clank")
 
 
 func _on_worker_returned_to_deck(worker: DeckWorker) -> void:
@@ -3222,16 +3516,43 @@ func _draw_player_heart_furnace(top_pt: Vector2) -> void:
 	if furnace_tier >= 3:
 		draw_arc(core_pos, 32.0, 0.0, TAU, 28, Color("#F4EFE6", 0.85), 2.0, true)
 
+	# Physical damage fire & smoke embers when legs or boilers are damaged
+	if legs_hp < legs_max_hp or boilers_hp < boilers_max_hp:
+		var smoke_y: float = fmod(float(Time.get_ticks_msec()) * 0.018, 22.0)
+		var l_pt: Vector2 = base + Vector2(-90.0, 26.0 - smoke_y)
+		var r_pt: Vector2 = base + Vector2(92.0, 18.0 - smoke_y * 0.85)
+		draw_circle(l_pt, 11.0, Color("#241F1F", 0.5))
+		draw_circle(l_pt + Vector2(2.0, 9.0), 5.5, Color("#E56B38", 0.72))
+		draw_circle(r_pt, 10.0, Color("#241F1F", 0.45))
+		draw_circle(r_pt + Vector2(-2.0, 8.0), 5.0, Color("#F2A65A", 0.65))
+
 	# Compact HP bar when grappled or damaged
+	var banner_y: float = core_pos.y - 46.0
 	if is_grappled or furnace_hp < furnace_max_hp:
 		var bar_w: float = 116.0
 		var bar_h: float = 9.0
 		var bar_pos: Vector2 = core_pos + Vector2(-bar_w * 0.5, -42.0)
+		banner_y = bar_pos.y - 26.0
 		var frac: float = clampf(float(furnace_hp) / float(maxi(1, furnace_max_hp)), 0.0, 1.0)
 		draw_rect(Rect2(bar_pos, Vector2(bar_w, bar_h)), Color("#141518", 0.92))
 		if frac > 0.0:
 			draw_rect(Rect2(bar_pos + Vector2(1.0, 1.0), Vector2((bar_w - 2.0) * frac, bar_h - 2.0)), _hull_accent)
 		draw_rect(Rect2(bar_pos, Vector2(bar_w, bar_h)), Color("#F4EFE6", 0.85), false, 1.5)
+
+	# Section 6.4: Visible Player Titan Strength Banner
+	var font: Font = ThemeDB.fallback_font
+	if font != null:
+		var pwr: int = get_strength_power()
+		var txt: String = "PWR %d • %d SQUAD" % [pwr, visible_squad_count]
+		var leg_pct: int = int(round((float(legs_hp) / float(maxi(1, legs_max_hp))) * 100.0))
+		var boil_pct: int = int(round((float(boilers_hp) / float(maxi(1, boilers_max_hp))) * 100.0))
+		if leg_pct < 95 or boil_pct < 95:
+			txt += " • L:%d%% B:%d%%" % [leg_pct, boil_pct]
+		var bw: float = 210.0 if (leg_pct < 95 or boil_pct < 95) else 156.0
+		var b_rect := Rect2(core_pos.x - bw * 0.5, banner_y, bw, 20.0)
+		draw_rect(b_rect, Color("#141518", 0.86))
+		draw_rect(b_rect, Color("#C88A6B", 0.9), false, 1.4)
+		draw_string(font, b_rect.position + Vector2(4.0, 14.0), txt, HORIZONTAL_ALIGNMENT_CENTER, bw - 8.0, 10, Color("#F4EFE6"))
 
 
 func _draw_terrain_anchor(mount: Vector2) -> void:

@@ -4,6 +4,7 @@ extends Node2D
 signal ready_for_task(worker: DeckWorker)
 signal resource_deposited(worker: DeckWorker, resource_type: String, amount: int)
 signal returned_to_deck(worker: DeckWorker)
+signal died(worker: DeckWorker)
 
 enum WorkerState {
 	EXITING_RAMP,
@@ -25,6 +26,14 @@ var veteran_rank: int = 0
 var veteran_xp: int = 0
 var veteran_speed_multiplier: float = 1.0
 var carry_bonus: int = 0
+
+var max_hp: int = 75
+var current_hp: int = 75
+var is_dead: bool = false
+var is_roaming_free: bool = false
+var is_under_titan_hull: bool = false
+var _hit_flash: float = 0.0
+var _dropoff_provider: Callable = Callable()
 
 var state: WorkerState = WorkerState.EXITING_RAMP
 var carried_amount: int = 0
@@ -376,7 +385,35 @@ func _process(delta: float) -> void:
 	queue_redraw()
 
 
+func set_dropoff_provider(provider: Callable) -> void:
+	_dropoff_provider = provider
+
+
+func set_under_titan_hull(under: bool) -> void:
+	if is_under_titan_hull != under:
+		is_under_titan_hull = under
+		queue_redraw()
+
+
+func take_damage(amount: int, vfx: CombatVfxLayer = null) -> void:
+	if is_dead or amount <= 0:
+		return
+	current_hp = maxi(0, current_hp - amount)
+	_hit_flash = 0.14
+	if vfx != null and is_instance_valid(vfx):
+		vfx.spawn_damage_tick(global_position, amount, Color("#E07A5F"), current_hp <= 0)
+	queue_redraw()
+	if current_hp <= 0:
+		is_dead = true
+		_clear_harvest_assignment()
+		died.emit(self)
+
+
 func _process_harvesting(delta: float) -> void:
+	if is_dead:
+		return
+	if _hit_flash > 0.0:
+		_hit_flash = maxf(0.0, _hit_flash - delta)
 	if not _is_current_target_valid():
 		_clear_harvest_assignment()
 		ready_for_task.emit(self)
@@ -404,7 +441,16 @@ func _process_harvesting(delta: float) -> void:
 			carried_amount = harvested
 			carried_resource_type = res_type
 			state = WorkerState.HAULING_TO_DECK
-			_waypoints = [_ramp_foot_world, _ramp_top_world, _deck_spawn_world]
+			if _dropoff_provider.is_valid():
+				var drop_raw: Variant = _dropoff_provider.call(global_position)
+				if drop_raw is Dictionary and bool((drop_raw as Dictionary).get("use_post", false)):
+					_waypoints = [(drop_raw as Dictionary)["pos"] as Vector2]
+				elif drop_raw is Dictionary and is_roaming_free:
+					_waypoints = [(drop_raw as Dictionary)["pos"] as Vector2]
+				else:
+					_waypoints = [_ramp_foot_world, _ramp_top_world, _deck_spawn_world]
+			else:
+				_waypoints = [_ramp_foot_world, _ramp_top_world, _deck_spawn_world]
 			set_process(true)
 			queue_redraw()
 		else:
@@ -442,6 +488,8 @@ func _on_path_finished() -> void:
 			queue_redraw()
 			if deposited > 0:
 				resource_deposited.emit(self, dep_type, deposited)
+			elif is_roaming_free:
+				ready_for_task.emit(self)
 			else:
 				start_exit_ramp()
 		WorkerState.RETURNING_TO_RAMP_IDLE:
@@ -476,6 +524,13 @@ func _draw() -> void:
 	if state == WorkerState.CHOPPING:
 		lean_x = sin(_chop_swing_phase) * 3.5 * _facing_dir
 
+	var coat_col: Color = Color("#F4EFE6") if _hit_flash > 0.0 else (Color("#4D6B8A") if is_under_titan_hull else _coat_color)
+	var rim_col: Color = Color("#D8F4FF") if is_under_titan_hull else Color(_head_color, 0.85)
+	var rim_w: float = 2.4 if is_under_titan_hull else 1.5
+
+	if is_under_titan_hull:
+		draw_circle(Vector2(lean_x * 0.5, -14.0 - bob), 15.0, Color("#8AD8FF", 0.24))
+
 	# Ground shadow
 	var shadow := PackedVector2Array([
 		Vector2(0.0, -5.0),
@@ -486,8 +541,8 @@ func _draw() -> void:
 	draw_colored_polygon(shadow, _shadow_color)
 
 	# Placeholder stepping feet
-	draw_circle(Vector2(-4.0 + stride, -2.0), 2.8, _coat_color)
-	draw_circle(Vector2(4.0 - stride, -2.0), 2.8, _coat_color)
+	draw_circle(Vector2(-4.0 + stride, -2.0), 2.8, coat_col)
+	draw_circle(Vector2(4.0 - stride, -2.0), 2.8, coat_col)
 
 	# Worker coat / body
 	var body := PackedVector2Array([
@@ -496,8 +551,8 @@ func _draw() -> void:
 		Vector2(6.5 + lean_x, -22.0 - bob),
 		Vector2(-6.5 + lean_x, -22.0 - bob),
 	])
-	draw_colored_polygon(body, _coat_color)
-	draw_polyline(PackedVector2Array([body[0], body[1], body[2], body[3], body[0]]), Color(_head_color, 0.85), 1.5, true)
+	draw_colored_polygon(body, coat_col)
+	draw_polyline(PackedVector2Array([body[0], body[1], body[2], body[3], body[0]]), rim_col, rim_w, true)
 
 	# Muted rose-gold utility harness band
 	draw_line(
@@ -510,8 +565,16 @@ func _draw() -> void:
 
 	# Warm ivory helmet/head
 	var head_pos := Vector2(lean_x, -27.5 - bob)
-	draw_circle(head_pos, 6.2, _head_color)
-	draw_arc(head_pos, 6.2, 0.0, TAU, 16, _accent_color, 1.5, true)
+	draw_circle(head_pos, 6.2, Color("#D8F4FF") if is_under_titan_hull else _head_color)
+	draw_arc(head_pos, 6.2, 0.0, TAU, 16, rim_col if is_under_titan_hull else _accent_color, 1.8 if is_under_titan_hull else 1.5, true)
+
+	# Compact HP bar when worker is wounded by enemy raiders
+	if current_hp < max_hp:
+		var hbw: float = 26.0
+		var hbp := Vector2(-hbw * 0.5, -39.0 - bob)
+		draw_rect(Rect2(hbp, Vector2(hbw, 4.0)), Color("#141518", 0.92))
+		var hfrac: float = clampf(float(current_hp) / float(maxi(1, max_hp)), 0.0, 1.0)
+		draw_rect(Rect2(hbp + Vector2(1.0, 1.0), Vector2((hbw - 2.0) * hfrac, 2.0)), Color("#C88A6B"))
 
 	# Chopping / Mining tool swing & progress bar
 	if state == WorkerState.CHOPPING:

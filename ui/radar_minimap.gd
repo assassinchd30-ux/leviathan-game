@@ -27,6 +27,14 @@ var _rally_active: bool = false
 var _rally_pos: Vector2 = Vector2.ZERO
 var _player_unit_positions: Array[Vector2] = []
 var _enemy_unit_positions: Array[Vector2] = []
+var _supply_post_positions: Array[Vector2] = []
+var _player_worker_positions: Array[Vector2] = []
+var _enemy_worker_positions: Array[Vector2] = []
+var _player_power: int = 0
+var _player_army_count: int = 0
+var _enemy_power: int = 0
+var _enemy_army_count: int = 0
+var _lord_name: String = ""
 var _nodes: Array[Dictionary] = []
 
 var _data_provider: Callable = Callable()
@@ -81,6 +89,12 @@ func refresh_now() -> void:
 			_rally_active = bool(d.get("rally_active", false))
 			_rally_pos = d.get("rally_pos", Vector2.ZERO) as Vector2
 
+			_player_power = int(d.get("player_power", 0))
+			_player_army_count = int(d.get("player_army_count", 0))
+			_enemy_power = int(d.get("enemy_power", 0))
+			_enemy_army_count = int(d.get("enemy_army_count", 0))
+			_lord_name = str(d.get("lord_name", ""))
+
 			_player_unit_positions.clear()
 			var pu_raw: Variant = d.get("player_units", [])
 			if pu_raw is Array:
@@ -94,6 +108,27 @@ func refresh_now() -> void:
 				for e_item in eu_raw as Array:
 					if e_item is Vector2:
 						_enemy_unit_positions.append(e_item as Vector2)
+
+			_supply_post_positions.clear()
+			var sp_raw: Variant = d.get("supply_posts", [])
+			if sp_raw is Array:
+				for sp_item in sp_raw as Array:
+					if sp_item is Vector2:
+						_supply_post_positions.append(sp_item as Vector2)
+
+			_player_worker_positions.clear()
+			var pw_raw: Variant = d.get("player_workers", [])
+			if pw_raw is Array:
+				for pw_item in pw_raw as Array:
+					if pw_item is Vector2:
+						_player_worker_positions.append(pw_item as Vector2)
+
+			_enemy_worker_positions.clear()
+			var ew_raw: Variant = d.get("enemy_workers", [])
+			if ew_raw is Array:
+				for ew_item in ew_raw as Array:
+					if ew_item is Vector2:
+						_enemy_worker_positions.append(ew_item as Vector2)
 
 			var raw_nodes: Variant = d.get("nodes", [])
 			_nodes.clear()
@@ -251,6 +286,18 @@ func _draw() -> void:
 		draw_circle(enemy_pt, 4.0, Color("#D64545"))
 		draw_arc(enemy_pt, 4.0, 0.0, TAU, 12, Color("#F4EFE6", 0.9), 1.2, true)
 
+	# Buildable Supply Posts (rose-gold diamond depots)
+	for sp_pos in _supply_post_positions:
+		var spt: Vector2 = _world_to_map(sp_pos, map_rect)
+		draw_rect(Rect2(spt - Vector2(3.5, 3.5), Vector2(7.0, 7.0)), Color("#C88A6B"))
+		draw_rect(Rect2(spt - Vector2(3.5, 3.5), Vector2(7.0, 7.0)), Color("#F4EFE6", 0.9), false, 1.0)
+
+	# Roaming Player Workers (soft cyan dots) & Enemy Lord Workers (amber-crimson dots)
+	for pw_pos in _player_worker_positions:
+		draw_circle(_world_to_map(pw_pos, map_rect), 1.8, Color("#7AD7F0", 0.9))
+	for ew_pos in _enemy_worker_positions:
+		draw_circle(_world_to_map(ew_pos, map_rect), 1.8, Color("#E89B4A", 0.9))
+
 	# Player Titan marker
 	if _titan_anchored:
 		draw_arc(titan_pt, 8.5, 0.0, TAU, 16, Color("#C88A6B", 0.8), 1.5, true)
@@ -262,6 +309,15 @@ func _draw() -> void:
 	])
 	draw_colored_polygon(t_diamond, Color("#F4EFE6"))
 	draw_polyline(PackedVector2Array([t_diamond[0], t_diamond[1], t_diamond[2], t_diamond[3], t_diamond[0]]), Color("#C88A6B"), 1.5, true)
+
+	# Section 6.4: Readable Visible Strength Power comparison strip at bottom of Radar
+	var font: Font = ThemeDB.fallback_font
+	if font != null and (_player_power > 0 or _enemy_power > 0):
+		var strip := Rect2(Vector2(4.0, size.y - 20.0), Vector2(size.x - 8.0, 16.0))
+		draw_rect(strip, Color("#141518", 0.92))
+		draw_line(Vector2(strip.position.x, strip.position.y), Vector2(strip.end.x, strip.position.y), Color("#C88A6B", 0.55), 1.0)
+		var pwr_txt: String = "YOU %d (%d)  |  FOE %d (%d)" % [_player_power, _player_army_count, _enemy_power, _enemy_army_count]
+		draw_string(font, Vector2(strip.position.x + 2.0, strip.end.y - 4.0), pwr_txt, HORIZONTAL_ALIGNMENT_CENTER, strip.size.x - 4.0, 10, Color("#F4EFE6", 0.92))
 
 
 func _compute_border_world_point(dir: Vector2) -> Vector2:

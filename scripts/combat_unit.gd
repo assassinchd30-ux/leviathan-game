@@ -436,13 +436,27 @@ func _perform_attack(
 			kill_count += 1
 
 
+var is_under_titan_hull: bool = false
+
+
+func set_under_titan_hull(under: bool) -> void:
+	if is_under_titan_hull != under:
+		is_under_titan_hull = under
+		queue_redraw()
+
+
 func _draw() -> void:
 	var bob: float = absf(sin(_step_phase)) * 3.5 if _is_moving else 0.0
 	var stride: float = sin(_step_phase) * 3.5 if _is_moving else 0.0
 	var lunge: float = (_facing_dir * 5.0) if _attack_anim_timer > 0.0 else 0.0
 	var scale_f: float = 1.24 if (role == "demolisher" or role == "tank") else (0.95 if role == "ranged" else 1.05)
 
-	var body_col: Color = _trim_color if _hit_flash_timer > 0.0 else _body_color
+	var body_col: Color = _trim_color if _hit_flash_timer > 0.0 else (Color("#4D6782") if is_under_titan_hull else _body_color)
+	var trim_col: Color = Color("#D8F4FF") if is_under_titan_hull else _trim_color
+
+	# Under-hull visibility halo so troops walking beneath a Titan are always unmistakable (Section 7)
+	if is_under_titan_hull:
+		draw_circle(Vector2(lunge * 0.5, -14.0 - bob), 17.0 * scale_f, Color("#8AD8FF", 0.22))
 
 	# Ironclad Bulwark subtle defensive guard aura ring
 	if role == "tank" and guard_radius > 10.0:
@@ -458,8 +472,8 @@ func _draw() -> void:
 	draw_colored_polygon(shadow, Color("#0B0C0E", 0.55))
 
 	# Feet
-	draw_circle(Vector2(-4.5 + stride, -2.0), 3.0 * scale_f, _body_color)
-	draw_circle(Vector2(4.5 - stride, -2.0), 3.0 * scale_f, _body_color)
+	draw_circle(Vector2(-4.5 + stride, -2.0), 3.0 * scale_f, body_col)
+	draw_circle(Vector2(4.5 - stride, -2.0), 3.0 * scale_f, body_col)
 
 	# Armored torso
 	var w_bot: float = 9.0 * scale_f
@@ -472,7 +486,7 @@ func _draw() -> void:
 		Vector2(-w_top + lunge, -h_top - bob),
 	])
 	draw_colored_polygon(torso, body_col)
-	draw_polyline(PackedVector2Array([torso[0], torso[1], torso[2], torso[3], torso[0]]), _trim_color, 1.6, true)
+	draw_polyline(PackedVector2Array([torso[0], torso[1], torso[2], torso[3], torso[0]]), trim_col, 2.5 if is_under_titan_hull else 1.6, true)
 
 	# Role-specific gear silhouette
 	if role == "melee":
