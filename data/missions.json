@@ -1,0 +1,79 @@
+{
+  "version": 1,
+  "carry_over_enabled": true,
+  "carry_over_fields": [
+    "soldiers",
+    "heroes",
+    "buildings",
+    "weapons",
+    "upgrades",
+    "titan_tier",
+    "furnace_tier",
+    "workers",
+    "stockpiles"
+  ],
+  "templates": ["siege", "survival", "hunt", "race", "escort", "mystery", "boss"],
+  "twists": ["none", "storm", "night", "low_fuel", "traitor_on_deck", "three_way_war", "avalanche", "wild_beast", "superweapon_countdown"],
+  "chapters": [
+    {
+      "chapter": 1,
+      "biome": "timber_forest",
+      "title": "Chapter I — Timber Forest",
+      "missions": [
+        { "id": "mission_1", "index": 1, "title": "First Smoke & Timber", "template": "mystery", "twist": "none", "boss": false },
+        { "id": "mission_2", "index": 2, "title": "Walls of Iron", "template": "survival", "twist": "night", "boss": false },
+        { "id": "mission_3", "index": 3, "title": "Siege of Timber Keep", "template": "siege", "twist": "storm", "boss": false },
+        { "id": "ch1_boss", "index": 4, "title": "Warden of the Canopy", "template": "boss", "twist": "none", "boss": true }
+      ]
+    },
+    {
+      "chapter": 2,
+      "biome": "cinder_ridge",
+      "title": "Chapter II — Cinder Ridge",
+      "missions": [
+        { "id": "mission_4", "index": 5, "title": "Bastion of Ash", "template": "siege", "twist": "low_fuel", "boss": false },
+        { "id": "ch2_m2", "index": 6, "title": "Cinder Convoy", "template": "escort", "twist": "storm", "boss": false },
+        { "id": "ch2_m3", "index": 7, "title": "Stalker in the Smoke", "template": "hunt", "twist": "night", "boss": false },
+        { "id": "ch2_boss", "index": 8, "title": "The Kiln Dreadnought", "template": "boss", "twist": "avalanche", "boss": true }
+      ]
+    },
+    {
+      "chapter": 3,
+      "biome": "iron_wastes",
+      "title": "Chapter III — Iron Wastes",
+      "missions": [
+        { "id": "mission_5", "index": 9, "title": "The Iron Crown", "template": "siege", "twist": "three_way_war", "boss": false },
+        { "id": "ch3_m2", "index": 10, "title": "Canyon Sprint", "template": "race", "twist": "avalanche", "boss": false },
+        { "id": "ch3_m3", "index": 11, "title": "Ten Days of Rust", "template": "survival", "twist": "traitor_on_deck", "boss": false },
+        { "id": "ch3_boss", "index": 12, "title": "Iron Thane Colossus", "template": "boss", "twist": "superweapon_countdown", "boss": true }
+      ]
+    },
+    {
+      "chapter": 4,
+      "biome": "silver_peaks",
+      "title": "Chapter IV — Silver Peaks",
+      "missions": [
+        { "id": "ch4_m1", "index": 13, "title": "High-Altitude Raid", "template": "hunt", "twist": "storm", "boss": false },
+        { "id": "ch4_boss", "index": 14, "title": "Storm-Spire Archon", "template": "boss", "twist": "storm", "boss": true }
+      ]
+    },
+    {
+      "chapter": 5,
+      "biome": "ash_desert",
+      "title": "Chapter V — Ash Desert",
+      "missions": [
+        { "id": "ch5_m1", "index": 15, "title": "Dune Mirage", "template": "race", "twist": "low_fuel", "boss": false },
+        { "id": "ch5_boss", "index": 16, "title": "Sun-Dune Sovereign", "template": "boss", "twist": "wild_beast", "boss": true }
+      ]
+    },
+    {
+      "chapter": 6,
+      "biome": "glacial_ridge",
+      "title": "Chapter VI — Glacial Ridge",
+      "missions": [
+        { "id": "ch6_m1", "index": 17, "title": "Whiteout Ambush", "template": "survival", "twist": "night", "boss": false },
+        { "id": "ch6_boss", "index": 18, "title": "Heart of the Frost", "template": "boss", "twist": "superweapon_countdown", "boss": true }
+      ]
+    }
+  ]
+}

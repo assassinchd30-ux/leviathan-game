@@ -7,6 +7,14 @@ var _shells: Array[Dictionary] = []
 var _telegraphs: Array[Dictionary] = []
 var _grapples: Array[Dictionary] = []
 var _damage_ticks: Array[Dictionary] = []
+var _dust_puffs: Array[Dictionary] = []
+var _debris_pieces: Array[Dictionary] = []
+
+var max_particles: int = 56
+var max_debris: int = 28
+var max_dust: int = 24
+var max_damage_ticks: int = 32
+var destruction_piece_mult: float = 0.75
 
 var _rally_active: bool = false
 var _rally_world_pos: Vector2 = Vector2.ZERO
@@ -16,6 +24,22 @@ var _tactical_phase: float = 0.0
 
 func _ready() -> void:
 	set_process(false)
+
+
+func apply_quality_profile(profile: Dictionary) -> void:
+	max_particles = maxi(12, int(profile.get("max_particles", 56)))
+	max_debris = maxi(6, int(profile.get("max_debris", 28)))
+	max_dust = maxi(6, int(profile.get("max_dust", 24)))
+	max_damage_ticks = maxi(10, int(profile.get("max_damage_ticks", 32)))
+	destruction_piece_mult = clampf(float(profile.get("destruction_piece_mult", 0.75)), 0.25, 1.5)
+	_trim_pool(_dust_puffs, max_dust)
+	_trim_pool(_debris_pieces, max_debris)
+	_trim_pool(_damage_ticks, max_damage_ticks)
+
+
+func _trim_pool(pool: Array[Dictionary], cap: int) -> void:
+	while pool.size() > cap:
+		pool.remove_at(0)
 
 
 func set_rally_banner(active: bool, world_pos: Vector2 = Vector2.ZERO) -> void:
@@ -35,6 +59,7 @@ func set_focus_target(unit: CombatUnit) -> void:
 
 func spawn_melee_slash(world_pos: Vector2, dir: Vector2, color: Color, radius: float = 28.0) -> void:
 	var angle: float = dir.angle() if dir.length_squared() > 0.001 else 0.0
+	_trim_pool(_slashes, maxi(6, max_particles / 3))
 	_slashes.append({
 		"pos": to_local(world_pos),
 		"angle": angle,
@@ -48,6 +73,7 @@ func spawn_melee_slash(world_pos: Vector2, dir: Vector2, color: Color, radius: f
 
 
 func spawn_tracer(from_world: Vector2, to_world: Vector2, color: Color) -> void:
+	_trim_pool(_tracers, maxi(8, max_particles / 2))
 	_tracers.append({
 		"from": to_local(from_world),
 		"to": to_local(to_world),
@@ -60,6 +86,7 @@ func spawn_tracer(from_world: Vector2, to_world: Vector2, color: Color) -> void:
 
 
 func spawn_artillery_shell(from_world: Vector2, to_world: Vector2, color: Color = Color("#E06844"), arc_height: float = 115.0) -> void:
+	_trim_pool(_shells, maxi(6, max_particles / 3))
 	_shells.append({
 		"from": to_local(from_world),
 		"to": to_local(to_world),
@@ -84,6 +111,7 @@ func spawn_mortar_telegraph(world_pos: Vector2, radius: float = 52.0, duration: 
 
 
 func spawn_grapple_pull(from_world: Vector2, to_world: Vector2, color: Color = Color("#C88A6B")) -> void:
+	_trim_pool(_grapples, maxi(6, max_particles / 4))
 	_grapples.append({
 		"from": to_local(from_world),
 		"to": to_local(to_world),
@@ -95,7 +123,49 @@ func spawn_grapple_pull(from_world: Vector2, to_world: Vector2, color: Color = C
 	queue_redraw()
 
 
+func spawn_footstep_dust(world_pos: Vector2, base_count: int = 4, tint: Color = Color("#9B8D7B")) -> void:
+	var count: int = maxi(1, int(round(float(base_count) * destruction_piece_mult)))
+	var local_origin: Vector2 = to_local(world_pos)
+	for _i in range(count):
+		_trim_pool(_dust_puffs, max_dust - 1)
+		_dust_puffs.append({
+			"pos": local_origin + Vector2(randf_range(-24.0, 24.0), randf_range(-10.0, 10.0)),
+			"vel": Vector2(randf_range(-34.0, 34.0), randf_range(-22.0, -6.0)),
+			"radius": randf_range(9.0, 18.0),
+			"color": tint,
+			"elapsed": 0.0,
+			"duration": randf_range(0.45, 0.72),
+		})
+	set_process(true)
+	queue_redraw()
+
+
+func spawn_debris_burst(
+	world_pos: Vector2,
+	base_count: int = 10,
+	primary_col: Color = Color("#C88A6B"),
+	accent_col: Color = Color("#F4EFE6")
+) -> void:
+	var count: int = maxi(2, int(round(float(base_count) * destruction_piece_mult)))
+	var local_origin: Vector2 = to_local(world_pos)
+	for i in range(count):
+		_trim_pool(_debris_pieces, max_debris - 1)
+		var ang: float = randf_range(0.0, TAU)
+		var spd: float = randf_range(75.0, 230.0)
+		_debris_pieces.append({
+			"pos": local_origin + Vector2(randf_range(-16.0, 16.0), randf_range(-12.0, 12.0)),
+			"vel": Vector2(cos(ang) * spd, sin(ang) * spd * 0.65 - randf_range(40.0, 110.0)),
+			"size": randf_range(3.0, 6.8),
+			"color": primary_col if (i % 2 == 0) else accent_col,
+			"elapsed": 0.0,
+			"duration": randf_range(0.36, 0.68),
+		})
+	set_process(true)
+	queue_redraw()
+
+
 func spawn_damage_tick(world_pos: Vector2, amount: int, color: Color, heavy: bool = false) -> void:
+	_trim_pool(_damage_ticks, max_damage_ticks - 1)
 	var jitter_x: float = randf_range(-14.0, 14.0)
 	_damage_ticks.append({
 		"pos": to_local(world_pos) + Vector2(jitter_x, -34.0),
@@ -109,6 +179,20 @@ func spawn_damage_tick(world_pos: Vector2, amount: int, color: Color, heavy: boo
 	queue_redraw()
 
 
+func spawn_banner_callout(world_pos: Vector2, text: String, color: Color = Color("#F4EFE6")) -> void:
+	_trim_pool(_damage_ticks, max_damage_ticks - 1)
+	_damage_ticks.append({
+		"pos": to_local(world_pos) + Vector2(0.0, -56.0),
+		"text": text,
+		"color": color,
+		"size": 24,
+		"elapsed": 0.0,
+		"duration": 1.15,
+	})
+	set_process(true)
+	queue_redraw()
+
+
 func clear_all() -> void:
 	_slashes.clear()
 	_tracers.clear()
@@ -116,6 +200,8 @@ func clear_all() -> void:
 	_telegraphs.clear()
 	_grapples.clear()
 	_damage_ticks.clear()
+	_dust_puffs.clear()
+	_debris_pieces.clear()
 	_rally_active = false
 	_focus_target = null
 	set_process(false)
@@ -163,6 +249,25 @@ func _process(delta: float) -> void:
 			_grapples.remove_at(i)
 		i -= 1
 
+	i = _dust_puffs.size() - 1
+	while i >= 0:
+		_dust_puffs[i]["elapsed"] = float(_dust_puffs[i]["elapsed"]) + delta
+		_dust_puffs[i]["pos"] = (_dust_puffs[i]["pos"] as Vector2) + (_dust_puffs[i]["vel"] as Vector2) * delta
+		if float(_dust_puffs[i]["elapsed"]) >= float(_dust_puffs[i]["duration"]):
+			_dust_puffs.remove_at(i)
+		i -= 1
+
+	i = _debris_pieces.size() - 1
+	while i >= 0:
+		_debris_pieces[i]["elapsed"] = float(_debris_pieces[i]["elapsed"]) + delta
+		var vel: Vector2 = _debris_pieces[i]["vel"] as Vector2
+		vel.y += 280.0 * delta
+		_debris_pieces[i]["vel"] = vel
+		_debris_pieces[i]["pos"] = (_debris_pieces[i]["pos"] as Vector2) + vel * delta
+		if float(_debris_pieces[i]["elapsed"]) >= float(_debris_pieces[i]["duration"]):
+			_debris_pieces.remove_at(i)
+		i -= 1
+
 	i = _damage_ticks.size() - 1
 	while i >= 0:
 		_damage_ticks[i]["elapsed"] = float(_damage_ticks[i]["elapsed"]) + delta
@@ -171,7 +276,7 @@ func _process(delta: float) -> void:
 		i -= 1
 
 	var has_tactical: bool = _rally_active or (_focus_target != null and is_instance_valid(_focus_target))
-	if _slashes.is_empty() and _tracers.is_empty() and _shells.is_empty() and _telegraphs.is_empty() and _grapples.is_empty() and _damage_ticks.is_empty() and not has_tactical:
+	if _slashes.is_empty() and _tracers.is_empty() and _shells.is_empty() and _telegraphs.is_empty() and _grapples.is_empty() and _damage_ticks.is_empty() and _dust_puffs.is_empty() and _debris_pieces.is_empty() and not has_tactical:
 		set_process(false)
 	queue_redraw()
 
@@ -266,13 +371,31 @@ func _draw() -> void:
 			draw_circle(p1, blast_r * 0.55, Color(col.r, col.g, col.b, alpha * 0.45))
 			draw_arc(p1, blast_r, 0.0, TAU, 20, Color("#F4EFE6", alpha), 3.0 * (1.0 - bt * 0.5), true)
 
+	# Footstep dust puffs (quality-tier capped)
+	for puff in _dust_puffs:
+		var t: float = clampf(float(puff["elapsed"]) / maxf(0.05, float(puff["duration"])), 0.0, 1.0)
+		var col: Color = puff["color"]
+		var r: float = float(puff["radius"]) * lerpf(0.75, 1.65, t)
+		var alpha: float = (1.0 - t) * 0.42
+		draw_circle(puff["pos"] as Vector2, r, Color(col.r, col.g, col.b, alpha))
+
+	# Impact debris chunks & sparks (quality-tier capped)
+	for deb in _debris_pieces:
+		var t: float = clampf(float(deb["elapsed"]) / maxf(0.05, float(deb["duration"])), 0.0, 1.0)
+		var col: Color = deb["color"]
+		var sz: float = float(deb["size"]) * (1.0 - t * 0.45)
+		var pos: Vector2 = deb["pos"] as Vector2
+		var alpha: float = 1.0 - pow(t, 1.6)
+		draw_rect(Rect2(pos - Vector2(sz, sz) * 0.5, Vector2(sz, sz)), Color(col.r, col.g, col.b, alpha))
+
 	var font: Font = ThemeDB.fallback_font
-	for tick in _damage_ticks:
-		var t: float = clampf(float(tick["elapsed"]) / float(tick["duration"]), 0.0, 1.0)
-		var col: Color = tick["color"]
-		var alpha: float = 1.0 - pow(t, 1.8)
-		var pos: Vector2 = (tick["pos"] as Vector2) + Vector2(0.0, -34.0 * t)
-		var font_size: int = int(tick["size"])
-		var text: String = str(tick["text"])
-		draw_string(font, pos + Vector2(1.5, 1.5), text, HORIZONTAL_ALIGNMENT_CENTER, -1, font_size, Color(0.05, 0.05, 0.06, alpha * 0.85))
-		draw_string(font, pos, text, HORIZONTAL_ALIGNMENT_CENTER, -1, font_size, Color(col.r, col.g, col.b, alpha))
+	if font != null:
+		for tick in _damage_ticks:
+			var t: float = clampf(float(tick["elapsed"]) / maxf(0.05, float(tick["duration"])), 0.0, 1.0)
+			var col: Color = tick["color"]
+			var alpha: float = 1.0 - pow(t, 1.8)
+			var pos: Vector2 = (tick["pos"] as Vector2) + Vector2(0.0, -34.0 * t)
+			var font_size: int = int(tick["size"])
+			var text: String = str(tick["text"])
+			draw_string(font, pos + Vector2(1.5, 1.5), text, HORIZONTAL_ALIGNMENT_CENTER, -1, font_size, Color(0.05, 0.05, 0.06, alpha * 0.85))
+			draw_string(font, pos, text, HORIZONTAL_ALIGNMENT_CENTER, -1, font_size, Color(col.r, col.g, col.b, alpha))

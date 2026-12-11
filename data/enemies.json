@@ -1,0 +1,74 @@
+{
+  "version": 1,
+  "titan_types": {
+    "fast_hunter": {
+      "name": "Fast Hunter",
+      "role": "interceptor",
+      "hp": 820,
+      "armor_reduction": 0.08,
+      "speed": 225.0,
+      "hull_half_width": 470.0,
+      "hull_half_height": 235.0,
+      "collision_rx": 410.0,
+      "collision_ry": 215.0,
+      "ram_damage": 95,
+      "harpoon_range": 740.0,
+      "counters": ["main_cannon", "ram_charge", "chain_cannons"],
+      "preferred_attacks": ["ram", "harpoon_lock", "ladders"]
+    },
+    "armored_fortress": {
+      "name": "Armored Fortress",
+      "role": "juggernaut",
+      "hp": 1650,
+      "armor_reduction": 0.30,
+      "speed": 105.0,
+      "hull_half_width": 620.0,
+      "hull_half_height": 310.0,
+      "collision_rx": 540.0,
+      "collision_ry": 280.0,
+      "turret_count": 4,
+      "carries_siege_towers": true,
+      "counters": ["weak_seams", "boiler_focus", "boarding_raids"],
+      "preferred_attacks": ["siege_towers", "battering_rams", "ground_cannons"]
+    },
+    "long_range_artillery": {
+      "name": "Long-Range Artillery",
+      "role": "bombardment",
+      "hp": 960,
+      "armor_reduction": 0.14,
+      "speed": 120.0,
+      "hull_half_width": 540.0,
+      "hull_half_height": 270.0,
+      "collision_rx": 465.0,
+      "collision_ry": 240.0,
+      "standoff_range": 1350.0,
+      "shell_damage": 34,
+      "shell_cooldown_sec": 3.8,
+      "counters": ["sky_drifter", "ram_charge", "flanking"],
+      "preferred_attacks": ["ground_cannons", "gliders"]
+    },
+    "stealth_ambusher": {
+      "name": "Stealth Ambusher",
+      "role": "stalker",
+      "hp": 780,
+      "armor_reduction": 0.10,
+      "speed": 195.0,
+      "hull_half_width": 460.0,
+      "hull_half_height": 230.0,
+      "collision_rx": 400.0,
+      "collision_ry": 210.0,
+      "cloak_detect_range": 620.0,
+      "ambush_damage_mult": 1.35,
+      "counters": ["radar_upgrades", "searchlights", "lyra_warnings"],
+      "preferred_attacks": ["ladders", "gliders", "harpoon_lock"]
+    }
+  },
+  "attack_methods": {
+    "ladders": { "climb_time_sec": 4.0, "cut_tap_damage": 100, "units_per_ladder": 2 },
+    "siege_towers": { "hp": 320, "move_speed": 95.0, "bridge_deploy_sec": 2.2 },
+    "battering_rams": { "hp": 280, "hit_damage": 65, "cooldown_sec": 3.2, "spike_mitigation": 0.40 },
+    "gliders": { "hp": 85, "flight_speed": 260.0, "flak_bonus_mult": 2.2 },
+    "ground_cannons": { "hp": 140, "range": 1100.0, "damage": 26, "cooldown_sec": 4.2 },
+    "harpoon_lock": { "range": 700.0, "pull_force": 140.0, "lock_duration_sec": 6.0 }
+  }
+}

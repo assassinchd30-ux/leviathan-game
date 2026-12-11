@@ -35,10 +35,23 @@ var _is_painting_drag: bool = false
 var _alt_mouse_panning: bool = false
 var _ui_blockers: Array[Control] = []
 
+var shake_multiplier: float = 1.0
+var _shake_strength: float = 0.0
+var _shake_decay: float = 28.0
+
 
 func register_ui_blocker(control: Control) -> void:
 	if control != null and not _ui_blockers.has(control):
 		_ui_blockers.append(control)
+
+
+func add_shake(intensity: float) -> void:
+	var scaled: float = maxf(0.0, intensity) * clampf(shake_multiplier, 0.0, 1.5)
+	_shake_strength = minf(34.0, maxf(_shake_strength, scaled))
+
+
+func trigger_swoop(world_pos: Vector2) -> void:
+	_target_position = _clamp_to_bounds(_target_position.lerp(world_pos, 0.45))
 
 
 func _is_over_ui_blocker(screen_pos: Vector2) -> bool:
@@ -103,15 +116,28 @@ func restore_state(data: Dictionary) -> void:
 	_tap_candidate = false
 	_is_dragging = false
 	_alt_mouse_panning = false
+	_shake_strength = 0.0
+	offset = Vector2.ZERO
 
 
 func _process(delta: float) -> void:
-	var pan_weight: float = 1.0 - exp(-pan_smoothing * delta)
-	var zoom_weight: float = 1.0 - exp(-zoom_smoothing * delta)
+	var unscaled_dt: float = clampf(delta / maxf(0.05, Engine.time_scale), 0.0, 0.1)
+	var pan_weight: float = 1.0 - exp(-pan_smoothing * unscaled_dt)
+	var zoom_weight: float = 1.0 - exp(-zoom_smoothing * unscaled_dt)
 
 	position = position.lerp(_target_position, pan_weight)
 	var next_zoom: float = lerpf(zoom.x, _target_zoom, zoom_weight)
 	zoom = Vector2(next_zoom, next_zoom)
+
+	if _shake_strength > 0.15:
+		offset = Vector2(
+			randf_range(-_shake_strength, _shake_strength),
+			randf_range(-_shake_strength, _shake_strength)
+		)
+		_shake_strength = maxf(0.0, _shake_strength - _shake_decay * unscaled_dt)
+	elif offset != Vector2.ZERO:
+		_shake_strength = 0.0
+		offset = Vector2.ZERO
 
 
 func _unhandled_input(event: InputEvent) -> void:

@@ -8,6 +8,8 @@ const STORY_CONFIG_PATH: String = "res://data/campaign_story_config.json"
 const LOGISTICS_CONFIG_PATH: String = "res://data/logistics_housing_config.json"
 const AI_DIRECTOR_CONFIG_PATH: String = "res://data/ai_director_config.json"
 const MISSIONS_CONFIG_PATH: String = "res://data/campaign_missions_config.json"
+const WEAPONS_CONFIG_PATH: String = "res://data/weapons.json"
+const UNITS_CONFIG_PATH: String = "res://data/units.json"
 
 @onready var _background: ColorRect = $BackgroundLayer/Background
 @onready var _forest_ground: TimberForestGround = $World/TimberForestGround
@@ -139,6 +141,26 @@ const MISSIONS_CONFIG_PATH: String = "res://data/campaign_missions_config.json"
 @onready var _mission_cards_vbox: VBoxContainer = $HudLayer/MissionSelectOverlay/MissionCenter/MissionCard/MissionVBox/MissionScroll/MissionCardsVBox
 @onready var _mission_feedback_label: Label = $HudLayer/MissionSelectOverlay/MissionCenter/MissionCard/MissionVBox/MissionFeedbackLabel
 @onready var _highlight_pulse_layer: HighlightPulseLayer = $HudLayer/HighlightPulseLayer
+
+var _weapons_cfg: Dictionary = {}
+var _units_master_cfg: Dictionary = {}
+var _hit_stop_timer: float = 0.0
+var _slowmo_timer: float = 0.0
+var _slowmo_scale: float = 0.35
+var _harpoon_yank_cooldown: float = 0.0
+var _kill_streak_count: int = 0
+var _kill_streak_timer: float = 0.0
+var _kill_streak_dmg_bonus: float = 0.0
+var _fps_accum: float = 0.0
+var _fps_panel: PanelContainer = null
+var _fps_label: Label = null
+var _streak_panel: PanelContainer = null
+var _streak_label: Label = null
+var _ram_charge_button: Button = null
+var _harpoon_yank_button: Button = null
+var _quality_buttons: Dictionary = {}
+var _fps_toggle_btn: Button = null
+var _named_heroes: Array[Dictionary] = []
 
 var _alert_tween: Tween = null
 var _sim_speed: int = 1
@@ -429,6 +451,14 @@ func _ready() -> void:
 	_advance_sector_button.pressed.connect(_on_advance_sector_pressed)
 
 	_mute_button.set_muted_visual(AudioManager.is_muted)
+	_weapons_cfg = _read_json_dict(WEAPONS_CONFIG_PATH)
+	_units_master_cfg = _read_json_dict(UNITS_CONFIG_PATH)
+	_titan_chassis.footstep_landed.connect(_on_titan_footstep_landed)
+	_titan_chassis.weapon_operator_changed.connect(_on_weapon_operator_changed)
+	if not SaveManager.quality_changed.is_connected(_on_quality_changed):
+		SaveManager.quality_changed.connect(_on_quality_changed)
+	_setup_step1_hud()
+	_apply_quality_profile(SaveManager.get_quality_profile())
 	_apply_sim_speed()
 	if _guide_advisor != null and is_instance_valid(_guide_advisor):
 		_guide_advisor.configure_codex(_codex_cfg)
@@ -2452,8 +2482,68 @@ func _tick_expedition_day_and_director(delta: float) -> void:
 
 
 func _process(delta: float) -> void:
+	var unscaled_dt: float = clampf(delta / maxf(0.05, Engine.time_scale), 0.0, 0.1)
+
+	# Debug FPS readout (always live even while paused, visibility controlled by settings)
+	if _fps_panel != null and is_instance_valid(_fps_panel):
+		_fps_panel.visible = SaveManager.show_debug_fps
+		if _fps_panel.visible and _fps_label != null and is_instance_valid(_fps_label):
+			_fps_accum += unscaled_dt
+			if _fps_accum >= 0.25:
+				_fps_accum = 0.0
+				var q_tag: String = SaveManager.quality_tier.substr(0, 3).to_upper()
+				_fps_label.text = "FPS %d • %s" % [int(Engine.get_frames_per_second()), q_tag]
+
+	# Hit-stop & slow-motion harpoon lock decay (real-time unscaled timers)
+	var time_fx_changed: bool = false
+	if _hit_stop_timer > 0.0:
+		_hit_stop_timer = maxf(0.0, _hit_stop_timer - unscaled_dt)
+		if _hit_stop_timer <= 0.0:
+			time_fx_changed = true
+	if _slowmo_timer > 0.0:
+		_slowmo_timer = maxf(0.0, _slowmo_timer - unscaled_dt)
+		if _slowmo_timer <= 0.0:
+			time_fx_changed = true
+	if time_fx_changed:
+		_apply_sim_speed()
+
 	if get_tree().paused or _pause_overlay.visible or _outpost_overlay.visible or _market_overlay.visible or _mission_select_overlay.visible:
 		return
+
+	if _harpoon_yank_cooldown > 0.0:
+		_harpoon_yank_cooldown = maxf(0.0, _harpoon_yank_cooldown - delta)
+
+	# Kill-streak window decay & unit bonus propagation
+	if _kill_streak_timer > 0.0:
+		_kill_streak_timer = maxf(0.0, _kill_streak_timer - delta)
+		if _kill_streak_timer <= 0.0:
+			_kill_streak_count = 0
+			_kill_streak_dmg_bonus = 0.0
+			if _streak_panel != null and is_instance_valid(_streak_panel):
+				_streak_panel.visible = false
+	for u in _player_units:
+		if is_instance_valid(u):
+			u.streak_damage_bonus = _kill_streak_dmg_bonus
+
+	# Solid Titan-vs-Titan Collision (Section 7: hulls & legs push, slide, and stop without overlapping!)
+	if _enemy_titan != null and is_instance_valid(_enemy_titan):
+		var col_res: Dictionary = _titan_chassis.resolve_titan_collision(_enemy_titan)
+		if bool(col_res.get("ram_hit", false)):
+			var ram_raw: Variant = _weapons_cfg.get("ram_charge", {})
+			var ram_cfg: Dictionary = ram_raw if ram_raw is Dictionary else {}
+			var ram_dmg: int = maxi(40, int(round(float(ram_cfg.get("impact_damage", 170)) * (1.0 + _kill_streak_dmg_bonus))))
+			var kb_px: float = float(ram_cfg.get("knockback_px", 185.0))
+			var impact_pos: Vector2 = col_res.get("impact_pos", _enemy_titan.global_position) as Vector2
+			var sep_dir: Vector2 = col_res.get("sep_normal", Vector2.RIGHT) as Vector2
+			_enemy_titan.take_furnace_damage(ram_dmg)
+			_enemy_titan.apply_knockback(sep_dir * kb_px * 3.2)
+			_combat_vfx.spawn_damage_tick(impact_pos, ram_dmg, Color("#E87A3E"), true)
+			_combat_vfx.spawn_banner_callout(impact_pos, "RAM IMPACT!", Color("#F4EFE6"))
+			_combat_vfx.spawn_debris_burst(impact_pos, int(ram_cfg.get("debris_count", 14)), Color("#E87A3E"), Color("#F4EFE6"))
+			_camera.add_shake(float(ram_cfg.get("shake_intensity", 18.0)))
+			_trigger_hit_stop(float(ram_cfg.get("hit_stop_sec", 0.085)))
+			AudioManager.play_sfx("breacher_blast")
+			_show_status_alert("RAM IMPACT! %d damage & hull knockback!" % ram_dmg)
 
 	# Keep any pre-recruited staged soldiers and deck rally banner riding cleanly with the player Titan
 	var titan_delta: Vector2 = _titan_chassis.global_position - _last_titan_pos
@@ -2478,6 +2568,23 @@ func _process(delta: float) -> void:
 
 	var active_fortress: EnemyFortress = _forest_ground.get_active_fortress()
 	if active_fortress != null:
+		# Ram Charge slamming into an Enemy Castle Gate!
+		if _titan_chassis.is_ram_charging and not _titan_chassis._ram_hit_fortress and not active_fortress.is_destroyed:
+			if _titan_chassis.global_position.distance_to(active_fortress.global_position) <= 560.0:
+				_titan_chassis._ram_hit_fortress = true
+				_titan_chassis.is_ram_charging = false
+				var ram_raw: Variant = _weapons_cfg.get("ram_charge", {})
+				var ram_cfg: Dictionary = ram_raw if ram_raw is Dictionary else {}
+				var c_dmg: int = maxi(40, int(ram_cfg.get("castle_damage", 150)))
+				active_fortress.take_keep_damage(c_dmg, _combat_vfx)
+				var g_pos: Vector2 = active_fortress.get_gate_world_pos()
+				_combat_vfx.spawn_banner_callout(g_pos, "GATE RAMMED!", Color("#E87A3E"))
+				_combat_vfx.spawn_debris_burst(g_pos, int(ram_cfg.get("debris_count", 14)), Color("#C88A6B"), Color("#F4EFE6"))
+				_camera.add_shake(float(ram_cfg.get("shake_intensity", 18.0)))
+				_trigger_hit_stop(float(ram_cfg.get("hit_stop_sec", 0.085)))
+				AudioManager.play_sfx("breacher_blast")
+				_show_status_alert("RAM CHARGE smashed %s for %d damage!" % [active_fortress.display_name, c_dmg])
+
 		if _fortress_siege_active and not active_fortress.is_destroyed:
 			active_fortress.update_siege_ramp_anchor(_titan_chassis.get_siege_ramp_origin_world(active_fortress.get_gate_world_pos()))
 		# Sallying garrison soldiers march out of the Castle Gate automatically on sight to intercept the Titan!
@@ -2496,6 +2603,22 @@ func _process(delta: float) -> void:
 			_show_status_alert("Castle artillery wrecked %s — tap rubble to repair!" % (fort_disabled as DeckBuilding).display_name)
 
 	_update_harpoon_range_check()
+	_update_step1_combat_buttons()
+
+	# Manned Main Cannon heavy bombardment (pauses automatically if operator is killed)
+	var cannon_res: Dictionary = _titan_chassis.tick_main_cannon(
+		delta,
+		_enemy_titan,
+		active_fortress,
+		_combat_vfx,
+		1.0 + _kill_streak_dmg_bonus
+	)
+	if bool(cannon_res.get("fired", false)):
+		_camera.add_shake(float(cannon_res.get("shake", 8.0)))
+		var hs: float = float(cannon_res.get("hit_stop", 0.04))
+		if hs > 0.0:
+			_trigger_hit_stop(hs)
+
 	_titan_chassis.tick_turrets(
 		delta,
 		_enemy_units,
@@ -2762,6 +2885,7 @@ func _serialize_game_state() -> Dictionary:
 		},
 		"camera": _camera.serialize_state(),
 		"titan": _titan_chassis.serialize_state(),
+		"heroes": _named_heroes.duplicate(true),
 		"market": {
 			"rates": _market_rates.duplicate(true),
 			"refresh_timer": _market_refresh_timer,
@@ -3083,7 +3207,14 @@ func _restore_game_state(data: Dictionary) -> void:
 			if item is Dictionary:
 				_restore_combat_unit(item as Dictionary, CombatUnit.Team.ENEMY)
 
-	# 4. Restore Camera view & collapsible Radar Drawer open/closed state
+	# 4. Restore Camera view, Named Heroes & collapsible Radar Drawer open/closed state
+	_named_heroes.clear()
+	var heroes_raw: Variant = data.get("heroes", [])
+	if heroes_raw is Array:
+		for h_item in heroes_raw as Array:
+			if h_item is Dictionary:
+				_named_heroes.append((h_item as Dictionary).duplicate(true))
+
 	var cam_raw: Variant = data.get("camera", {})
 	if cam_raw is Dictionary:
 		_camera.restore_state(cam_raw as Dictionary)
@@ -3334,7 +3465,14 @@ func _apply_sim_speed() -> void:
 		_speed_toggle_button.text = "%dx" % _sim_speed
 	var tree: SceneTree = get_tree()
 	var is_paused: bool = (tree != null and tree.paused)
-	Engine.time_scale = 1.0 if is_paused else clampf(float(_sim_speed), 1.0, 2.0)
+	if is_paused:
+		Engine.time_scale = 1.0
+	elif _hit_stop_timer > 0.0:
+		Engine.time_scale = 0.05
+	elif _slowmo_timer > 0.0:
+		Engine.time_scale = clampf(_slowmo_scale, 0.2, 0.8)
+	else:
+		Engine.time_scale = clampf(float(_sim_speed), 1.0, 2.0)
 
 
 func _on_summon_rival_pressed() -> void:
@@ -3448,11 +3586,20 @@ func _on_fire_harpoons_pressed() -> void:
 		return
 	if _harpoon_bridge.state != HarpoonBridge.GrappleState.IDLE:
 		return
+	if not _titan_chassis.is_harpoon_manned():
+		_show_status_alert("Twin Harpoons paused — operator killed, replacing crew (%.1fs)!" % _titan_chassis.harpoon_op_replace_timer)
+		return
 
 	_save_checkpoint()
 	_titan_chassis.set_grappled(true)
 	_enemy_titan.lock_for_grapple()
 	_harpoon_bridge.fire_harpoons(_titan_chassis, _enemy_titan)
+
+	# Slow-motion dramatic lock feel + camera shake from /data/weapons.json
+	var th_raw: Variant = _weapons_cfg.get("twin_harpoons", {})
+	var th_cfg: Dictionary = th_raw if th_raw is Dictionary else {}
+	_trigger_slowmo(float(th_cfg.get("lock_slowmo_scale", 0.35)), float(th_cfg.get("lock_slowmo_duration_sec", 0.48)))
+	_camera.add_shake(float(th_cfg.get("lock_shake_intensity", 10.5)))
 
 	_fire_harpoons_button.text = "Firing..."
 	_fire_harpoons_button.disabled = true
@@ -3463,6 +3610,13 @@ func _on_bridge_locked() -> void:
 	_enemy_reinforce_timer = _enemy_reinforce_interval_sec
 	_fire_harpoons_button.text = "Harpoons Locked"
 	_fire_harpoons_button.disabled = true
+
+	# Camera swoop & slam impact feel when the Boarding Bridge locks down
+	if _enemy_titan != null and is_instance_valid(_enemy_titan):
+		var mid_bridge: Vector2 = _titan_chassis.global_position.lerp(_enemy_titan.global_position, 0.5)
+		_camera.trigger_swoop(mid_bridge)
+		_camera.add_shake(9.5)
+		_combat_vfx.spawn_debris_burst(mid_bridge, 8, Color("#C88A6B"), Color("#F4EFE6"))
 
 	var doc: Dictionary = _get_doctrine_cfg(_active_doctrine_id)
 	var sq_raw: Variant = doc.get("initial_squad", _initial_enemy_squad)
@@ -3558,10 +3712,14 @@ func _spawn_enemy_unit(unit_type: String, slot_index: int) -> void:
 
 
 func _on_combat_unit_died(unit: CombatUnit) -> void:
+	var was_enemy: bool = (unit != null and is_instance_valid(unit) and unit.team == CombatUnit.Team.ENEMY)
+	var death_pos: Vector2 = unit.global_position if (unit != null and is_instance_valid(unit)) else Vector2.ZERO
 	_player_units.erase(unit)
 	_enemy_units.erase(unit)
 	if is_instance_valid(unit):
 		unit.queue_free()
+	if was_enemy:
+		_on_enemy_unit_slain(death_pos)
 	_update_logistics_hud()
 
 
@@ -4604,6 +4762,7 @@ func _award_mission_completion(mission: Dictionary) -> void:
 	if _guide_advisor != null and is_instance_valid(_guide_advisor):
 		_guide_advisor.set_new_step_badge(true)
 	_show_status_alert("★ %s COMPLETE! %s" % [m_title, str(rew.get("label", ""))])
+	SaveManager.save_campaign_carryover(_serialize_campaign_carryover())
 	SaveManager.save_slot(SaveManager.autosave_id, _serialize_game_state())
 
 
@@ -4859,6 +5018,13 @@ func _launch_mission(mission_id: String) -> void:
 	var start_cfg: Dictionary = start_raw if start_raw is Dictionary else {}
 	var target_sector: int = clampi(int(mission.get("sector_index", 0)), 0, 2)
 
+	# Section 3 (leviathan2.md): Carry over all soldiers, heroes, buildings, weapons, upgrades, Titan tier & Furnace level!
+	var is_restarting_same: bool = (mission_id == _active_mission_id)
+	var carry_payload: Dictionary = {}
+	if not is_restarting_same:
+		carry_payload = _serialize_campaign_carryover()
+		SaveManager.save_campaign_carryover(carry_payload)
+
 	AudioManager.play_sfx("ui_click")
 	_clear_build_selection()
 	_stop_fortress_siege()
@@ -4884,6 +5050,11 @@ func _launch_mission(mission_id: String) -> void:
 	_expedition_day = 1
 	_day_elapsed_sec = 0.0
 	_gateway_prompt_dismissed = false
+	_kill_streak_count = 0
+	_kill_streak_timer = 0.0
+	_kill_streak_dmg_bonus = 0.0
+	if _streak_panel != null and is_instance_valid(_streak_panel):
+		_streak_panel.visible = false
 	if _fire_harpoons_button != null and is_instance_valid(_fire_harpoons_button):
 		_fire_harpoons_button.visible = false
 	if _siege_ramp_button != null and is_instance_valid(_siege_ramp_button):
@@ -4894,9 +5065,20 @@ func _launch_mission(mission_id: String) -> void:
 	_apply_current_chapter_scaling()
 	var sec_cfg: Dictionary = _forest_ground.load_sector(target_sector, _ysort_layer)
 	_bind_active_fortress()
-	_titan_chassis.apply_mission_start_state(start_cfg, _forest_ground.sector_spawn_pos)
+	if not carry_payload.is_empty():
+		var carry_titan_raw: Variant = carry_payload.get("titan", {})
+		var carry_titan: Dictionary = carry_titan_raw if carry_titan_raw is Dictionary else {}
+		_titan_chassis.apply_campaign_carryover(carry_titan, start_cfg, _forest_ground.sector_spawn_pos)
+	else:
+		_titan_chassis.apply_mission_start_state(start_cfg, _forest_ground.sector_spawn_pos)
 	_apply_sector_config(sec_cfg, true)
 	_last_titan_pos = _titan_chassis.global_position
+
+	if not carry_payload.is_empty():
+		var carry_soldiers_raw: Variant = carry_payload.get("soldiers", [])
+		if carry_soldiers_raw is Array:
+			_restore_carried_soldiers(carry_soldiers_raw as Array)
+
 	_camera.focus_world_position(_deck_grid.get_grid_center_global(), true)
 	_update_day_badge()
 	_refresh_scout_alert_banner()
@@ -4916,5 +5098,443 @@ func _launch_mission(mission_id: String) -> void:
 	_refresh_highlight_target()
 	_save_checkpoint()
 	SaveManager.save_slot(SaveManager.autosave_id, _serialize_game_state())
-	_show_status_alert("Launched %s" % str(mission.get("title", "Mission")))
+	var carry_tag: String = " (Fleet & Army Carried Over!)" if not carry_payload.is_empty() else ""
+	_show_status_alert("Launched %s%s" % [str(mission.get("title", "Mission")), carry_tag])
+
+
+# ============================================================================
+# STEP 1 (leviathan2.md): Quality Tiers, FPS Counter, Combat Abilities,
+# Hit-Feel & Full Campaign Carry-Over
+# ============================================================================
+
+func _setup_step1_hud() -> void:
+	# 1. Compact Debug FPS + Quality Tier pill & Kill-Streak badge in TopRightHud
+	var top_right_hud: Node = get_node_or_null("HudLayer/SafeAreaMargin/TopRightHud")
+	if top_right_hud is VBoxContainer:
+		var status_row := HBoxContainer.new()
+		status_row.name = "Step1StatusRow"
+		status_row.size_flags_horizontal = Control.SIZE_SHRINK_END
+		status_row.add_theme_constant_override("separation", 8)
+		top_right_hud.add_child(status_row)
+		top_right_hud.move_child(status_row, 1)
+
+		_streak_panel = _make_step1_badge_panel(Color("#C88A6B"))
+		_streak_panel.visible = false
+		_streak_label = Label.new()
+		_streak_label.text = "2x STREAK"
+		_streak_label.add_theme_font_size_override("font_size", 13)
+		_streak_label.add_theme_color_override("font_color", Color("#F4EFE6"))
+		_streak_panel.add_child(_streak_label)
+		status_row.add_child(_streak_panel)
+
+		_fps_panel = _make_step1_badge_panel(Color("#C88A6B", 0.72))
+		_fps_panel.visible = SaveManager.show_debug_fps
+		_fps_label = Label.new()
+		_fps_label.text = "FPS 60 • MED"
+		_fps_label.add_theme_font_size_override("font_size", 13)
+		_fps_label.add_theme_color_override("font_color", Color("#F4EFE6", 0.92))
+		_fps_panel.add_child(_fps_label)
+		status_row.add_child(_fps_panel)
+
+	# 2. Ram Charge & Harpoon Yank tactical buttons in BottomRightHud
+	var bottom_right_hud: Node = get_node_or_null("HudLayer/SafeAreaMargin/BottomRightHud")
+	if bottom_right_hud is VBoxContainer:
+		_harpoon_yank_button = _make_step1_action_button("Harpoon Yank (7C)", 236, 54)
+		_harpoon_yank_button.visible = false
+		_harpoon_yank_button.pressed.connect(_on_harpoon_yank_pressed)
+		bottom_right_hud.add_child(_harpoon_yank_button)
+		bottom_right_hud.move_child(_harpoon_yank_button, 0)
+		_camera.register_ui_blocker(_harpoon_yank_button)
+
+		_ram_charge_button = _make_step1_action_button("Ram Charge (12C)", 236, 54)
+		_ram_charge_button.visible = true
+		_ram_charge_button.pressed.connect(_on_ram_charge_pressed)
+		bottom_right_hud.add_child(_ram_charge_button)
+		bottom_right_hud.move_child(_ram_charge_button, 1)
+		_camera.register_ui_blocker(_ram_charge_button)
+
+	# 3. Quality Tier (Low / Medium / High) + Debug FPS Toggle inside Pause / Settings modal
+	var pause_vbox: Node = get_node_or_null("HudLayer/PauseMenuOverlay/PauseCenter/PauseCard/PauseVBox")
+	if pause_vbox is VBoxContainer:
+		var q_panel := _make_step1_badge_panel(Color("#C88A6B", 0.55))
+		var q_row := HBoxContainer.new()
+		q_row.add_theme_constant_override("separation", 8)
+		q_panel.add_child(q_row)
+
+		var q_lbl := Label.new()
+		q_lbl.text = "Visual Quality:"
+		q_lbl.add_theme_font_size_override("font_size", 14)
+		q_lbl.add_theme_color_override("font_color", Color("#F4EFE6"))
+		q_row.add_child(q_lbl)
+
+		_quality_buttons.clear()
+		for tier_key in ["low", "medium", "high"]:
+			var q_btn: Button = _make_modal_action_button(tier_key.capitalize(), 86, 38)
+			q_btn.toggle_mode = true
+			var cap_tier: String = tier_key
+			q_btn.pressed.connect(func() -> void:
+				AudioManager.play_sfx("ui_click")
+				SaveManager.set_quality_tier(cap_tier)
+				_refresh_quality_settings_ui()
+			)
+			_quality_buttons[tier_key] = q_btn
+			q_row.add_child(q_btn)
+
+		var spacer := Control.new()
+		spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		q_row.add_child(spacer)
+
+		_fps_toggle_btn = _make_modal_action_button("FPS: ON", 104, 38)
+		_fps_toggle_btn.toggle_mode = true
+		_fps_toggle_btn.pressed.connect(func() -> void:
+			AudioManager.play_sfx("ui_click")
+			SaveManager.set_show_debug_fps(not SaveManager.show_debug_fps)
+			_refresh_quality_settings_ui()
+		)
+		q_row.add_child(_fps_toggle_btn)
+
+		pause_vbox.add_child(q_panel)
+		pause_vbox.move_child(q_panel, 2)
+		_refresh_quality_settings_ui()
+
+
+func _make_step1_badge_panel(border_col: Color) -> PanelContainer:
+	var panel := PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color("#141518", 0.90)
+	sb.border_color = border_col
+	sb.set_border_width_all(1)
+	sb.set_corner_radius_all(6)
+	sb.content_margin_left = 10.0
+	sb.content_margin_right = 10.0
+	sb.content_margin_top = 4.0
+	sb.content_margin_bottom = 4.0
+	panel.add_theme_stylebox_override("panel", sb)
+	return panel
+
+
+func _make_step1_action_button(label_text: String, min_w: int, min_h: int) -> Button:
+	var btn := Button.new()
+	btn.text = label_text
+	btn.custom_minimum_size = Vector2(min_w, min_h)
+	btn.focus_mode = Control.FOCUS_NONE
+	btn.add_theme_font_size_override("font_size", 18)
+	btn.add_theme_color_override("font_color", Color("#F4EFE6"))
+	btn.add_theme_color_override("font_hover_color", Color("#F4EFE6"))
+	btn.add_theme_color_override("font_pressed_color", Color("#141518"))
+	btn.add_theme_color_override("font_disabled_color", Color("#F4EFE6", 0.48))
+
+	var norm := StyleBoxFlat.new()
+	norm.bg_color = Color("#181B20", 0.94)
+	norm.border_color = Color("#C88A6B", 0.95)
+	norm.set_border_width_all(2)
+	norm.set_corner_radius_all(8)
+	btn.add_theme_stylebox_override("normal", norm)
+
+	var hov := norm.duplicate() as StyleBoxFlat
+	hov.bg_color = Color("#28211E", 0.98)
+	hov.border_color = Color("#F4EFE6", 0.95)
+	btn.add_theme_stylebox_override("hover", hov)
+
+	var prs := norm.duplicate() as StyleBoxFlat
+	prs.bg_color = Color("#C88A6B", 1.0)
+	prs.border_color = Color("#F4EFE6", 1.0)
+	btn.add_theme_stylebox_override("pressed", prs)
+
+	var dis := norm.duplicate() as StyleBoxFlat
+	dis.bg_color = Color("#141518", 0.72)
+	dis.border_color = Color("#C88A6B", 0.35)
+	btn.add_theme_stylebox_override("disabled", dis)
+	return btn
+
+
+func _refresh_quality_settings_ui() -> void:
+	for tier_key in _quality_buttons.keys():
+		var btn: Variant = _quality_buttons[tier_key]
+		if btn is Button and is_instance_valid(btn):
+			(btn as Button).set_pressed_no_signal(str(tier_key) == SaveManager.quality_tier)
+	if _fps_toggle_btn != null and is_instance_valid(_fps_toggle_btn):
+		_fps_toggle_btn.set_pressed_no_signal(SaveManager.show_debug_fps)
+		_fps_toggle_btn.text = "FPS: ON" if SaveManager.show_debug_fps else "FPS: OFF"
+	if _fps_panel != null and is_instance_valid(_fps_panel):
+		_fps_panel.visible = SaveManager.show_debug_fps
+
+
+func _on_quality_changed(_tier: String, profile: Dictionary) -> void:
+	_apply_quality_profile(profile)
+	_refresh_quality_settings_ui()
+	_show_status_alert("Visual Quality: %s (visual-only)" % str(profile.get("label", SaveManager.quality_tier.capitalize())))
+
+
+func _apply_quality_profile(profile: Dictionary) -> void:
+	if _combat_vfx != null and is_instance_valid(_combat_vfx):
+		_combat_vfx.apply_quality_profile(profile)
+	if _camera != null and is_instance_valid(_camera):
+		_camera.shake_multiplier = clampf(float(profile.get("camera_shake_mult", 1.0)), 0.0, 1.5)
+	var shadows_on: bool = bool(profile.get("shadows_enabled", true))
+	if _titan_chassis != null and is_instance_valid(_titan_chassis):
+		_titan_chassis.shadows_enabled = shadows_on
+		_titan_chassis.queue_redraw()
+	if _enemy_titan != null and is_instance_valid(_enemy_titan):
+		_enemy_titan.shadows_enabled = shadows_on
+		_enemy_titan.queue_redraw()
+
+
+func _trigger_hit_stop(duration_sec: float) -> void:
+	if duration_sec <= 0.0:
+		return
+	_hit_stop_timer = maxf(_hit_stop_timer, clampf(duration_sec, 0.02, 0.14))
+	_apply_sim_speed()
+
+
+func _trigger_slowmo(scale_val: float, duration_sec: float) -> void:
+	if duration_sec <= 0.0:
+		return
+	_slowmo_scale = clampf(scale_val, 0.2, 0.8)
+	_slowmo_timer = maxf(_slowmo_timer, clampf(duration_sec, 0.15, 1.0))
+	_apply_sim_speed()
+
+
+func _on_titan_footstep_landed(left_foot: Vector2, right_foot: Vector2) -> void:
+	var hf_raw: Variant = _weapons_cfg.get("hit_feel", {})
+	var hf: Dictionary = hf_raw if hf_raw is Dictionary else {}
+	var dust_cnt: int = maxi(1, int(hf.get("footstep_dust_count", 4)))
+	var step_shake: float = float(hf.get("footstep_shake", 2.2))
+	if _combat_vfx != null and is_instance_valid(_combat_vfx):
+		_combat_vfx.spawn_footstep_dust(left_foot, dust_cnt)
+		_combat_vfx.spawn_footstep_dust(right_foot, dust_cnt)
+	if _camera != null and is_instance_valid(_camera):
+		_camera.add_shake(step_shake * (1.8 if _titan_chassis.is_ram_charging else 1.0))
+
+
+func _on_weapon_operator_changed(weapon_id: String, is_alive: bool) -> void:
+	var w_name: String = "Main Cannon" if weapon_id == "main_cannon" else "Twin Harpoons"
+	if is_alive:
+		AudioManager.play_sfx("deposit_chime")
+		_show_status_alert("Replacement gunner manned %s — weapon online!" % w_name)
+	else:
+		AudioManager.play_sfx("furnace_pulse")
+		_show_status_alert("%s operator killed — weapon paused until replaced!" % w_name)
+
+
+func _on_ram_charge_pressed() -> void:
+	if _pause_overlay.visible or _battle_result_overlay.visible or _outpost_overlay.visible or _market_overlay.visible:
+		return
+	var ram_dir: Vector2 = Vector2.RIGHT
+	if _enemy_titan != null and is_instance_valid(_enemy_titan):
+		ram_dir = (_enemy_titan.global_position - _titan_chassis.global_position).normalized()
+	else:
+		var active_fort: EnemyFortress = _forest_ground.get_active_fortress()
+		if active_fort != null and not active_fort.is_destroyed:
+			ram_dir = (active_fort.global_position - _titan_chassis.global_position).normalized()
+		elif _titan_chassis.is_marching:
+			ram_dir = (_titan_chassis.target_position - _titan_chassis.position).normalized()
+
+	if _titan_chassis.start_ram_charge(ram_dir):
+		_destination_marker.hide_marker()
+		_camera.add_shake(7.5)
+		_combat_vfx.spawn_banner_callout(_titan_chassis.get_deck_center_world(), "RAM CHARGE!", Color("#E87A3E"))
+		_show_status_alert("RAM CHARGE! Full steam ahead!")
+	else:
+		if _titan_chassis.anchor_state != TitanChassis.AnchorState.RAISED:
+			_show_status_alert("Raise Anchor before launching Ram Charge!")
+		elif _titan_chassis.is_grappled:
+			_show_status_alert("Cannot Ram Charge while grappled — use Harpoon Yank!")
+		elif _titan_chassis.get_ram_cooldown() > 0.0:
+			_show_status_alert("Ram Charge cooling down (%.1fs)" % _titan_chassis.get_ram_cooldown())
+		else:
+			_show_status_alert("Need more Coal for Ram Charge!")
+
+
+func _on_harpoon_yank_pressed() -> void:
+	if _pause_overlay.visible or _battle_result_overlay.visible or _outpost_overlay.visible or _market_overlay.visible:
+		return
+	if _enemy_titan == null or not is_instance_valid(_enemy_titan) or not _harpoon_bridge.is_bridge_ready():
+		return
+	if not _titan_chassis.is_harpoon_manned():
+		_show_status_alert("Harpoon Yank unavailable — operator killed, replacing crew!")
+		return
+	if _harpoon_yank_cooldown > 0.0:
+		return
+
+	var hy_raw: Variant = _weapons_cfg.get("harpoon_yank", {})
+	var hy_cfg: Dictionary = hy_raw if hy_raw is Dictionary else {}
+	var coal_cost: float = float(hy_cfg.get("coal_cost", 7.0))
+	if _titan_chassis.coal < coal_cost:
+		_show_status_alert("Need %.0f Coal for Harpoon Yank!" % coal_cost)
+		return
+
+	_titan_chassis.coal = maxf(0.0, _titan_chassis.coal - coal_cost)
+	_titan_chassis.coal_changed.emit(_titan_chassis.coal, _titan_chassis.max_coal)
+	_harpoon_yank_cooldown = maxf(3.0, float(hy_cfg.get("cooldown_sec", 8.5)))
+
+	var pull_dir: Vector2 = (_titan_chassis.global_position - _enemy_titan.global_position).normalized()
+	var pull_px: float = float(hy_cfg.get("pull_distance_px", 210.0))
+	var stun_sec: float = float(hy_cfg.get("stun_duration_sec", 2.2))
+	var yank_dmg: int = maxi(25, int(round(float(hy_cfg.get("hull_damage", 92)) * (1.0 + _kill_streak_dmg_bonus))))
+
+	_enemy_titan.apply_yank_jolt(pull_dir * pull_px, stun_sec)
+	# Immediately enforce solid collision so Harpoon Yank never causes overlap!
+	_titan_chassis.resolve_titan_collision(_enemy_titan)
+	_enemy_titan.take_furnace_damage(yank_dmg)
+
+	for eu in _enemy_units:
+		if is_instance_valid(eu) and not eu.is_dead:
+			eu.apply_stun(stun_sec * 0.75)
+
+	var mid_pt: Vector2 = _titan_chassis.global_position.lerp(_enemy_titan.global_position, 0.55)
+	_combat_vfx.spawn_grapple_pull(_titan_chassis.get_harpoon_mount_world_pos(), _enemy_titan.get_deck_center_world(), Color("#5CCCE8"))
+	_combat_vfx.spawn_damage_tick(_enemy_titan.get_furnace_world_pos(), yank_dmg, Color("#5CCCE8"), true)
+	_combat_vfx.spawn_banner_callout(mid_pt, "HARPOON YANK!", Color("#5CCCE8"))
+	_combat_vfx.spawn_debris_burst(mid_pt, int(hy_cfg.get("sparks_count", 12)), Color("#5CCCE8"), Color("#F4EFE6"))
+	_camera.add_shake(float(hy_cfg.get("shake_intensity", 13.5)))
+	_trigger_hit_stop(float(hy_cfg.get("hit_stop_sec", 0.065)))
+	AudioManager.play_sfx("harpoon_lock")
+	_show_status_alert("HARPOON YANK! %d hull damage & enemy stunned %.1fs!" % [yank_dmg, stun_sec])
+
+
+func _update_step1_combat_buttons() -> void:
+	if _ram_charge_button != null and is_instance_valid(_ram_charge_button):
+		var ram_raw: Variant = _weapons_cfg.get("ram_charge", {})
+		var ram_cfg: Dictionary = ram_raw if ram_raw is Dictionary else {}
+		var r_cost: int = int(round(float(ram_cfg.get("coal_cost", 12.0))))
+		var r_cd: float = _titan_chassis.get_ram_cooldown()
+		if _titan_chassis.is_ram_charging:
+			_ram_charge_button.text = "RAMMING!"
+			_ram_charge_button.disabled = true
+		elif r_cd > 0.05:
+			_ram_charge_button.text = "Ram Charge (%.0fs)" % ceilf(r_cd)
+			_ram_charge_button.disabled = true
+		else:
+			_ram_charge_button.text = "Ram Charge (%dC)" % r_cost
+			_ram_charge_button.disabled = not _titan_chassis.can_start_ram_charge()
+
+	if _harpoon_yank_button != null and is_instance_valid(_harpoon_yank_button):
+		var locked_on: bool = (_enemy_titan != null and is_instance_valid(_enemy_titan) and _harpoon_bridge.is_bridge_ready())
+		_harpoon_yank_button.visible = locked_on
+		if locked_on:
+			if not _titan_chassis.is_harpoon_manned():
+				_harpoon_yank_button.text = "Yank: NO CREW (%.0fs)" % ceilf(_titan_chassis.harpoon_op_replace_timer)
+				_harpoon_yank_button.disabled = true
+			elif _harpoon_yank_cooldown > 0.05:
+				_harpoon_yank_button.text = "Harpoon Yank (%.0fs)" % ceilf(_harpoon_yank_cooldown)
+				_harpoon_yank_button.disabled = true
+			else:
+				var hy_raw: Variant = _weapons_cfg.get("harpoon_yank", {})
+				var hy_cfg: Dictionary = hy_raw if hy_raw is Dictionary else {}
+				var y_cost: int = int(round(float(hy_cfg.get("coal_cost", 7.0))))
+				_harpoon_yank_button.text = "Harpoon Yank (%dC)" % y_cost
+				_harpoon_yank_button.disabled = (_titan_chassis.coal < float(y_cost))
+
+
+func _on_enemy_unit_slain(death_pos: Vector2) -> void:
+	var hf_raw: Variant = _weapons_cfg.get("hit_feel", {})
+	var hf: Dictionary = hf_raw if hf_raw is Dictionary else {}
+	var window_sec: float = maxf(2.0, float(hf.get("kill_streak_window_sec", 8.0)))
+
+	_kill_streak_count += 1
+	_kill_streak_timer = window_sec
+	if _combat_vfx != null and is_instance_valid(_combat_vfx):
+		_combat_vfx.spawn_debris_burst(death_pos, 6, Color("#C95A5A"), Color("#C88A6B"))
+
+	var tiers_raw: Variant = hf.get("kill_streak_tiers", [])
+	var matched_tier: Dictionary = {}
+	if tiers_raw is Array:
+		for item in tiers_raw as Array:
+			if item is Dictionary and _kill_streak_count >= int((item as Dictionary).get("kills", 99)):
+				matched_tier = item as Dictionary
+
+	if not matched_tier.is_empty():
+		_kill_streak_dmg_bonus = float(matched_tier.get("dmg_bonus", 0.10))
+		var morale_b: float = float(matched_tier.get("morale_bonus", 2.0))
+		var coal_b: float = float(matched_tier.get("coal_bonus", 3.0))
+		var lbl: String = str(matched_tier.get("label", "%dx STREAK" % _kill_streak_count))
+		_titan_chassis.morale = minf(_titan_chassis.max_morale, _titan_chassis.morale + morale_b)
+		_titan_chassis.coal = minf(_titan_chassis.max_coal, _titan_chassis.coal + coal_b)
+		_titan_chassis.coal_changed.emit(_titan_chassis.coal, _titan_chassis.max_coal)
+		if _streak_panel != null and is_instance_valid(_streak_panel) and _streak_label != null and is_instance_valid(_streak_label):
+			_streak_panel.visible = true
+			_streak_label.text = "%dx %s" % [_kill_streak_count, lbl]
+		if _kill_streak_count == int(matched_tier.get("kills", 0)):
+			_combat_vfx.spawn_banner_callout(death_pos, lbl, Color("#C88A6B"))
+			AudioManager.play_sfx("deposit_chime")
+
+	# Promote veteran soldiers with >= promote_kills_required kills into Named Heroes!
+	var hero_raw: Variant = _units_master_cfg.get("named_heroes", {})
+	var hero_cfg: Dictionary = hero_raw if hero_raw is Dictionary else {}
+	var req_kills: int = maxi(2, int(hero_cfg.get("promote_kills_required", 4)))
+	var name_pool_raw: Variant = hero_cfg.get("name_pool", ["Vane", "Korr", "Mira", "Dax"])
+	var trait_pool_raw: Variant = hero_cfg.get("trait_pool", ["iron_nerve", "deadeye", "siege_master"])
+	var name_pool: Array = name_pool_raw if name_pool_raw is Array else ["Vane"]
+	var trait_pool: Array = trait_pool_raw if trait_pool_raw is Array else ["iron_nerve"]
+
+	for pu in _player_units:
+		if is_instance_valid(pu) and not pu.is_dead and not pu.is_hero and pu.kill_count >= req_kills:
+			pu.is_hero = true
+			pu.hero_level = 2
+			pu.hero_name = str(name_pool[_named_heroes.size() % maxi(1, name_pool.size())])
+			pu.hero_trait = str(trait_pool[_named_heroes.size() % maxi(1, trait_pool.size())])
+			_named_heroes.append({
+				"name": pu.hero_name,
+				"unit_type": pu.unit_type,
+				"trait": pu.hero_trait,
+				"level": pu.hero_level,
+				"kills": pu.kill_count,
+			})
+			_combat_vfx.spawn_banner_callout(pu.global_position, "HERO: %s!" % pu.hero_name.to_upper(), Color("#F4EFE6"))
+			_show_status_alert("Hero Promoted: %s (%s) joins your permanent campaign roster!" % [pu.hero_name, pu.hero_trait])
+
+
+func _serialize_campaign_carryover() -> Dictionary:
+	var soldiers_arr: Array = []
+	for pu in _player_units:
+		if is_instance_valid(pu) and not pu.is_dead:
+			soldiers_arr.append({
+				"unit_type": pu.unit_type,
+				"current_hp": pu.current_hp,
+				"max_hp": pu.max_hp,
+				"kill_count": pu.kill_count,
+				"is_hero": pu.is_hero,
+				"hero_name": pu.hero_name,
+				"hero_trait": pu.hero_trait,
+				"hero_level": pu.hero_level,
+			})
+	var bp_arr: Array = []
+	for bk in _unlocked_blueprints.keys():
+		bp_arr.append(str(bk))
+	return {
+		"save_version": SaveManager.save_version,
+		"source_mission_id": _active_mission_id,
+		"titan": _titan_chassis.serialize_state(),
+		"soldiers": soldiers_arr,
+		"heroes": _named_heroes.duplicate(true),
+		"upgrades": {
+			"blueprints": bp_arr,
+			"furnace_tier": _titan_chassis.furnace_tier,
+			"titan_tier": _titan_chassis.titan_tier,
+			"unlocked_floors": _titan_chassis.unlocked_floors,
+			"story_flags": _chosen_story_flags.keys(),
+		},
+	}
+
+
+func _restore_carried_soldiers(soldiers_arr: Array) -> void:
+	for s_raw in soldiers_arr:
+		if not (s_raw is Dictionary):
+			continue
+		var s: Dictionary = s_raw as Dictionary
+		var u_type: String = str(s.get("unit_type", "vanguard"))
+		_spawn_player_unit_free(u_type)
+		if not _player_units.is_empty():
+			var unit: CombatUnit = _player_units[_player_units.size() - 1]
+			if is_instance_valid(unit):
+				unit.max_hp = maxi(unit.max_hp, int(s.get("max_hp", unit.max_hp)))
+				unit.current_hp = unit.max_hp
+				unit.kill_count = maxi(0, int(s.get("kill_count", 0)))
+				unit.is_hero = bool(s.get("is_hero", false))
+				unit.hero_name = str(s.get("hero_name", ""))
+				unit.hero_trait = str(s.get("hero_trait", ""))
+				unit.hero_level = maxi(1, int(s.get("hero_level", 1)))
+				unit.queue_redraw()
+
 

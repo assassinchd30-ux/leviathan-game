@@ -44,6 +44,9 @@ var _furnace_pulse: float = 0.0
 var _hit_flash_timer: float = 0.0
 var _counterfire_timer: float = 2.0
 var _counterfire_flash: float = 0.0
+var _knockback_vel: Vector2 = Vector2.ZERO
+var _yank_stun_timer: float = 0.0
+var shadows_enabled: bool = true
 
 var _shadow_color: Color = Color("#0B0C0E", 0.5)
 var _hull_top: Color = Color("#26181B")
@@ -106,6 +109,8 @@ func setup(cfg: Dictionary, target_titan: TitanChassis) -> void:
 
 	state = EnemyState.APPROACHING
 	_counterfire_timer = 1.6
+	_knockback_vel = Vector2.ZERO
+	_yank_stun_timer = 0.0
 	queue_redraw()
 
 
@@ -140,6 +145,26 @@ func get_hull_half_extents() -> Vector2:
 	return Vector2(hull_half_width, hull_half_height)
 
 
+func get_collision_radii(hull_scale: float = 0.86, leg_margin: float = 48.0) -> Vector2:
+	return Vector2(
+		hull_half_width * hull_scale + leg_margin,
+		hull_half_height * hull_scale + leg_margin * 0.55
+	)
+
+
+func apply_knockback(impulse_vec: Vector2) -> void:
+	_knockback_vel += impulse_vec
+	_hit_flash_timer = 0.22
+	queue_redraw()
+
+
+func apply_yank_jolt(pull_vec: Vector2, stun_sec: float) -> void:
+	global_position += pull_vec
+	_yank_stun_timer = maxf(_yank_stun_timer, stun_sec)
+	_hit_flash_timer = 0.25
+	queue_redraw()
+
+
 func get_deck_center_world() -> Vector2:
 	return to_global(Vector2(0.0, deck_elevation_y - _get_hull_bob()))
 
@@ -167,7 +192,7 @@ func take_furnace_damage(amount: int) -> void:
 
 
 func tick_counterfire(delta: float, target_titan: TitanChassis, vfx: CombatVfxLayer) -> DeckBuilding:
-	if current_hp <= 0 or target_titan == null or not is_instance_valid(target_titan):
+	if current_hp <= 0 or _yank_stun_timer > 0.0 or target_titan == null or not is_instance_valid(target_titan):
 		return null
 	if _counterfire_flash > 0.0:
 		_counterfire_flash = maxf(0.0, _counterfire_flash - delta)
@@ -181,11 +206,24 @@ func tick_counterfire(delta: float, target_titan: TitanChassis, vfx: CombatVfxLa
 		_counterfire_timer = counterfire_cooldown
 		_counterfire_flash = 0.16
 		AudioManager.play_sfx("breacher_blast")
-		if vfx != null:
+		if vfx != null and is_instance_valid(vfx):
 			vfx.spawn_tracer(origin_world, sponson.global_position + Vector2(0.0, -22.0), Color("#E05A3F"))
 		if sponson.take_building_damage(counterfire_damage, vfx, building_repair_sec):
 			return sponson
 		return null
+
+	# Suppress deck weapon operators (Main Cannon / Twin Harpoons) when in firing range!
+	var op_target: Dictionary = target_titan.find_exposed_weapon_operator(origin_world)
+	if not op_target.is_empty() and randf() < 0.42:
+		var op_pos: Vector2 = op_target["world_pos"] as Vector2
+		if origin_world.distance_to(op_pos) <= counterfire_range + hull_half_width:
+			_counterfire_timer = counterfire_cooldown
+			_counterfire_flash = 0.16
+			AudioManager.play_sfx("rifle_shot")
+			if vfx != null and is_instance_valid(vfx):
+				vfx.spawn_tracer(origin_world, op_pos, Color("#E05A3F"))
+			target_titan.damage_weapon_operator(str(op_target["weapon_id"]), maxi(14, int(round(float(counterfire_damage) * 1.15))), vfx)
+			return null
 
 	# If grappled and no active sponsons remain, shell the player Heart Furnace lightly
 	if state == EnemyState.GRAPPLED:
@@ -195,7 +233,7 @@ func tick_counterfire(delta: float, target_titan: TitanChassis, vfx: CombatVfxLa
 			_counterfire_flash = 0.16
 			AudioManager.play_sfx("rifle_shot")
 			var chip_dmg: int = maxi(4, int(round(float(counterfire_damage) * 0.45)))
-			if vfx != null:
+			if vfx != null and is_instance_valid(vfx):
 				vfx.spawn_tracer(origin_world, furnace_pos, Color("#E05A3F"))
 				vfx.spawn_damage_tick(furnace_pos + Vector2(0.0, -26.0), chip_dmg, Color("#E07A48"), false)
 			target_titan.take_furnace_damage(chip_dmg)
@@ -236,6 +274,8 @@ func restore_state(data: Dictionary) -> void:
 	counterfire_cooldown = maxf(1.2, float(data.get("counterfire_cooldown", counterfire_cooldown)))
 	state = int(data.get("state", int(EnemyState.APPROACHING))) as EnemyState
 	_walk_blend = 0.0
+	_knockback_vel = Vector2.ZERO
+	_yank_stun_timer = 0.0
 	queue_redraw()
 
 
@@ -243,9 +283,18 @@ func _process(delta: float) -> void:
 	_furnace_pulse = fmod(_furnace_pulse + delta * 3.0, TAU)
 	if _hit_flash_timer > 0.0:
 		_hit_flash_timer = maxf(0.0, _hit_flash_timer - delta)
+	if _yank_stun_timer > 0.0:
+		_yank_stun_timer = maxf(0.0, _yank_stun_timer - delta)
+
+	if _knockback_vel.length_squared() > 4.0:
+		global_position += _knockback_vel * delta
+		_knockback_vel = _knockback_vel.lerp(Vector2.ZERO, clampf(delta * 6.5, 0.0, 1.0))
+	else:
+		_knockback_vel = Vector2.ZERO
+
 	var is_walking: bool = false
 
-	if state != EnemyState.GRAPPLED and _target_titan != null and is_instance_valid(_target_titan):
+	if state != EnemyState.GRAPPLED and _yank_stun_timer <= 0.0 and _target_titan != null and is_instance_valid(_target_titan):
 		var to_player: Vector2 = _target_titan.global_position - global_position
 		var center_dist: float = to_player.length()
 
@@ -296,19 +345,20 @@ func _draw() -> void:
 	var left_pt := Vector2(-hull_hw, hull_y)
 	var drop := Vector2(0.0, hull_thickness)
 
-	# Ground shadow beneath enemy hull
-	var shadow_offset := Vector2(0.0, hull_thickness + 48.0)
-	var base_top := Vector2(0.0, deck_elevation_y - hull_hh)
-	var base_right := Vector2(hull_hw, deck_elevation_y)
-	var base_bottom := Vector2(0.0, deck_elevation_y + hull_hh)
-	var base_left := Vector2(-hull_hw, deck_elevation_y)
-	var shadow_poly := PackedVector2Array([
-		base_top + shadow_offset * 0.65,
-		base_right + Vector2(30.0, shadow_offset.y * 0.85),
-		base_bottom + shadow_offset,
-		base_left + Vector2(-30.0, shadow_offset.y * 0.85),
-	])
-	draw_colored_polygon(shadow_poly, _shadow_color)
+	# Ground shadow beneath enemy hull (toggled by Low quality tier)
+	if shadows_enabled:
+		var shadow_offset := Vector2(0.0, hull_thickness + 48.0)
+		var base_top := Vector2(0.0, deck_elevation_y - hull_hh)
+		var base_right := Vector2(hull_hw, deck_elevation_y)
+		var base_bottom := Vector2(0.0, deck_elevation_y + hull_hh)
+		var base_left := Vector2(-hull_hw, deck_elevation_y)
+		var shadow_poly := PackedVector2Array([
+			base_top + shadow_offset * 0.65,
+			base_right + Vector2(30.0, shadow_offset.y * 0.85),
+			base_bottom + shadow_offset,
+			base_left + Vector2(-30.0, shadow_offset.y * 0.85),
+		])
+		draw_colored_polygon(shadow_poly, _shadow_color)
 
 	# 2 Rear legs (NW & NE) behind armored hull
 	var nw_hip: Vector2 = top_pt.lerp(left_pt, 0.56) + Vector2(0.0, 20.0)

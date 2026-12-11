@@ -1,7 +1,12 @@
 extends Node
 
 const CONFIG_PATH: String = "res://data/save_config.json"
+const QUALITY_CONFIG_PATH: String = "res://data/quality.json"
+const SETTINGS_PATH: String = "user://settings.json"
 const CRASH_LOG_PATH: String = "user://last_crash.log"
+const CARRYOVER_SLOT_ID: String = "campaign_carryover"
+
+signal quality_changed(tier: String, profile: Dictionary)
 
 var save_dir: String = "user://saves/"
 var save_version: int = 1
@@ -11,6 +16,9 @@ var quick_save_id: String = "quick_save"
 var autosave_id: String = "autosave"
 var default_biome: String = "Timber Forest"
 
+var quality_tier: String = "medium"
+var show_debug_fps: bool = true
+var _quality_cfg: Dictionary = {}
 var _crash_logger: Logger = null
 
 
@@ -51,6 +59,7 @@ func _ready() -> void:
 	_install_crash_logger()
 	_load_config()
 	DirAccess.make_dir_recursive_absolute(save_dir)
+	_load_quality_and_settings()
 
 
 func _exit_tree() -> void:
@@ -426,3 +435,116 @@ func _merge_defaults(defaults: Dictionary, loaded: Dictionary) -> Dictionary:
 		else:
 			result[key] = loaded_val
 	return result
+
+
+func _load_quality_and_settings() -> void:
+	_quality_cfg = _read_json_dict(QUALITY_CONFIG_PATH)
+	show_debug_fps = bool(_quality_cfg.get("default_show_debug_fps", true))
+	var detected: String = _detect_device_quality_tier()
+	var saved: Dictionary = _read_json_dict(SETTINGS_PATH)
+	if not saved.is_empty():
+		var saved_tier: String = str(saved.get("quality_tier", detected)).to_lower()
+		quality_tier = saved_tier if saved_tier in ["low", "medium", "high"] else detected
+		show_debug_fps = bool(saved.get("show_debug_fps", show_debug_fps))
+	else:
+		quality_tier = detected
+		_save_settings_file()
+	_apply_quality_engine_caps()
+
+
+func _detect_device_quality_tier() -> String:
+	var auto_raw: Variant = _quality_cfg.get("auto_detect", {})
+	var auto_cfg: Dictionary = auto_raw if auto_raw is Dictionary else {}
+	var high_cores: int = maxi(4, int(auto_cfg.get("high_min_cpu_cores", 8)))
+	var med_cores: int = maxi(2, int(auto_cfg.get("medium_min_cpu_cores", 6)))
+
+	var gpu: String = RenderingServer.get_video_adapter_name().to_lower()
+	var cores: int = OS.get_processor_count()
+
+	var low_kw_raw: Variant = auto_cfg.get("low_gpu_keywords", [])
+	if low_kw_raw is Array:
+		for kw in low_kw_raw as Array:
+			var s: String = str(kw).to_lower()
+			if not s.is_empty() and gpu.find(s) >= 0:
+				return "low"
+
+	var high_kw_raw: Variant = auto_cfg.get("high_gpu_keywords", [])
+	if high_kw_raw is Array:
+		for kw in high_kw_raw as Array:
+			var s: String = str(kw).to_lower()
+			if not s.is_empty() and gpu.find(s) >= 0 and cores >= med_cores:
+				return "high"
+
+	if cores >= high_cores:
+		return "high"
+	if cores >= med_cores:
+		return "medium"
+	return "low"
+
+
+func get_quality_profile(tier_override: String = "") -> Dictionary:
+	var t: String = (tier_override if not tier_override.is_empty() else quality_tier).to_lower()
+	var tiers_raw: Variant = _quality_cfg.get("tiers", {})
+	var tiers: Dictionary = tiers_raw if tiers_raw is Dictionary else {}
+	var prof_raw: Variant = tiers.get(t, tiers.get("medium", {}))
+	if prof_raw is Dictionary and not (prof_raw as Dictionary).is_empty():
+		return (prof_raw as Dictionary).duplicate(true)
+	return {
+		"label": t.capitalize(),
+		"target_fps": 30 if t == "low" else 60,
+		"max_particles": 24 if t == "low" else (110 if t == "high" else 56),
+		"max_debris": 12 if t == "low" else (56 if t == "high" else 28),
+		"max_dust": 10 if t == "low" else (48 if t == "high" else 24),
+		"max_damage_ticks": 16 if t == "low" else (52 if t == "high" else 32),
+		"destruction_piece_mult": 0.45 if t == "low" else (1.0 if t == "high" else 0.75),
+		"shadows_enabled": t != "low",
+		"weather_density": 0.35 if t == "low" else (1.0 if t == "high" else 0.70),
+		"camera_shake_mult": 0.75 if t == "low" else (1.15 if t == "high" else 1.0),
+	}
+
+
+func set_quality_tier(new_tier: String) -> Dictionary:
+	var norm: String = new_tier.to_lower()
+	if not (norm in ["low", "medium", "high"]):
+		norm = "medium"
+	quality_tier = norm
+	_apply_quality_engine_caps()
+	_save_settings_file()
+	var prof: Dictionary = get_quality_profile()
+	quality_changed.emit(quality_tier, prof)
+	return prof
+
+
+func set_show_debug_fps(enabled: bool) -> void:
+	show_debug_fps = enabled
+	_save_settings_file()
+
+
+func _apply_quality_engine_caps() -> void:
+	var prof: Dictionary = get_quality_profile()
+	var target_fps: int = clampi(int(prof.get("target_fps", 60)), 30, 120)
+	Engine.max_fps = target_fps
+
+
+func _save_settings_file() -> void:
+	var payload: Dictionary = {
+		"quality_tier": quality_tier,
+		"show_debug_fps": show_debug_fps,
+	}
+	var f := FileAccess.open(SETTINGS_PATH, FileAccess.WRITE)
+	if f != null:
+		f.store_string(JSON.stringify(payload, "\t"))
+		f.flush()
+		f.close()
+
+
+func save_campaign_carryover(carryover_data: Dictionary) -> bool:
+	return save_slot(CARRYOVER_SLOT_ID, carryover_data)
+
+
+func load_campaign_carryover(defaults: Dictionary = {}) -> Dictionary:
+	return load_slot(CARRYOVER_SLOT_ID, defaults)
+
+
+func has_campaign_carryover() -> bool:
+	return has_slot(CARRYOVER_SLOT_ID)

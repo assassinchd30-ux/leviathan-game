@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "core_roster": {
+    "vanguard": { "name": "Deckhand Vanguard", "role": "melee", "max_hp": 165, "damage": 19, "range": 54.0, "speed": 178.0, "carry_over": true },
+    "bulwark": { "name": "Ironclad Bulwark", "role": "tank", "max_hp": 290, "damage": 14, "range": 52.0, "speed": 132.0, "guard_radius": 140.0, "carry_over": true },
+    "rifleman": { "name": "Grapple Ranger", "role": "ranged", "max_hp": 105, "damage": 18, "range": 250.0, "speed": 162.0, "carry_over": true },
+    "breacher": { "name": "Boiler Breacher", "role": "demolisher", "max_hp": 245, "damage": 30, "range": 60.0, "speed": 136.0, "carry_over": true },
+    "harpooner": { "name": "Siege Harpooner", "role": "harpooner", "max_hp": 130, "damage": 20, "range": 225.0, "speed": 152.0, "carry_over": true },
+    "sky_drifter": {
+      "name": "Sky-Drifter",
+      "role": "glider",
+      "unlock_mission": 4,
+      "max_hp": 110,
+      "damage": 26,
+      "range": 140.0,
+      "speed": 265.0,
+      "flak_vuln_mult": 2.0,
+      "skills": ["dive_ambush", "flare_blind", "quick_extract"],
+      "carry_over": true
+    }
+  },
+  "regional_units": {
+    "forest_ranger": { "region": "timber_forest", "name": "Forest Ranger", "role": "ranged", "max_hp": 120, "damage": 22, "range": 285.0, "speed": 175.0, "trait": "tree_ambush" },
+    "canyon_miner": { "region": "iron_wastes", "name": "Canyon Miner", "role": "demolisher", "max_hp": 260, "damage": 34, "range": 64.0, "speed": 142.0, "trait": "armor_breaker" },
+    "peak_stormguard": { "region": "silver_peaks", "name": "Peak Lightning Trooper", "role": "ranged", "max_hp": 140, "damage": 28, "range": 260.0, "speed": 165.0, "trait": "chain_arc" },
+    "desert_lancer": { "region": "ash_desert", "name": "Sand-Skiff Lancer", "role": "melee", "max_hp": 180, "damage": 27, "range": 74.0, "speed": 215.0, "trait": "charge_pierce" },
+    "ice_berserker": { "region": "glacial_ridge", "name": "Ice Berserker", "role": "melee", "max_hp": 240, "damage": 32, "range": 58.0, "speed": 182.0, "trait": "frost_rage" }
+  },
+  "named_heroes": {
+    "promote_kills_required": 4,
+    "max_level": 10,
+    "hp_per_level": 0.12,
+    "dmg_per_level": 0.10,
+    "operator_bonus_mult": 1.35,
+    "name_pool": ["Vane", "Korr", "Mira", "Dax", "Tala", "Orin", "Sable", "Renn"],
+    "trait_pool": ["iron_nerve", "deadeye", "siege_master", "battle_medic", "furnace_born"]
+  },
+  "lyra_bond": {
+    "max_bond": 100,
+    "per_mission_gain": 12,
+    "per_choice_gain": 8,
+    "ability_unlock_threshold": 60
+  }
+}

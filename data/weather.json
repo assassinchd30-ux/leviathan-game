@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "day_night": {
+    "day_duration_sec": 75.0,
+    "night_duration_sec": 45.0,
+    "night_visibility_mult": 0.65,
+    "night_stealth_bonus": 0.35
+  },
+  "weather_types": {
+    "clear": { "visibility_mult": 1.0, "wind_shell_drift_px": 0.0, "deck_friction_mult": 1.0, "lightning_interval_sec": 0.0 },
+    "storm": { "visibility_mult": 0.80, "wind_shell_drift_px": 34.0, "deck_friction_mult": 0.82, "lightning_interval_sec": 18.0 },
+    "sandstorm": { "visibility_mult": 0.58, "wind_shell_drift_px": 46.0, "deck_friction_mult": 0.90, "lightning_interval_sec": 0.0 },
+    "blizzard": { "visibility_mult": 0.52, "wind_shell_drift_px": 38.0, "deck_friction_mult": 0.72, "lightning_interval_sec": 0.0 }
+  },
+  "set_pieces": {
+    "three_way_war": { "rival_count": 2, "infighting_enabled": true },
+    "avalanche": { "warning_sec": 5.0, "damage": 120, "radius_px": 260.0 },
+    "wild_beast": { "hp": 1100, "damage": 55, "speed": 170.0 },
+    "superweapon_countdown": { "countdown_sec": 180.0, "blast_damage": 600 }
+  }
+}

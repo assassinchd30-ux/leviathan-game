@@ -1,0 +1,59 @@
+{
+  "version": 1,
+  "regions": [
+    {
+      "id": "timber_forest",
+      "name": "Timber Forest",
+      "faction": "Timber Wardens",
+      "tactics": ["tree_ambush", "poison_archers", "fire_arrows"],
+      "unlock_unit": "forest_ranger",
+      "unlock_reward": "Reinforced Ram Prow",
+      "accent_color": "#6E8B64"
+    },
+    {
+      "id": "cinder_ridge",
+      "name": "Cinder Ridge",
+      "faction": "The Cinder Guild",
+      "tactics": ["lava_vents", "fire_raiders", "smoke_screens"],
+      "unlock_unit": "canyon_miner",
+      "unlock_reward": "Thermal Boiler Coils",
+      "accent_color": "#E07A48"
+    },
+    {
+      "id": "iron_wastes",
+      "name": "Iron Wastes",
+      "faction": "The Ironclad Clan",
+      "tactics": ["rockfall", "canyon_flank", "heavy_rams"],
+      "unlock_unit": "canyon_miner",
+      "unlock_reward": "Heavy Ironclad Ram",
+      "accent_color": "#9BA8B8"
+    },
+    {
+      "id": "silver_peaks",
+      "name": "Silver Peaks",
+      "faction": "Storm-Spire",
+      "tactics": ["lightning_strikes", "glider_raids", "high_ground_artillery"],
+      "unlock_unit": "peak_stormguard",
+      "unlock_reward": "Storm-Glass Capacitor",
+      "accent_color": "#5CCCE8"
+    },
+    {
+      "id": "ash_desert",
+      "name": "Ash Desert",
+      "faction": "Sun-Dune",
+      "tactics": ["sandstorm_raids", "sand_skiff_lancers", "mirage_decoys"],
+      "unlock_unit": "desert_lancer",
+      "unlock_reward": "Solar Furnace Array",
+      "accent_color": "#D4A36A"
+    },
+    {
+      "id": "glacial_ridge",
+      "name": "Glacial Ridge",
+      "faction": "Frost-Fjord",
+      "tactics": ["ice_slide_charges", "blizzard_stealth", "ice_breaking_rams"],
+      "unlock_unit": "ice_berserker",
+      "unlock_reward": "Cryo-Vented Core",
+      "accent_color": "#9BD5F0"
+    }
+  ]
+}

@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "categories": ["attack", "deck_defense", "hull_defense", "titan_actions", "utility", "economy"],
+  "priority_modes": ["nearest", "strongest", "weakest"],
+  "structures": {
+    "obsidian_wall": { "category": "deck_defense", "name": "Obsidian Wall", "hp": 220, "cost": { "lumber": 2, "steel": 1 }, "unlock_mission": 1, "auto_fire": false },
+    "armored_gate": { "category": "deck_defense", "name": "Armored Gate", "hp": 280, "cost": { "planks": 4, "steel": 3 }, "unlock_mission": 2, "auto_fire": false },
+    "deck_autocannon": { "category": "deck_defense", "name": "Deck Turret", "hp": 180, "range_px": 760.0, "turn_speed_rad": 4.2, "damage": 22, "cooldown_sec": 1.4, "ammo_type": "coal", "ammo_per_shot": 0.4, "crew_bonus_mult": 1.25, "max_level": 3, "unlock_mission": 1, "auto_fire": true },
+    "flak_battery": { "category": "deck_defense", "name": "Flak Battery", "hp": 165, "range_px": 860.0, "turn_speed_rad": 5.5, "damage": 30, "air_bonus_mult": 2.2, "cooldown_sec": 1.1, "ammo_type": "steel", "ammo_per_shot": 0.25, "crew_bonus_mult": 1.25, "max_level": 3, "unlock_mission": 3, "auto_fire": true },
+    "flamethrower": { "category": "deck_defense", "name": "Deck Flamethrower", "hp": 150, "range_px": 240.0, "turn_speed_rad": 6.0, "damage": 18, "climber_bonus_mult": 2.0, "cooldown_sec": 0.65, "ammo_type": "coal", "ammo_per_shot": 0.5, "crew_bonus_mult": 1.20, "max_level": 3, "unlock_mission": 3, "auto_fire": true },
+    "boiling_oil": { "category": "deck_defense", "name": "Boiling Oil Vat", "hp": 140, "range_px": 180.0, "damage": 42, "cooldown_sec": 4.5, "ammo_type": "coal", "ammo_per_shot": 1.0, "unlock_mission": 4, "auto_fire": true },
+    "spike_trap": { "category": "deck_defense", "name": "Spike Trap", "hp": 120, "damage": 28, "slow_ratio": 0.45, "unlock_mission": 2, "auto_fire": false },
+    "spiked_armor": { "category": "hull_defense", "name": "Spiked Armor Plating", "hp": 320, "ram_reflect_ratio": 0.40, "unlock_mission": 3, "auto_fire": false },
+    "steam_vents": { "category": "hull_defense", "name": "Steam Vents", "hp": 160, "range_px": 220.0, "knockback_climbers": true, "cooldown_sec": 6.0, "unlock_mission": 4, "auto_fire": true },
+    "reinforced_legs": { "category": "hull_defense", "name": "Reinforced Legs", "leg_hp_bonus": 250, "ram_damage_mult": 1.20, "unlock_mission": 3, "auto_fire": false },
+    "searchlight": { "category": "utility", "name": "Searchlight Tower", "hp": 110, "reveal_range_px": 1100.0, "counters_stealth": true, "unlock_mission": 3, "auto_fire": false },
+    "radar_upgrade": { "category": "utility", "name": "Radar Array", "hp": 130, "warning_bonus_sec": 6.0, "unlock_mission": 2, "auto_fire": false },
+    "repair_drone_bay": { "category": "utility", "name": "Repair Drone Bay", "hp": 145, "repair_hp_per_sec": 14.0, "unlock_mission": 5, "auto_fire": false },
+    "medic_station": { "category": "utility", "name": "Medic Station", "hp": 140, "heal_hp_per_sec": 8.0, "heal_radius_px": 240.0, "unlock_mission": 3, "auto_fire": false },
+    "supply_post": { "category": "utility", "name": "Field Supply Post", "hp": 160, "drop_off_enabled": true, "unlock_mission": 2, "auto_fire": false },
+    "sawmill": { "category": "economy", "name": "Sawmill", "hp": 160, "unlock_mission": 1, "auto_fire": false },
+    "smeltery": { "category": "economy", "name": "Smelter", "hp": 180, "unlock_mission": 2, "auto_fire": false },
+    "mint": { "category": "economy", "name": "Foundry Mint", "hp": 165, "unlock_mission": 4, "auto_fire": false },
+    "granary_stockpile": { "category": "economy", "name": "Granary", "hp": 190, "unlock_mission": 2, "auto_fire": false },
+    "poultry_coop": { "category": "economy", "name": "Poultry Coop", "hp": 130, "unlock_mission": 1, "auto_fire": false },
+    "deck_marketplace": { "category": "economy", "name": "Marketplace", "hp": 160, "unlock_mission": 2, "auto_fire": false }
+  },
+  "upgrade_scaling": {
+    "hp_per_level": 0.28,
+    "damage_per_level": 0.22,
+    "repair_cost_lumber_per_100hp": 3,
+    "repair_cost_steel_per_100hp": 1
+  }
+}

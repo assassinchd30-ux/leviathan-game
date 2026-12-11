@@ -30,6 +30,8 @@ signal walk_blocked_grappled
 signal player_furnace_destroyed
 signal area_cleared
 signal anchor_state_changed(new_state: AnchorState)
+signal footstep_landed(left_foot_world: Vector2, right_foot_world: Vector2)
+signal weapon_operator_changed(weapon_id: String, is_alive: bool)
 
 const WORLD_CONFIG_PATH: String = "res://data/world_config.json"
 const TITAN_CONFIG_PATH: String = "res://data/titan_config.json"
@@ -41,6 +43,7 @@ const INDUSTRY_CREW_CONFIG_PATH: String = "res://data/industry_crew_config.json"
 const DIPLOMACY_CONFIG_PATH: String = "res://data/diplomacy_upgrades_config.json"
 const DECK_EXPANSION_CONFIG_PATH: String = "res://data/deck_expansion_config.json"
 const LOGISTICS_HOUSING_CONFIG_PATH: String = "res://data/logistics_housing_config.json"
+const WEAPONS_CONFIG_PATH: String = "res://data/weapons.json"
 
 var deck_elevation_y: float = -52.0
 var hull_padding: float = 48.0
@@ -48,6 +51,39 @@ var hull_thickness: float = 68.0
 var leg_spread_x: float = 140.0
 var leg_drop_y: float = 155.0
 var leg_width: float = 40.0
+
+var titan_tier: int = 1
+var shadows_enabled: bool = true
+
+# Step 1: Main Cannon & Twin Harpoons visible crew operators + Ram Charge
+var _weapons_cfg: Dictionary = {}
+var main_cannon_op_max_hp: int = 115
+var main_cannon_op_hp: int = 115
+var main_cannon_op_alive: bool = true
+var main_cannon_op_replace_sec: float = 6.5
+var main_cannon_op_replace_timer: float = 0.0
+var main_cannon_aim_angle: float = 0.0
+var main_cannon_recoil: float = 0.0
+var main_cannon_cooldown: float = 0.0
+var main_cannon_flash: float = 0.0
+var main_cannon_is_hero: bool = false
+
+var harpoon_op_max_hp: int = 105
+var harpoon_op_hp: int = 105
+var harpoon_op_alive: bool = true
+var harpoon_op_replace_sec: float = 6.0
+var harpoon_op_replace_timer: float = 0.0
+var harpoon_aim_angle: float = 0.0
+var harpoon_is_hero: bool = false
+
+var is_ram_charging: bool = false
+var _ram_timer: float = 0.0
+var _ram_cooldown: float = 0.0
+var _ram_dir: Vector2 = Vector2.RIGHT
+var _ram_speed_mult: float = 2.65
+var _ram_impact_cooldown: float = 0.0
+var _ram_hit_enemy: bool = false
+var _ram_hit_fortress: bool = false
 
 var coal: float = 100.0
 var max_coal: float = 100.0
@@ -467,6 +503,22 @@ func load_config() -> void:
 			var lb_entry: Variant = (log_bldgs_raw as Dictionary)[lb_key]
 			if lb_entry is Dictionary:
 				_building_configs[str(lb_key)] = (lb_entry as Dictionary).duplicate(true)
+
+	# Step 1: Weapons, Crew Operators, Collision & Ram Charge config
+	_weapons_cfg = _read_json_dict(WEAPONS_CONFIG_PATH)
+	var mc_raw: Variant = _weapons_cfg.get("main_cannon", {})
+	var mc_cfg: Dictionary = mc_raw if mc_raw is Dictionary else {}
+	main_cannon_op_max_hp = maxi(40, int(mc_cfg.get("operator_hp", 115)))
+	main_cannon_op_hp = main_cannon_op_max_hp
+	main_cannon_op_alive = true
+	main_cannon_op_replace_sec = maxf(2.0, float(mc_cfg.get("operator_replace_sec", 6.5)))
+
+	var th_raw: Variant = _weapons_cfg.get("twin_harpoons", {})
+	var th_cfg: Dictionary = th_raw if th_raw is Dictionary else {}
+	harpoon_op_max_hp = maxi(40, int(th_cfg.get("operator_hp", 105)))
+	harpoon_op_hp = harpoon_op_max_hp
+	harpoon_op_alive = true
+	harpoon_op_replace_sec = maxf(2.0, float(th_cfg.get("operator_replace_sec", 6.0)))
 
 	_recalculate_logistics_and_housing()
 	_ensure_worker_roster()
@@ -1144,6 +1196,74 @@ func apply_mission_start_state(start_cfg: Dictionary, spawn_pos: Vector2) -> voi
 	_update_granary_visuals()
 	rotation = _target_tilt_rad
 
+	AudioManager.set_titan_marching(false)
+	coal_changed.emit(coal, max_coal)
+	lumber_changed.emit(lumber)
+	planks_changed.emit(planks)
+	ore_changed.emit(ore)
+	steel_changed.emit(steel)
+	relics_changed.emit(relics)
+	_emit_crew_economy()
+	deck_floors_changed.emit(unlocked_floors, active_floor)
+	anchor_state_changed.emit(anchor_state)
+	movement_halted.emit()
+	queue_redraw()
+
+
+func apply_campaign_carryover(carry_titan: Dictionary, start_cfg: Dictionary, spawn_pos: Vector2) -> void:
+	# Section 3 (leviathan2.md): Keep ALL placed buildings, weapons, floors, Furnace tier, Titan tier, veteran workers, and stockpiles!
+	if not carry_titan.is_empty():
+		var merged: Dictionary = carry_titan.duplicate(true)
+		merged["position"] = [spawn_pos.x, spawn_pos.y]
+		merged["target_position"] = [spawn_pos.x, spawn_pos.y]
+		merged["is_marching"] = false
+		merged["is_grappled"] = false
+		merged["anchor_state"] = int(AnchorState.RAISED)
+		merged["anchor_progress"] = 0.0
+		merged["ramp_progress"] = 0.0
+		merged["workers"] = []
+		restore_state(merged)
+
+	# Ensure minimum starting mission supplies without ever reducing carried-over stockpiles
+	var target_floors: int = clampi(int(start_cfg.get("unlocked_floors", 1)), 1, maxi(1, _expansion_floors.size()))
+	if target_floors > unlocked_floors:
+		unlocked_floors = target_floors
+		if _mounted_deck != null:
+			_mounted_deck.set_unlocked_floors(unlocked_floors)
+	var target_tier: int = clampi(int(start_cfg.get("furnace_tier", 1)), 1, get_max_furnace_tier())
+	if target_tier > furnace_tier:
+		apply_furnace_tier(target_tier, false)
+
+	max_coal = maxf(max_coal, float(start_cfg.get("coal", max_coal)))
+	coal = maxf(coal, clampf(float(start_cfg.get("coal", 60.0)), 0.0, max_coal))
+	lumber = maxi(lumber, clampi(int(start_cfg.get("lumber", 12)), 0, max_lumber))
+	planks = maxi(planks, clampi(int(start_cfg.get("planks", 2)), 0, max_planks))
+	ore = maxi(ore, clampi(int(start_cfg.get("ore", 0)), 0, max_ore))
+	steel = maxi(steel, clampi(int(start_cfg.get("steel", 0)), 0, max_steel))
+	relics = maxi(relics, maxi(0, int(start_cfg.get("relics", 0))))
+	food = maxf(food, clampf(float(start_cfg.get("food", 40.0)), 0.0, max_food))
+	morale = maxf(morale, clampf(float(start_cfg.get("morale", 70.0)), story_morale_floor, max_morale))
+	furnace_hp = furnace_max_hp
+
+	# Refresh crew operators to full health between missions
+	main_cannon_op_hp = main_cannon_op_max_hp
+	main_cannon_op_alive = true
+	main_cannon_op_replace_timer = 0.0
+	harpoon_op_hp = harpoon_op_max_hp
+	harpoon_op_alive = true
+	harpoon_op_replace_timer = 0.0
+	is_ram_charging = false
+	_ram_timer = 0.0
+	_ram_cooldown = 0.0
+
+	position = clamp_walk_target(spawn_pos)
+	target_position = position
+	if _mounted_deck != null:
+		_mounted_deck.position = _deck_base_local_pos
+
+	_recalculate_logistics_and_housing()
+	_recalculate_balance()
+	_update_granary_visuals()
 	AudioManager.set_titan_marching(false)
 	coal_changed.emit(coal, max_coal)
 	lumber_changed.emit(lumber)
@@ -1840,10 +1960,21 @@ func serialize_state() -> Dictionary:
 		"steel": steel,
 		"relics": relics,
 		"furnace_tier": furnace_tier,
+		"titan_tier": titan_tier,
 		"unlocked_floors": unlocked_floors,
 		"active_floor": active_floor,
 		"worker_count": worker_count,
 		"civilian_count": civilian_count,
+		"weapon_operators": {
+			"main_cannon_hp": main_cannon_op_hp,
+			"main_cannon_alive": main_cannon_op_alive,
+			"main_cannon_replace_timer": main_cannon_op_replace_timer,
+			"main_cannon_is_hero": main_cannon_is_hero,
+			"harpoon_hp": harpoon_op_hp,
+			"harpoon_alive": harpoon_op_alive,
+			"harpoon_replace_timer": harpoon_op_replace_timer,
+			"harpoon_is_hero": harpoon_is_hero,
+		},
 		"storage_caps": {
 			"lumber": max_lumber,
 			"planks": max_planks,
@@ -1932,6 +2063,7 @@ func restore_state(data: Dictionary) -> void:
 
 	var max_f: int = maxi(1, _expansion_floors.size())
 	unlocked_floors = clampi(int(data.get("unlocked_floors", 1)), 1, max_f)
+	titan_tier = clampi(int(data.get("titan_tier", unlocked_floors)), 1, 5)
 	var saved_tier: int = clampi(int(data.get("furnace_tier", 1)), 1, get_max_furnace_tier())
 	apply_furnace_tier(saved_tier, false)
 	unlocked_floors = clampi(maxi(unlocked_floors, saved_tier), 1, max_f)
@@ -1942,6 +2074,19 @@ func restore_state(data: Dictionary) -> void:
 	furnace_max_hp = maxi(1, int(data.get("furnace_max_hp", furnace_max_hp)))
 	furnace_hp = clampi(int(data.get("furnace_hp", furnace_max_hp)), 0, furnace_max_hp)
 	_furnace_hit_flash = 0.0
+
+	var ops_raw: Variant = data.get("weapon_operators", {})
+	var ops: Dictionary = ops_raw if ops_raw is Dictionary else {}
+	main_cannon_op_hp = clampi(int(ops.get("main_cannon_hp", main_cannon_op_max_hp)), 0, main_cannon_op_max_hp)
+	main_cannon_op_alive = bool(ops.get("main_cannon_alive", main_cannon_op_hp > 0))
+	main_cannon_op_replace_timer = maxf(0.0, float(ops.get("main_cannon_replace_timer", 0.0)))
+	main_cannon_is_hero = bool(ops.get("main_cannon_is_hero", false))
+	harpoon_op_hp = clampi(int(ops.get("harpoon_hp", harpoon_op_max_hp)), 0, harpoon_op_max_hp)
+	harpoon_op_alive = bool(ops.get("harpoon_alive", harpoon_op_hp > 0))
+	harpoon_op_replace_timer = maxf(0.0, float(ops.get("harpoon_replace_timer", 0.0)))
+	harpoon_is_hero = bool(ops.get("harpoon_is_hero", false))
+	is_ram_charging = false
+	_ram_timer = 0.0
 
 	is_marching = bool(data.get("is_marching", false))
 	var tgt_raw: Variant = data.get("target_position", [position.x, position.y])
@@ -2209,12 +2354,321 @@ func raise_anchor() -> void:
 		worker.cancel_and_recall()
 
 
+func get_collision_radii(hull_scale: float = 0.86, leg_margin: float = 48.0) -> Vector2:
+	var ext: Vector2 = get_hull_half_extents()
+	return Vector2(
+		ext.x * hull_scale + leg_margin,
+		ext.y * hull_scale + leg_margin * 0.55
+	)
+
+
+func get_main_cannon_local_pos() -> Vector2:
+	var ext: Vector2 = get_hull_half_extents()
+	return Vector2(ext.x * 0.42, deck_elevation_y - _get_hull_bob() - ext.y * 0.40)
+
+
+func get_harpoon_mount_local_pos() -> Vector2:
+	var ext: Vector2 = get_hull_half_extents()
+	return Vector2(ext.x * 0.48, deck_elevation_y - _get_hull_bob() + ext.y * 0.36)
+
+
+func get_main_cannon_world_pos() -> Vector2:
+	return to_global(get_main_cannon_local_pos())
+
+
+func get_harpoon_mount_world_pos() -> Vector2:
+	return to_global(get_harpoon_mount_local_pos())
+
+
+func is_main_cannon_manned() -> bool:
+	return main_cannon_op_alive
+
+
+func is_harpoon_manned() -> bool:
+	return harpoon_op_alive
+
+
+func get_ram_cooldown() -> float:
+	return _ram_cooldown
+
+
+func can_start_ram_charge() -> bool:
+	if is_ram_charging or _ram_cooldown > 0.0 or anchor_state != AnchorState.RAISED or is_grappled:
+		return false
+	var ram_raw: Variant = _weapons_cfg.get("ram_charge", {})
+	var ram_cfg: Dictionary = ram_raw if ram_raw is Dictionary else {}
+	var cost: float = float(ram_cfg.get("coal_cost", 12.0))
+	return coal >= cost
+
+
+func start_ram_charge(dir: Vector2) -> bool:
+	if not can_start_ram_charge():
+		return false
+	var ram_raw: Variant = _weapons_cfg.get("ram_charge", {})
+	var ram_cfg: Dictionary = ram_raw if ram_raw is Dictionary else {}
+	var cost: float = float(ram_cfg.get("coal_cost", 12.0))
+	coal = maxf(0.0, coal - cost)
+	coal_changed.emit(coal, max_coal)
+
+	_ram_dir = dir.normalized() if dir.length_squared() > 0.001 else Vector2.RIGHT
+	_move_dir = _ram_dir
+	is_ram_charging = true
+	is_marching = false
+	_ram_timer = maxf(0.4, float(ram_cfg.get("duration_sec", 1.25)))
+	_ram_cooldown = maxf(3.0, float(ram_cfg.get("cooldown_sec", 11.0)))
+	_ram_speed_mult = maxf(1.5, float(ram_cfg.get("speed_multiplier", 2.65)))
+	_ram_hit_enemy = false
+	_ram_hit_fortress = false
+	AudioManager.play_sfx("anchor_slam")
+	queue_redraw()
+	return true
+
+
+func resolve_titan_collision(other_titan: EnemyTitan) -> Dictionary:
+	var res: Dictionary = {
+		"collided": false,
+		"impact_pos": Vector2.ZERO,
+		"ram_hit": false,
+		"sep_normal": Vector2.RIGHT,
+	}
+	if other_titan == null or not is_instance_valid(other_titan):
+		return res
+
+	var col_raw: Variant = _weapons_cfg.get("titan_collision", {})
+	var col_cfg: Dictionary = col_raw if col_raw is Dictionary else {}
+	var hull_scale: float = clampf(float(col_cfg.get("hull_scale", 0.86)), 0.5, 1.1)
+	var leg_margin: float = maxf(10.0, float(col_cfg.get("leg_margin_px", 48.0)))
+	var min_gap: float = maxf(0.0, float(col_cfg.get("min_contact_gap_px", 22.0)))
+
+	var r_a: Vector2 = get_collision_radii(hull_scale, leg_margin)
+	var r_b: Vector2 = other_titan.get_collision_radii(hull_scale, leg_margin)
+	var sum_rx: float = maxf(60.0, r_a.x + r_b.x + min_gap)
+	var sum_ry: float = maxf(40.0, r_a.y + r_b.y + min_gap * 0.55)
+
+	var delta_pos: Vector2 = other_titan.global_position - global_position
+	var nx: float = delta_pos.x / sum_rx
+	var ny: float = delta_pos.y / sum_ry
+	var norm_dist: float = sqrt(nx * nx + ny * ny)
+
+	if norm_dist >= 1.0:
+		return res
+
+	# Solid hull & leg collision: push apart smoothly, slide tangentially, and never overlap!
+	var dir_norm: Vector2 = delta_pos.normalized() if delta_pos.length_squared() > 1.0 else Vector2.RIGHT
+	var safe_norm: float = maxf(0.001, norm_dist)
+	var target_delta := Vector2((delta_pos.x / safe_norm), (delta_pos.y / safe_norm))
+	var push_vec: Vector2 = target_delta - delta_pos
+
+	var player_weight: float = 0.0 if (anchor_state != AnchorState.RAISED) else (0.28 if is_ram_charging else 0.45)
+	var enemy_weight: float = 1.0 - player_weight
+
+	global_position = clamp_walk_target(global_position - push_vec * player_weight)
+	other_titan.global_position += push_vec * enemy_weight
+
+	# Stop head-on player march into the rival hull while allowing clean tangential sliding
+	if is_marching:
+		var to_tgt: Vector2 = target_position - position
+		if to_tgt.dot(dir_norm) > 0.0:
+			var slide_fric: float = clampf(float(col_cfg.get("slide_friction", 0.55)), 0.1, 0.95)
+			var tangent := Vector2(-dir_norm.y, dir_norm.x)
+			var tang_comp: float = to_tgt.dot(tangent) * slide_fric
+			if absf(tang_comp) < 42.0:
+				is_marching = false
+				target_position = position
+				movement_halted.emit()
+			else:
+				target_position = clamp_walk_target(position + tangent * tang_comp)
+
+	var impact_world: Vector2 = global_position.lerp(other_titan.global_position, 0.52)
+	res["collided"] = true
+	res["impact_pos"] = impact_world
+	res["sep_normal"] = dir_norm
+
+	if is_ram_charging and not _ram_hit_enemy and _ram_impact_cooldown <= 0.0:
+		_ram_hit_enemy = true
+		_ram_impact_cooldown = maxf(0.3, float(col_cfg.get("ram_impact_cooldown_sec", 0.85)))
+		is_ram_charging = false
+		_ram_timer = 0.0
+		res["ram_hit"] = true
+
+	queue_redraw()
+	return res
+
+
+func find_exposed_weapon_operator(from_world: Vector2) -> Dictionary:
+	var candidates: Array[Dictionary] = []
+	if main_cannon_op_alive:
+		candidates.append({ "weapon_id": "main_cannon", "world_pos": get_main_cannon_world_pos() })
+	if harpoon_op_alive:
+		candidates.append({ "weapon_id": "twin_harpoons", "world_pos": get_harpoon_mount_world_pos() })
+	if candidates.is_empty():
+		return {}
+	var best: Dictionary = candidates[0]
+	var best_d2: float = from_world.distance_squared_to(best["world_pos"] as Vector2)
+	for i in range(1, candidates.size()):
+		var d2: float = from_world.distance_squared_to(candidates[i]["world_pos"] as Vector2)
+		if d2 < best_d2:
+			best_d2 = d2
+			best = candidates[i]
+	return best
+
+
+func damage_weapon_operator(weapon_id: String, dmg: int, vfx: CombatVfxLayer = null) -> bool:
+	if dmg <= 0:
+		return false
+	if weapon_id == "main_cannon" and main_cannon_op_alive:
+		main_cannon_op_hp = maxi(0, main_cannon_op_hp - dmg)
+		if vfx != null and is_instance_valid(vfx):
+			vfx.spawn_damage_tick(get_main_cannon_world_pos(), dmg, Color("#E07A5F"), main_cannon_op_hp <= 0)
+		if main_cannon_op_hp <= 0:
+			main_cannon_op_alive = false
+			main_cannon_op_replace_timer = main_cannon_op_replace_sec
+			weapon_operator_changed.emit("main_cannon", false)
+			queue_redraw()
+			return true
+		queue_redraw()
+	elif weapon_id == "twin_harpoons" and harpoon_op_alive:
+		harpoon_op_hp = maxi(0, harpoon_op_hp - dmg)
+		if vfx != null and is_instance_valid(vfx):
+			vfx.spawn_damage_tick(get_harpoon_mount_world_pos(), dmg, Color("#E07A5F"), harpoon_op_hp <= 0)
+		if harpoon_op_hp <= 0:
+			harpoon_op_alive = false
+			harpoon_op_replace_timer = harpoon_op_replace_sec
+			weapon_operator_changed.emit("twin_harpoons", false)
+			queue_redraw()
+			return true
+		queue_redraw()
+	return false
+
+
+func tick_main_cannon(
+	delta: float,
+	enemy_titan: EnemyTitan,
+	enemy_fortress: EnemyFortress,
+	vfx: CombatVfxLayer,
+	damage_mult: float = 1.0
+) -> Dictionary:
+	var result: Dictionary = { "fired": false, "target_pos": Vector2.ZERO, "damage": 0, "shake": 0.0, "hit_stop": 0.0 }
+
+	# Aim twin harpoons visually toward any approaching enemy Titan
+	if harpoon_op_alive and enemy_titan != null and is_instance_valid(enemy_titan):
+		var h_dir: Vector2 = enemy_titan.get_deck_center_world() - get_harpoon_mount_world_pos()
+		harpoon_aim_angle = lerp_angle(harpoon_aim_angle, h_dir.angle(), clampf(delta * 6.0, 0.0, 1.0))
+
+	if not main_cannon_op_alive:
+		return result
+
+	if main_cannon_cooldown > 0.0:
+		main_cannon_cooldown = maxf(0.0, main_cannon_cooldown - delta)
+
+	var mc_raw: Variant = _weapons_cfg.get("main_cannon", {})
+	var mc_cfg: Dictionary = mc_raw if mc_raw is Dictionary else {}
+	var cannon_range: float = maxf(400.0, float(mc_cfg.get("range_px", 1420.0)))
+	var cannon_world: Vector2 = get_main_cannon_world_pos()
+
+	var target_kind: String = ""
+	var target_pos: Vector2 = Vector2.ZERO
+	var tower_idx: int = -1
+
+	if enemy_titan != null and is_instance_valid(enemy_titan) and enemy_titan.current_hp > 0:
+		var e_pos: Vector2 = enemy_titan.get_furnace_world_pos()
+		if cannon_world.distance_to(e_pos) <= cannon_range + enemy_titan.hull_half_width:
+			target_kind = "titan"
+			target_pos = e_pos
+
+	if target_kind.is_empty() and enemy_fortress != null and is_instance_valid(enemy_fortress) and not enemy_fortress.is_destroyed:
+		var live_tower: Dictionary = enemy_fortress.find_live_tower_target(cannon_world)
+		if not live_tower.is_empty():
+			var t_pos: Vector2 = live_tower["world_pos"] as Vector2
+			if cannon_world.distance_to(t_pos) <= cannon_range:
+				target_kind = "fortress_tower"
+				target_pos = t_pos
+				tower_idx = int(live_tower["index"])
+		if target_kind.is_empty():
+			var k_pos: Vector2 = enemy_fortress.get_keep_world_pos()
+			if cannon_world.distance_to(k_pos) <= cannon_range:
+				target_kind = "fortress_keep"
+				target_pos = k_pos
+
+	if target_kind.is_empty():
+		return result
+
+	var aim_vec: Vector2 = target_pos - cannon_world
+	main_cannon_aim_angle = lerp_angle(main_cannon_aim_angle, aim_vec.angle(), clampf(delta * 6.0, 0.0, 1.0))
+
+	var coal_cost: float = maxf(0.0, float(mc_cfg.get("coal_cost", 2.0)))
+	if main_cannon_cooldown > 0.0 or coal < coal_cost:
+		return result
+
+	coal = maxf(0.0, coal - coal_cost)
+	coal_changed.emit(coal, max_coal)
+	main_cannon_cooldown = maxf(1.0, float(mc_cfg.get("cooldown_sec", 3.1)))
+	main_cannon_recoil = float(mc_cfg.get("recoil_px", 15.0))
+	main_cannon_flash = 0.22
+
+	var base_dmg: float = float(mc_cfg.get("damage", 56))
+	if main_cannon_is_hero:
+		base_dmg *= float(mc_cfg.get("hero_damage_mult", 1.35))
+	base_dmg *= maxf(0.5, damage_mult)
+	if target_kind != "titan":
+		base_dmg *= float(mc_cfg.get("castle_damage_mult", 1.25))
+	var final_dmg: int = maxi(10, int(round(base_dmg)))
+
+	if target_kind == "titan":
+		enemy_titan.take_furnace_damage(final_dmg)
+	elif target_kind == "fortress_tower":
+		enemy_fortress.damage_tower(tower_idx, final_dmg, vfx)
+	elif target_kind == "fortress_keep":
+		enemy_fortress.take_keep_damage(final_dmg, vfx)
+
+	if vfx != null and is_instance_valid(vfx):
+		vfx.spawn_artillery_shell(cannon_world, target_pos, Color("#E8864A"), float(mc_cfg.get("arc_height_px", 105.0)))
+		if target_kind == "titan":
+			vfx.spawn_damage_tick(target_pos + Vector2(0.0, -34.0), final_dmg, Color("#F4EFE6"), true)
+		vfx.spawn_debris_burst(target_pos, 6, Color("#E8864A"), Color("#F4EFE6"))
+
+	AudioManager.play_sfx("breacher_blast")
+	queue_redraw()
+	result["fired"] = true
+	result["target_pos"] = target_pos
+	result["damage"] = final_dmg
+	result["shake"] = float(mc_cfg.get("shake_intensity", 8.0))
+	result["hit_stop"] = float(mc_cfg.get("hit_stop_sec", 0.04))
+	return result
+
+
 func _process(delta: float) -> void:
 	var needs_redraw: bool = false
 
 	if _furnace_hit_flash > 0.0:
 		_furnace_hit_flash = maxf(0.0, _furnace_hit_flash - delta)
 		needs_redraw = true
+	if _ram_cooldown > 0.0:
+		_ram_cooldown = maxf(0.0, _ram_cooldown - delta)
+	if _ram_impact_cooldown > 0.0:
+		_ram_impact_cooldown = maxf(0.0, _ram_impact_cooldown - delta)
+	if main_cannon_recoil > 0.1:
+		main_cannon_recoil = maxf(0.0, main_cannon_recoil - delta * 42.0)
+		needs_redraw = true
+	if main_cannon_flash > 0.0:
+		main_cannon_flash = maxf(0.0, main_cannon_flash - delta)
+		needs_redraw = true
+
+	# Crew replacement timers when Main Cannon or Twin Harpoons operator is killed
+	if not main_cannon_op_alive:
+		main_cannon_op_replace_timer = maxf(0.0, main_cannon_op_replace_timer - delta)
+		needs_redraw = true
+		if main_cannon_op_replace_timer <= 0.0:
+			main_cannon_op_alive = true
+			main_cannon_op_hp = main_cannon_op_max_hp
+			weapon_operator_changed.emit("main_cannon", true)
+	if not harpoon_op_alive:
+		harpoon_op_replace_timer = maxf(0.0, harpoon_op_replace_timer - delta)
+		needs_redraw = true
+		if harpoon_op_replace_timer <= 0.0:
+			harpoon_op_alive = true
+			harpoon_op_hp = harpoon_op_max_hp
+			weapon_operator_changed.emit("twin_harpoons", true)
 
 	# Crew Food hunger drain, Morale update, and Worker speed modifier
 	if hunger_drain_per_sec > 0.0:
@@ -2258,8 +2712,26 @@ func _process(delta: float) -> void:
 		var t_info: Dictionary = _forest_ground.get_terrain_info_at(global_position)
 		current_terrain_type = str(t_info.get("type", "open"))
 
-	# Titan marching & Coal fuel burn (applying tactical terrain & imbalance speed modifiers)
-	if is_marching:
+	# Titan Ram Charge surge or normal marching & Coal fuel burn
+	if is_ram_charging:
+		_ram_timer -= delta
+		var ram_speed: float = move_speed * _ram_speed_mult * terrain_speed_multiplier
+		position = clamp_walk_target(position + _ram_dir * ram_speed * delta)
+		target_position = position
+		_walk_phase = fmod(_walk_phase + leg_cycle_speed * 2.1 * delta, TAU)
+		var step_half_ram: int = int(floor(_walk_phase / PI))
+		if step_half_ram != _last_step_half:
+			_last_step_half = step_half_ram
+			AudioManager.play_sfx("leg_step")
+			footstep_landed.emit(
+				global_position + Vector2(-leg_spread_x * 0.8, leg_drop_y * 0.42),
+				global_position + Vector2(leg_spread_x * 0.8, leg_drop_y * 0.42)
+			)
+		_walk_blend = 1.0
+		needs_redraw = true
+		if _ram_timer <= 0.0:
+			is_ram_charging = false
+	elif is_marching:
 		var to_target: Vector2 = target_position - position
 		var dist: float = to_target.length()
 		var current_speed: float = maxf(20.0, get_effective_move_speed())
@@ -2313,6 +2785,10 @@ func _process(delta: float) -> void:
 			if step_half != _last_step_half:
 				_last_step_half = step_half
 				AudioManager.play_sfx("leg_step")
+				footstep_landed.emit(
+					global_position + Vector2(-leg_spread_x * 0.8, leg_drop_y * 0.42),
+					global_position + Vector2(leg_spread_x * 0.8, leg_drop_y * 0.42)
+				)
 			_walk_blend = minf(1.0, _walk_blend + delta * 6.0)
 			needs_redraw = true
 	elif _walk_blend > 0.0:
@@ -2322,7 +2798,7 @@ func _process(delta: float) -> void:
 	if coal > low_coal_threshold + 5.0:
 		_low_coal_notified = false
 
-	AudioManager.set_titan_marching(is_marching)
+	AudioManager.set_titan_marching(is_marching or is_ram_charging)
 
 	# Terrain Anchor & Boarding Ramp deploy/retract state machine
 	if anchor_state == AnchorState.DROPPING:
@@ -2601,6 +3077,120 @@ func _draw() -> void:
 
 	# Player Heart Furnace bastion mounted at the North stern rim
 	_draw_player_heart_furnace(top_pt)
+
+	# Step 1: Visible Main Cannon & Twin Harpoons with live crew operators + Ram Prow glow
+	_draw_main_cannon_mount(get_main_cannon_local_pos())
+	_draw_twin_harpoon_mount(get_harpoon_mount_local_pos())
+	if is_ram_charging:
+		_draw_ram_prow_glow(right_pt, bottom_pt, top_pt)
+
+
+func _draw_ram_prow_glow(right_pt: Vector2, bottom_pt: Vector2, top_pt: Vector2) -> void:
+	var prow_col := Color("#E87A3E", 0.92)
+	var prow_hot := Color("#F4EFE6", 0.95)
+	var tip: Vector2 = right_pt + _ram_dir * 42.0
+	var side_a: Vector2 = right_pt.lerp(top_pt, 0.24)
+	var side_b: Vector2 = right_pt.lerp(bottom_pt, 0.24)
+	var wedge := PackedVector2Array([side_a, tip, side_b])
+	draw_colored_polygon(wedge, Color(prow_col.r, prow_col.g, prow_col.b, 0.36))
+	draw_polyline(PackedVector2Array([side_a, tip, side_b]), prow_col, 4.5, true)
+	draw_line(right_pt, tip, prow_hot, 3.0, true)
+
+
+func _draw_crew_operator(op_pos: Vector2, alive: bool, hp: int, max_hp_val: int, replace_timer: float, replace_sec: float, is_hero_op: bool, accent_col: Color) -> void:
+	var font: Font = ThemeDB.fallback_font
+	if alive:
+		# Articulated armored crew gunner/operator figure
+		draw_circle(op_pos + Vector2(0.0, 4.0), 8.0, Color("#0B0C0E", 0.45))
+		draw_rect(Rect2(op_pos + Vector2(-6.0, -14.0), Vector2(12.0, 14.0)), Color("#242A34"))
+		draw_rect(Rect2(op_pos + Vector2(-6.0, -14.0), Vector2(12.0, 14.0)), accent_col if is_hero_op else Color("#F4EFE6"), false, 1.5)
+		draw_circle(op_pos + Vector2(0.0, -19.0), 5.2, Color("#F4EFE6"))
+		draw_arc(op_pos + Vector2(0.0, -19.0), 5.2, 0.0, TAU, 12, Color("#C88A6B"), 1.6, true)
+		# Compact operator HP bar when damaged
+		if hp < max_hp_val:
+			var bw: float = 34.0
+			var bp: Vector2 = op_pos + Vector2(-bw * 0.5, -31.0)
+			draw_rect(Rect2(bp, Vector2(bw, 5.0)), Color("#141518", 0.92))
+			var frac: float = clampf(float(hp) / float(maxi(1, max_hp_val)), 0.0, 1.0)
+			draw_rect(Rect2(bp + Vector2(1.0, 1.0), Vector2((bw - 2.0) * frac, 3.0)), Color("#C88A6B"))
+	else:
+		# Weapon paused while replacement crew member runs over!
+		var pct: float = 1.0 - clampf(replace_timer / maxf(0.1, replace_sec), 0.0, 1.0)
+		var bw: float = 54.0
+		var bp: Vector2 = op_pos + Vector2(-bw * 0.5, -24.0)
+		draw_rect(Rect2(bp, Vector2(bw, 7.0)), Color("#141518", 0.94))
+		draw_rect(Rect2(bp + Vector2(1.0, 1.0), Vector2((bw - 2.0) * pct, 5.0)), Color("#E07A5F"))
+		draw_rect(Rect2(bp, Vector2(bw, 7.0)), Color("#F4EFE6", 0.8), false, 1.0)
+		if font != null:
+			draw_string(font, op_pos + Vector2(-42.0, -28.0), "NO CREW", HORIZONTAL_ALIGNMENT_CENTER, 84.0, 11, Color("#E07A5F"))
+
+
+func _draw_main_cannon_mount(mount_pos: Vector2) -> void:
+	var fwd := Vector2(cos(main_cannon_aim_angle), sin(main_cannon_aim_angle))
+	var perp := Vector2(-fwd.y, fwd.x)
+	var recoil_vec: Vector2 = -fwd * main_cannon_recoil
+
+	# Armored swivel barbette ring
+	draw_circle(mount_pos, 26.0, Color("#1F232B"))
+	draw_arc(mount_pos, 26.0, 0.0, TAU, 20, Color("#C88A6B"), 2.4, true)
+	draw_arc(mount_pos, 18.0, 0.0, TAU, 16, Color("#F4EFE6", 0.65), 1.4, true)
+
+	# Heavy long-barrel Main Cannon with recoil kick
+	var breech: Vector2 = mount_pos - fwd * 8.0 + recoil_vec
+	var muzzle: Vector2 = mount_pos + fwd * 44.0 + recoil_vec
+	draw_line(breech, muzzle, Color("#141518"), 13.0, true)
+	draw_line(breech, muzzle, Color("#353C4A"), 9.0, true)
+	draw_line(breech + perp * 2.5, muzzle + perp * 2.5, Color("#F4EFE6", 0.72), 1.6, true)
+	draw_circle(muzzle, 5.2, Color("#C88A6B"))
+
+	if main_cannon_flash > 0.0:
+		draw_circle(muzzle + fwd * 10.0, 14.0, Color("#E8864A", 0.85))
+		draw_circle(muzzle + fwd * 10.0, 7.0, Color("#F4EFE6", 0.95))
+
+	# Visible Gunner stationed right beside the cannon breech
+	var gunner_pos: Vector2 = mount_pos - fwd * 16.0 - perp * 14.0
+	_draw_crew_operator(
+		gunner_pos,
+		main_cannon_op_alive,
+		main_cannon_op_hp,
+		main_cannon_op_max_hp,
+		main_cannon_op_replace_timer,
+		main_cannon_op_replace_sec,
+		main_cannon_is_hero,
+		Color("#E8864A")
+	)
+
+
+func _draw_twin_harpoon_mount(mount_pos: Vector2) -> void:
+	var fwd := Vector2(cos(harpoon_aim_angle), sin(harpoon_aim_angle))
+	var perp := Vector2(-fwd.y, fwd.x)
+
+	# Twin Harpoon swivel winches & steel frame
+	draw_circle(mount_pos, 22.0, Color("#1D2129"))
+	draw_arc(mount_pos, 22.0, 0.0, TAU, 18, Color("#C88A6B"), 2.0, true)
+	for rail_side in [-7.5, 7.5]:
+		var r_start: Vector2 = mount_pos + perp * rail_side - fwd * 6.0
+		var r_end: Vector2 = mount_pos + perp * rail_side + fwd * 32.0
+		draw_line(r_start, r_end, Color("#141518"), 6.0, true)
+		draw_line(r_start, r_end, Color("#C88A6B"), 2.4, true)
+		# Barbed steel harpoon spear tip
+		var tip: Vector2 = r_end + fwd * 8.0
+		draw_line(r_end, tip, Color("#F4EFE6"), 2.2, true)
+		draw_line(tip, r_end + perp * 4.0, Color("#F4EFE6"), 1.5, true)
+		draw_line(tip, r_end - perp * 4.0, Color("#F4EFE6"), 1.5, true)
+
+	# Visible Harpoon Operator standing at the winch controls
+	var op_pos: Vector2 = mount_pos - fwd * 16.0 + perp * 12.0
+	_draw_crew_operator(
+		op_pos,
+		harpoon_op_alive,
+		harpoon_op_hp,
+		harpoon_op_max_hp,
+		harpoon_op_replace_timer,
+		harpoon_op_replace_sec,
+		harpoon_is_hero,
+		Color("#5CCCE8")
+	)
 
 
 func _draw_player_heart_furnace(top_pt: Vector2) -> void:

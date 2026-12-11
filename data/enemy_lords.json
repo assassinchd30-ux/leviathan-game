@@ -1,0 +1,58 @@
+{
+  "version": 1,
+  "default_economy": {
+    "starting_stockpile": { "wood": 40, "stone": 25, "iron": 15, "coal": 50, "food": 40 },
+    "worker_count": 4,
+    "worker_gather_rate_per_sec": { "wood": 1.6, "stone": 1.2, "iron": 0.9, "coal": 1.4, "food": 1.5 },
+    "build_order": ["barracks", "forge", "watchtower", "siege_yard"],
+    "attack_army_threshold": 6,
+    "aggression": 0.55,
+    "reinforce_cooldown_sec": 14.0
+  },
+  "lords": {
+    "warden_thorn": {
+      "name": "Warden Thorn",
+      "faction": "timber_wardens",
+      "biome": "timber_forest",
+      "preferred_titan": "fast_hunter",
+      "gather_mult": 0.9,
+      "attack_army_threshold": 5,
+      "aggression": 0.45,
+      "build_order": ["barracks", "archery_post", "watchtower"],
+      "army_mix": ["vanguard", "rifleman", "rifleman", "vanguard"]
+    },
+    "ash_magnate_kors": {
+      "name": "Ash Magnate Kors",
+      "faction": "cinder_guild",
+      "biome": "cinder_ridge",
+      "preferred_titan": "long_range_artillery",
+      "gather_mult": 1.15,
+      "attack_army_threshold": 7,
+      "aggression": 0.65,
+      "build_order": ["forge", "barracks", "mortar_tower", "siege_yard"],
+      "army_mix": ["vanguard", "bulwark", "rifleman", "breacher"]
+    },
+    "iron_thane_vork": {
+      "name": "Iron Thane Vork",
+      "faction": "ironclad_clan",
+      "biome": "iron_wastes",
+      "preferred_titan": "armored_fortress",
+      "gather_mult": 1.35,
+      "attack_army_threshold": 9,
+      "aggression": 0.80,
+      "build_order": ["forge", "barracks", "cannon_bastion", "siege_yard"],
+      "army_mix": ["bulwark", "breacher", "harpooner", "rifleman", "breacher"]
+    },
+    "storm_archon_vel": {
+      "name": "Storm Archon Vel",
+      "faction": "storm_spire",
+      "biome": "silver_peaks",
+      "preferred_titan": "stealth_ambusher",
+      "gather_mult": 1.50,
+      "attack_army_threshold": 10,
+      "aggression": 0.88,
+      "build_order": ["barracks", "glider_roost", "forge", "flak_tower"],
+      "army_mix": ["sky_drifter", "harpooner", "rifleman", "bulwark"]
+    }
+  }
+}

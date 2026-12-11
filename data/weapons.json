@@ -1,0 +1,109 @@
+{
+  "version": 1,
+  "titan_collision": {
+    "hull_scale": 0.86,
+    "leg_margin_px": 48.0,
+    "push_stiffness": 1.0,
+    "slide_friction": 0.55,
+    "min_contact_gap_px": 22.0,
+    "ram_impact_cooldown_sec": 0.85
+  },
+  "main_cannon": {
+    "name": "Main Cannon",
+    "category": "attack",
+    "damage": 56,
+    "castle_damage_mult": 1.25,
+    "range_px": 1420.0,
+    "cooldown_sec": 3.1,
+    "coal_cost": 2.0,
+    "operator_hp": 115,
+    "operator_replace_sec": 6.5,
+    "hero_damage_mult": 1.35,
+    "recoil_px": 15.0,
+    "shake_intensity": 8.0,
+    "hit_stop_sec": 0.04,
+    "arc_height_px": 105.0
+  },
+  "twin_harpoons": {
+    "name": "Twin Harpoons",
+    "category": "attack",
+    "range_px": 700.0,
+    "operator_hp": 105,
+    "operator_replace_sec": 6.0,
+    "lock_slowmo_scale": 0.35,
+    "lock_slowmo_duration_sec": 0.48,
+    "lock_shake_intensity": 10.5,
+    "hero_reload_mult": 0.78
+  },
+  "ram_charge": {
+    "name": "Ram Charge",
+    "category": "attack",
+    "coal_cost": 12.0,
+    "cooldown_sec": 11.0,
+    "duration_sec": 1.25,
+    "speed_multiplier": 2.65,
+    "impact_damage": 170,
+    "castle_damage": 150,
+    "knockback_px": 185.0,
+    "hit_stop_sec": 0.085,
+    "shake_intensity": 18.0,
+    "debris_count": 14
+  },
+  "harpoon_yank": {
+    "name": "Harpoon Yank",
+    "category": "attack",
+    "coal_cost": 7.0,
+    "cooldown_sec": 8.5,
+    "pull_distance_px": 210.0,
+    "hull_damage": 92,
+    "stun_duration_sec": 2.2,
+    "hit_stop_sec": 0.065,
+    "shake_intensity": 13.5,
+    "sparks_count": 12
+  },
+  "chain_cannons": {
+    "name": "Chain Cannons",
+    "category": "attack",
+    "unlock_mission": 3,
+    "damage": 24,
+    "burst_count": 3,
+    "range_px": 920.0,
+    "cooldown_sec": 2.4,
+    "coal_cost": 1.5
+  },
+  "ballistae": {
+    "name": "Heavy Ballistae",
+    "category": "attack",
+    "unlock_mission": 4,
+    "damage": 44,
+    "part_bonus_mult": 1.5,
+    "range_px": 1180.0,
+    "cooldown_sec": 3.4,
+    "steel_cost": 1
+  },
+  "heart_surge": {
+    "name": "Heart Surge",
+    "category": "titan_actions",
+    "min_coal_ratio": 0.80,
+    "duration_sec": 8.0,
+    "cooldown_sec": 30.0,
+    "cannon_damage_mult": 1.55,
+    "leg_speed_mult": 1.45,
+    "overheat_duration_sec": 5.0,
+    "overheat_speed_mult": 0.65
+  },
+  "hit_feel": {
+    "footstep_dust_count": 4,
+    "footstep_shake": 2.2,
+    "big_hit_threshold": 45,
+    "big_hit_stop_sec": 0.045,
+    "kill_streak_window_sec": 8.0,
+    "kill_streak_tiers": [
+      { "kills": 2, "dmg_bonus": 0.10, "morale_bonus": 2.0, "coal_bonus": 3.0, "label": "DOUBLE KILL (+10% DMG)" },
+      { "kills": 3, "dmg_bonus": 0.20, "morale_bonus": 4.0, "coal_bonus": 6.0, "label": "TRIPLE STREAK (+20% DMG)" },
+      { "kills": 5, "dmg_bonus": 0.35, "morale_bonus": 7.0, "coal_bonus": 10.0, "label": "UNSTOPPABLE! (+35% DMG)" }
+    ],
+    "last_stand_hp_ratio": 0.30,
+    "last_stand_dmg_bonus": 0.25
+  }
+}

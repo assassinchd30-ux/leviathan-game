@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "base_map": {
+    "width": 4400,
+    "height": 2800,
+    "resource_nodes": 24,
+    "rival_cities": 1,
+    "rival_titans": 1,
+    "enemy_lords": 1
+  },
+  "growth_per_mission": {
+    "width_step": 220,
+    "height_step": 140,
+    "max_width": 8400,
+    "max_height": 5400,
+    "resource_nodes_step": 3,
+    "rival_cities_every_n_missions": 4,
+    "rival_titans_every_n_missions": 3
+  },
+  "chapter_presets": [
+    { "chapter": 1, "biome": "timber_forest", "width": 4400, "height": 2800, "resource_nodes": 26, "rival_cities": 1, "rival_titans": 1, "multi_lord_war": false },
+    { "chapter": 2, "biome": "cinder_ridge", "width": 5000, "height": 3200, "resource_nodes": 30, "rival_cities": 1, "rival_titans": 2, "multi_lord_war": false },
+    { "chapter": 3, "biome": "iron_wastes", "width": 5600, "height": 3600, "resource_nodes": 34, "rival_cities": 2, "rival_titans": 2, "multi_lord_war": true },
+    { "chapter": 4, "biome": "silver_peaks", "width": 6200, "height": 4000, "resource_nodes": 38, "rival_cities": 2, "rival_titans": 3, "multi_lord_war": true },
+    { "chapter": 5, "biome": "ash_desert", "width": 6800, "height": 4400, "resource_nodes": 40, "rival_cities": 3, "rival_titans": 3, "multi_lord_war": true },
+    { "chapter": 6, "biome": "glacial_ridge", "width": 7600, "height": 4800, "resource_nodes": 44, "rival_cities": 3, "rival_titans": 4, "multi_lord_war": true }
+  ]
+}

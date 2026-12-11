@@ -1,0 +1,78 @@
+{
+  "version": 1,
+  "stages": [
+    {
+      "id": "easy",
+      "label": "Easy & Teaching",
+      "min_mission": 1,
+      "max_mission": 3,
+      "enemy_speed_mult": 0.85,
+      "enemy_buildup_mult": 1.35,
+      "free_repairs": true,
+      "auto_checkpoint_enabled": true,
+      "hero_can_be_wounded": false,
+      "hero_permadeath": false,
+      "attack_directions": 1,
+      "lyra_hint_frequency": "high"
+    },
+    {
+      "id": "fair",
+      "label": "Fair Challenge",
+      "min_mission": 4,
+      "max_mission": 8,
+      "enemy_speed_mult": 1.0,
+      "enemy_buildup_mult": 1.0,
+      "free_repairs": false,
+      "auto_checkpoint_enabled": false,
+      "hero_can_be_wounded": false,
+      "hero_permadeath": false,
+      "attack_directions": 2,
+      "lyra_hint_frequency": "normal"
+    },
+    {
+      "id": "hard",
+      "label": "Hard",
+      "min_mission": 9,
+      "max_mission": 14,
+      "enemy_speed_mult": 1.15,
+      "enemy_buildup_mult": 0.82,
+      "free_repairs": false,
+      "auto_checkpoint_enabled": false,
+      "hero_can_be_wounded": true,
+      "hero_permadeath": false,
+      "attack_directions": 2,
+      "lyra_hint_frequency": "low"
+    },
+    {
+      "id": "hardcore",
+      "label": "Hardcore",
+      "min_mission": 15,
+      "max_mission": 99,
+      "enemy_speed_mult": 1.28,
+      "enemy_buildup_mult": 0.68,
+      "free_repairs": false,
+      "auto_checkpoint_enabled": false,
+      "hero_can_be_wounded": true,
+      "hero_permadeath": true,
+      "attack_directions": 3,
+      "lyra_hint_frequency": "minimal"
+    }
+  ],
+  "scaling": {
+    "per_mission_hp_step": 0.14,
+    "per_mission_damage_step": 0.10,
+    "per_mission_numbers_step": 0.08,
+    "per_mission_speed_step": 0.03,
+    "per_mission_economy_step": 0.10,
+    "chapter_jump_hp_bonus": 0.25,
+    "chapter_jump_damage_bonus": 0.18,
+    "chapter_jump_economy_bonus": 0.20,
+    "ai_level_min": 1,
+    "ai_level_max": 10
+  },
+  "failure_rule": {
+    "restart_mission_on_furnace_loss": true,
+    "manual_and_quicksave_always_allowed": true,
+    "prompt_save_before_boss": true
+  }
+}

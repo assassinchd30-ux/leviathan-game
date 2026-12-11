@@ -33,6 +33,12 @@ var is_sally_raider: bool = false
 var cover_bonus: float = 0.0
 var elevation_bonus: float = 0.0
 var stun_timer: float = 0.0
+var streak_damage_bonus: float = 0.0
+var kill_count: int = 0
+var is_hero: bool = false
+var hero_name: String = ""
+var hero_trait: String = ""
+var hero_level: int = 1
 
 var _step_phase: float = 0.0
 var _attack_timer: float = 0.0
@@ -375,6 +381,17 @@ func _perform_attack(
 	if (role == "ranged" or role == "harpooner") and elevation_bonus > 0.01:
 		dmg = int(round(float(dmg) * (1.0 + elevation_bonus)))
 
+	# Last-stand rage for wounded units (<=30% HP) + active Kill-Streak bonus
+	var hp_ratio: float = float(current_hp) / float(maxi(1, max_hp))
+	var bonus_mult: float = 1.0 + maxf(0.0, streak_damage_bonus)
+	if hp_ratio <= 0.30:
+		bonus_mult += 0.25
+		heavy = true
+	if is_hero:
+		bonus_mult += 0.10 * float(maxi(0, hero_level - 1))
+	if bonus_mult > 1.001:
+		dmg = maxi(1, int(round(float(dmg) * bonus_mult)))
+
 	if role == "ranged":
 		AudioManager.play_sfx("rifle_shot")
 	elif role == "harpooner":
@@ -413,7 +430,10 @@ func _perform_attack(
 				target_unit.global_position += (pull_vec / pull_dist) * yank
 			if stun_duration_sec > 0.0:
 				target_unit.apply_stun(stun_duration_sec)
+		var was_alive: bool = not target_unit.is_dead
 		target_unit.take_damage(dmg, vfx if vfx_ok else null, target_allies)
+		if was_alive and target_unit.is_dead:
+			kill_count += 1
 
 
 func _draw() -> void:

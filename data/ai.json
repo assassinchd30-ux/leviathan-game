@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "levels": [
+    { "level": 1, "targets_weakest_side": false, "counter_weapons": false, "feint_chance": 0.0, "retreat_hp_ratio": 0.0, "scouts_player_layout": false, "priority_order": ["nearest_unit", "furnace"] },
+    { "level": 2, "targets_weakest_side": false, "counter_weapons": false, "feint_chance": 0.05, "retreat_hp_ratio": 0.0, "scouts_player_layout": false, "priority_order": ["nearest_unit", "buildings", "furnace"] },
+    { "level": 3, "targets_weakest_side": true, "counter_weapons": false, "feint_chance": 0.10, "retreat_hp_ratio": 0.15, "scouts_player_layout": false, "priority_order": ["sponsons", "buildings", "furnace"] },
+    { "level": 4, "targets_weakest_side": true, "counter_weapons": true, "feint_chance": 0.15, "retreat_hp_ratio": 0.20, "scouts_player_layout": false, "priority_order": ["sponsons", "boilers", "furnace"] },
+    { "level": 5, "targets_weakest_side": true, "counter_weapons": true, "feint_chance": 0.22, "retreat_hp_ratio": 0.24, "scouts_player_layout": false, "priority_order": ["boilers", "sponsons", "legs", "furnace"] },
+    { "level": 6, "targets_weakest_side": true, "counter_weapons": true, "feint_chance": 0.28, "retreat_hp_ratio": 0.28, "scouts_player_layout": false, "priority_order": ["boilers", "legs", "sponsons", "furnace"] },
+    { "level": 7, "targets_weakest_side": true, "counter_weapons": true, "feint_chance": 0.34, "retreat_hp_ratio": 0.30, "scouts_player_layout": true, "priority_order": ["boilers", "legs", "operators", "furnace"] },
+    { "level": 8, "targets_weakest_side": true, "counter_weapons": true, "feint_chance": 0.40, "retreat_hp_ratio": 0.32, "scouts_player_layout": true, "priority_order": ["operators", "boilers", "legs", "furnace"] },
+    { "level": 9, "targets_weakest_side": true, "counter_weapons": true, "feint_chance": 0.46, "retreat_hp_ratio": 0.35, "scouts_player_layout": true, "priority_order": ["operators", "boilers", "legs", "furnace"] },
+    { "level": 10, "targets_weakest_side": true, "counter_weapons": true, "feint_chance": 0.55, "retreat_hp_ratio": 0.38, "scouts_player_layout": true, "priority_order": ["operators", "boilers", "legs", "furnace"] }
+  ],
+  "weapon_counters": {
+    "sky_drifter": "flak",
+    "main_cannon": "bulwark_shields",
+    "ram_charge": "spiked_armor",
+    "twin_harpoons": "chain_cutters"
+  }
+}
