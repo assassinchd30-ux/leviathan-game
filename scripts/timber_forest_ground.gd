@@ -63,6 +63,9 @@ var _tree_spawns: Array[Dictionary] = []
 var _vein_spawns: Array[Dictionary] = []
 var _tree_clusters: Array[ForestTreeCluster] = []
 var _vein_nodes: Array[ResourceVeinNode] = []
+var _vein_obs: Array[int] = []
+var _rock_nodes: Dictionary = {}
+var _bushes: Array[Dictionary] = []
 var _active_outpost: CulturalOutpost = null
 var _active_outpost_cfg: Dictionary = {}
 var _active_outpost_local_pos: Vector2 = Vector2.ZERO
@@ -192,6 +195,13 @@ func load_sector(sector_index: int, ysort_parent: Node2D) -> Dictionary:
 		if is_instance_valid(vein):
 			vein.queue_free()
 	_vein_nodes.clear()
+	_vein_obs.clear()
+	for rk in _rock_nodes.keys():
+		var rinfo: Dictionary = _rock_nodes[rk] as Dictionary
+		var rprop: Variant = rinfo.get("prop", null)
+		if rprop is TerrainProp and is_instance_valid(rprop):
+			(rprop as TerrainProp).queue_free()
+	_rock_nodes.clear()
 
 	if _active_outpost != null and is_instance_valid(_active_outpost):
 		_active_outpost.queue_free()
@@ -230,6 +240,8 @@ func load_sector(sector_index: int, ysort_parent: Node2D) -> Dictionary:
 		_apply_palette(sec_colors)
 		_generate_layout(sec_cfg)
 
+	TerrainPhysics.clear()
+	TerrainPhysics.set_ground(self)
 	_spawn_sector_nodes(ysort_parent)
 	queue_redraw()
 	return get_current_sector_config()
@@ -287,6 +299,12 @@ func _spawn_sector_nodes(ysort_parent: Node2D) -> void:
 		ysort_parent.add_child(vein)
 		vein.setup(v_type, cfg)
 		_vein_nodes.append(vein)
+		var vk: Dictionary = TerrainPhysics.get_kind_cfg("vein")
+		var oid: int = TerrainPhysics.register("vein", vein.global_position, float(vk.get("rx", 44.0)), float(vk.get("ry", 24.0)))
+		vein.obstacle_id = oid
+		_vein_obs.append(oid)
+
+	_spawn_rock_props(ysort_parent)
 
 	if _has_active_outpost_pos and not _active_outpost_cfg.is_empty():
 		var outpost := CulturalOutpost.new()
@@ -417,6 +435,7 @@ func serialize_state() -> Dictionary:
 		"sector_index": current_sector_index,
 		"clusters": clusters_data,
 		"veins": veins_data,
+		"terrain": _serialize_terrain_damage(),
 	}
 
 
@@ -448,6 +467,10 @@ func restore_state(data: Dictionary, ysort_parent: Node2D) -> Dictionary:
 			vein.restore_yield(int(veins_arr[j]))
 		else:
 			vein.restore_yield(vein.max_yield)
+
+	var terrain_raw: Variant = data.get("terrain", {})
+	_restore_terrain_damage(terrain_raw as Dictionary if terrain_raw is Dictionary else {})
+	refresh_vein_solids()
 
 	return sec_cfg
 
@@ -550,7 +573,7 @@ func has_harvestable_nodes_in_range(origin_world: Vector2, max_radius: float) ->
 	return false
 
 
-func is_open_ground(world_pos: Vector2, tree_clearance: float = 68.0) -> bool:
+func is_open_ground(world_pos: Vector2, tree_clearance: float = 68.0, leg_spread: float = 140.0, leg_drop: float = 155.0) -> bool:
 	var local_pos: Vector2 = to_local(world_pos)
 	var half_w: float = map_width * 0.5
 	var half_h: float = map_height * 0.5
@@ -570,34 +593,42 @@ func is_open_ground(world_pos: Vector2, tree_clearance: float = 68.0) -> bool:
 	if local_pos.distance_to(gateway_local_pos) <= gateway_clearing_radius:
 		return true
 
-	for cluster in _tree_clusters:
-		if not is_instance_valid(cluster) or not cluster.has_harvestable_trees():
-			continue
-		var cluster_local: Vector2 = to_local(cluster.global_position)
-		if local_pos.distance_squared_to(cluster_local) > 220.0 * 220.0:
-			continue
-		for idx in range(cluster.get_tree_count()):
-			if not cluster.is_tree_harvestable(idx):
-				continue
-			var tree_local: Vector2 = to_local(cluster.get_tree_world_pos(idx))
-			var scale_f: float = cluster.get_tree_scale(idx)
-			var hit_rx: float = tree_clearance * scale_f
-			var hit_ry: float = hit_rx * 0.6
-			var dx: float = (local_pos.x - tree_local.x) / hit_rx
-			var dy: float = (local_pos.y - tree_local.y) / hit_ry
-			if (dx * dx + dy * dy) <= 1.0:
-				return false
+	var ti_cfg: Dictionary = TerrainPhysics.get_section("titan")
+	var crush_on: bool = bool(ti_cfg.get("crush_enabled", true))
 
-	for vein in _vein_nodes:
-		if not is_instance_valid(vein) or not vein.is_harvestable():
-			continue
-		var v_local: Vector2 = to_local(vein.global_position)
-		var dx: float = (local_pos.x - v_local.x) / 56.0
-		var dy: float = (local_pos.y - v_local.y) / 34.0
-		if (dx * dx + dy * dy) <= 1.0:
+	# When Titan legs can crush groves, trees no longer reject tap targets (legacy clearance only if crush is off)
+	if not crush_on:
+		for cluster in _tree_clusters:
+			if not is_instance_valid(cluster) or not cluster.has_harvestable_trees():
+				continue
+			var cluster_local: Vector2 = to_local(cluster.global_position)
+			if local_pos.distance_squared_to(cluster_local) > 220.0 * 220.0:
+				continue
+			for idx in range(cluster.get_tree_count()):
+				if not cluster.is_tree_harvestable(idx):
+					continue
+				var tree_local: Vector2 = to_local(cluster.get_tree_world_pos(idx))
+				var scale_f: float = cluster.get_tree_scale(idx)
+				var hit_rx: float = tree_clearance * scale_f
+				var hit_ry: float = hit_rx * 0.6
+				var dx: float = (local_pos.x - tree_local.x) / hit_rx
+				var dy: float = (local_pos.y - tree_local.y) / hit_ry
+				if (dx * dx + dy * dy) <= 1.0:
+					return false
+
+	# Boulders, cliffs and ore/coal veins are solid under the Titan's four feet
+	if bool(ti_cfg.get("tap_target_rejects_solids", true)):
+		refresh_vein_solids()
+		if TerrainPhysics.is_titan_blocked(world_pos, leg_spread, leg_drop):
 			return false
 
 	return true
+
+
+## True when the Titan's feet at `world_pos` would overlap a solid boulder, cliff or vein (used for UI feedback).
+func is_blocked_by_terrain_solid(world_pos: Vector2, leg_spread: float = 140.0, leg_drop: float = 155.0) -> bool:
+	refresh_vein_solids()
+	return TerrainPhysics.is_titan_blocked(world_pos, leg_spread, leg_drop)
 
 
 func _is_in_outpost_clearing(pos: Vector2) -> bool:
@@ -640,6 +671,7 @@ func get_terrain_info_at(world_pos: Vector2) -> Dictionary:
 				"speed_mult": float(sr_cfg.get("speed_multiplier", 1.15)),
 				"ranged_range_bonus": float(sr_cfg.get("ranged_range_bonus", 0.0)),
 				"ranged_dmg_bonus": float(sr_cfg.get("ranged_dmg_bonus", 0.0)),
+				"height_tier": 0,
 			}
 
 	# Priority 2: Highland Ridge / Rocky Mesa (+25% ranged range & damage elevation bonus)
@@ -663,6 +695,7 @@ func get_terrain_info_at(world_pos: Vector2) -> Dictionary:
 				"speed_mult": float(hr_cfg.get("speed_multiplier", 0.92)),
 				"ranged_range_bonus": float(hr_cfg.get("ranged_range_bonus", 0.25)),
 				"ranged_dmg_bonus": float(hr_cfg.get("ranged_dmg_bonus", 0.25)),
+				"height_tier": int(TerrainPhysics.get_section("elevation").get("highland_tier", 1)),
 			}
 
 	# Priority 3: Mud / Boglands (-30% Titan & troop speed + muddy trails)
@@ -686,6 +719,7 @@ func get_terrain_info_at(world_pos: Vector2) -> Dictionary:
 				"speed_mult": float(mb_cfg.get("speed_multiplier", 0.70)),
 				"ranged_range_bonus": float(mb_cfg.get("ranged_range_bonus", 0.0)),
 				"ranged_dmg_bonus": float(mb_cfg.get("ranged_dmg_bonus", 0.0)),
+				"height_tier": 0,
 			}
 
 	return {
@@ -694,6 +728,7 @@ func get_terrain_info_at(world_pos: Vector2) -> Dictionary:
 		"speed_mult": 1.0,
 		"ranged_range_bonus": 0.0,
 		"ranged_dmg_bonus": 0.0,
+		"height_tier": 0,
 	}
 
 
@@ -804,6 +839,11 @@ func _generate_layout(sec_cfg: Dictionary) -> void:
 		_landmarks.append({
 			"polygon": pts,
 			"outline": _close_polyline(pts),
+			"pos": pos,
+			"rx": rx,
+			"ry": ry,
+			"seed": int(pos.x * 7.0 + pos.y * 13.0),
+			"suppressed": false,
 		})
 
 	# Scrap metal debris piles for Cinder Ridge & Iron Wastes
@@ -863,6 +903,9 @@ func _generate_layout(sec_cfg: Dictionary) -> void:
 		})
 		occupied_positions.append(candidate)
 		placed += 1
+
+	_suppress_blocked_landmarks()
+	_generate_bushes()
 
 
 func _scatter_veins(
@@ -967,19 +1010,8 @@ func _draw() -> void:
 	# Tactical Terrain Zones: Stone Roads, Mud Boglands + Trails, and Highland Ridges
 	_draw_tactical_terrains()
 
-	# 2.5D Terraced Rocky Canyon Outcrops & Cliff Landmarks with cast shadow + sunlit top ledge
-	for lm in _landmarks:
-		var l_poly: PackedVector2Array = lm["polygon"] as PackedVector2Array
-		var drop_poly := PackedVector2Array()
-		for p in l_poly:
-			drop_poly.append(p + Vector2(6.0, 18.0))
-		draw_colored_polygon(drop_poly, Color("#241C14", 0.36))
-		var cliff_poly := PackedVector2Array()
-		for p in l_poly:
-			cliff_poly.append(p + Vector2(0.0, 12.0))
-		draw_colored_polygon(cliff_poly, _landmark_fill.darkened(0.28))
-		draw_colored_polygon(l_poly, _landmark_fill.lightened(0.10))
-		draw_polyline(lm["outline"], Color("#1D1712", 0.82), 2.2, true)
+	# Rocky outcrops & cliffs are Y-sorted TerrainProp nodes now; the ground only paints low walk-through bushes.
+	_draw_bushes()
 
 	# Scrap piles for Cinder Ridge / Iron Wastes
 	for scrap in _scrap_landmarks:
@@ -999,13 +1031,19 @@ func _draw_tactical_terrains() -> void:
 	var font: Font = ThemeDB.fallback_font
 
 	# 1. Mud / Boglands (slick earthy mire with murky sheen + muddy leg footprints)
+	var mud_tex: Texture2D = SpriteAtlasHelper.get_sprite_texture("terrain_mud")
 	for mz in _mud_zones:
 		var poly: PackedVector2Array = mz["poly"] as PackedVector2Array
 		var c: Vector2 = mz["center"] as Vector2
-		draw_colored_polygon(poly, Color("#4D3E2E", 0.88))
-		draw_polyline(_close_polyline(poly), Color("#261D14", 0.72), 2.4, true)
-		draw_arc(c + Vector2(-24.0, -8.0), 32.0, 0.2, 2.5, 12, Color("#3B2E22", 0.55), 2.0, true)
-		draw_arc(c + Vector2(36.0, 14.0), 26.0, 3.2, 5.4, 12, Color("#3B2E22", 0.55), 2.0, true)
+		if mud_tex != null:
+			var m_rx: float = maxf(1.0, float(mz.get("rx", 180.0)))
+			var m_ry: float = maxf(1.0, float(mz.get("ry", 100.0)))
+			draw_texture_rect(mud_tex, Rect2(c - Vector2(m_rx, m_ry), Vector2(m_rx * 2.0, m_ry * 2.0)), false)
+		else:
+			draw_colored_polygon(poly, Color("#4D3E2E", 0.88))
+			draw_polyline(_close_polyline(poly), Color("#261D14", 0.72), 2.4, true)
+			draw_arc(c + Vector2(-24.0, -8.0), 32.0, 0.2, 2.5, 12, Color("#3B2E22", 0.55), 2.0, true)
+			draw_arc(c + Vector2(36.0, 14.0), 26.0, 3.2, 5.4, 12, Color("#3B2E22", 0.55), 2.0, true)
 		if font != null:
 			draw_string(font, c + Vector2(-72.0, 6.0), "MUD BOG (-30% SPD)", HORIZONTAL_ALIGNMENT_CENTER, 144.0, 11, Color("#F4EFE6", 0.82))
 
@@ -1017,18 +1055,25 @@ func _draw_tactical_terrains() -> void:
 		draw_arc(tp, r, 0.0, TAU, 10, Color("#241B12", 0.45), 1.5, true)
 
 	# 3. Highland Ridge / Rocky Mesas (sunlit 2.5D sandstone plateaus with dark ink cliff rims)
+	var high_tex: Texture2D = SpriteAtlasHelper.get_sprite_texture("terrain_highland")
 	for hz in _highland_zones:
 		var outer: PackedVector2Array = hz["outer"] as PackedVector2Array
 		var inner: PackedVector2Array = hz["inner"] as PackedVector2Array
 		var c: Vector2 = hz["center"] as Vector2
-		draw_colored_polygon(outer, Color("#574636", 0.96))
-		draw_polyline(_close_polyline(outer), Color("#1C1610", 0.88), 2.8, true)
-		draw_colored_polygon(inner, Color("#8E785F", 0.98))
-		draw_polyline(_close_polyline(inner), Color("#241C14", 0.85), 2.2, true)
+		if high_tex != null:
+			var h_rx: float = maxf(1.0, float(hz.get("rx", 160.0)))
+			var h_ry: float = maxf(1.0, float(hz.get("ry", 88.0)))
+			draw_texture_rect(high_tex, Rect2(c - Vector2(h_rx, h_ry + 10.0), Vector2(h_rx * 2.0, h_ry * 2.0 + 10.0)), false)
+		else:
+			draw_colored_polygon(outer, Color("#574636", 0.96))
+			draw_polyline(_close_polyline(outer), Color("#1C1610", 0.88), 2.8, true)
+			draw_colored_polygon(inner, Color("#8E785F", 0.98))
+			draw_polyline(_close_polyline(inner), Color("#241C14", 0.85), 2.2, true)
 		if font != null:
 			draw_string(font, c + Vector2(-84.0, -4.0), "HIGHLAND (+25% RNG)", HORIZONTAL_ALIGNMENT_CENTER, 168.0, 11, Color("#141518", 0.85))
 
 	# 4. Stone Road (+15% Titan march speed cobbled highway)
+	var road_tex: Texture2D = SpriteAtlasHelper.get_sprite_texture("terrain_stone_road")
 	for seg in _stone_road_segments:
 		var a: Vector2 = seg["a"] as Vector2
 		var b: Vector2 = seg["b"] as Vector2
@@ -1037,18 +1082,23 @@ func _draw_tactical_terrains() -> void:
 		var d_len: float = d_vec.length()
 		if d_len < 10.0:
 			continue
-		var dir: Vector2 = d_vec / d_len
-		var perp := Vector2(-dir.y, dir.x) * hw
-		var road_poly := PackedVector2Array([a + perp, b + perp, b - perp, a - perp])
-		draw_colored_polygon(road_poly, Color("#252830", 0.78))
-		draw_line(a + perp, b + perp, Color("#C88A6B", 0.36), 2.4, true)
-		draw_line(a - perp, b - perp, Color("#C88A6B", 0.36), 2.4, true)
-		var step: float = 68.0
-		var dist_cur: float = 34.0
-		while dist_cur < d_len - 24.0:
-			var pt: Vector2 = a + dir * dist_cur
-			draw_line(pt + perp * 0.78, pt - perp * 0.78, Color("#F4EFE6", 0.14), 1.5, true)
-			dist_cur += step
+		if road_tex != null:
+			draw_set_transform(a, d_vec.angle(), Vector2.ONE)
+			draw_texture_rect(road_tex, Rect2(0.0, -hw, d_len, hw * 2.0), true)
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		else:
+			var dir: Vector2 = d_vec / d_len
+			var perp := Vector2(-dir.y, dir.x) * hw
+			var road_poly := PackedVector2Array([a + perp, b + perp, b - perp, a - perp])
+			draw_colored_polygon(road_poly, Color("#252830", 0.78))
+			draw_line(a + perp, b + perp, Color("#C88A6B", 0.36), 2.4, true)
+			draw_line(a - perp, b - perp, Color("#C88A6B", 0.36), 2.4, true)
+			var step: float = 68.0
+			var dist_cur: float = 34.0
+			while dist_cur < d_len - 24.0:
+				var pt: Vector2 = a + dir * dist_cur
+				draw_line(pt + perp * 0.78, pt - perp * 0.78, Color("#F4EFE6", 0.14), 1.5, true)
+				dist_cur += step
 		var mid: Vector2 = (a + b) * 0.5
 		if hw >= 70.0 and font != null:
 			draw_string(font, mid + Vector2(-88.0, 4.0), "STONE ROAD (+15% SPD)", HORIZONTAL_ALIGNMENT_CENTER, 176.0, 11, Color("#F4EFE6", 0.55))
@@ -1127,3 +1177,324 @@ func _read_json_dict(path: String) -> Dictionary:
 
 	push_warning("TimberForestGround: invalid JSON in %s, using defaults." % path)
 	return {}
+
+
+# ---------------------------------------------------------------------------
+# Interactive terrain: Y-sorted boulders/cliffs, walk-through bushes, crush & damage
+# ---------------------------------------------------------------------------
+
+func _point_in_ellipse(p: Vector2, c: Vector2, rx: float, ry: float) -> bool:
+	var dx: float = (p.x - c.x) / maxf(1.0, rx)
+	var dy: float = (p.y - c.y) / maxf(1.0, ry)
+	return dx * dx + dy * dy < 1.0
+
+
+## Hides landmarks that would sit on the Titan staging clearing or smother trees/veins (keeps the RNG layout stable).
+func _suppress_blocked_landmarks() -> void:
+	var cls: Dictionary = TerrainPhysics.get_section("landmark_classification")
+	var fs: float = float(cls.get("footprint_scale", 0.86))
+	var margin: float = float(cls.get("suppress_near_spawns_px", 70.0))
+	var in_clearing: bool = bool(cls.get("suppress_in_titan_clearing", true))
+	for lm in _landmarks:
+		var c: Vector2 = lm["pos"] as Vector2
+		var rx: float = float(lm["rx"]) * fs + margin
+		var ry: float = float(lm["ry"]) * fs + margin * 0.5
+		var hide_it: bool = false
+		if in_clearing:
+			var nx: float = c.x / (clearing_radius_x + rx * 0.6)
+			var ny: float = c.y / (clearing_radius_y + ry * 0.6)
+			hide_it = (nx * nx + ny * ny) < 1.0
+		if not hide_it:
+			for spawn in _tree_spawns:
+				if _point_in_ellipse(spawn["position"] as Vector2, c, rx, ry):
+					hide_it = true
+					break
+		if not hide_it:
+			for v_spawn in _vein_spawns:
+				if _point_in_ellipse(v_spawn["position"] as Vector2, c, rx, ry):
+					hide_it = true
+					break
+		lm["suppressed"] = hide_it
+
+
+func _generate_bushes() -> void:
+	_bushes.clear()
+	var bc: Dictionary = TerrainPhysics.get_kind_cfg("bush")
+	var count: int = maxi(0, int(bc.get("count_per_sector", 96)))
+	var spacing: float = maxf(10.0, float(bc.get("min_spacing_px", 70.0)))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = rng_seed + int(bc.get("seed_offset", 991))
+	var half_w: float = map_width * 0.45
+	var half_h: float = map_height * 0.44
+	var attempts: int = 0
+	while _bushes.size() < count and attempts < count * 6:
+		attempts += 1
+		var cand := Vector2(rng.randf_range(-half_w, half_w), rng.randf_range(-half_h, half_h))
+		var sc: float = rng.randf_range(0.8, 1.3)
+		var sd: int = rng.randi() % 1000
+		if _is_inside_clearing(cand) or cand.distance_to(gateway_local_pos) < gateway_clearing_radius or _is_in_outpost_clearing(cand):
+			continue
+		var blocked: bool = false
+		for lm in _landmarks:
+			if bool(lm["suppressed"]):
+				continue
+			if _point_in_ellipse(cand, lm["pos"] as Vector2, float(lm["rx"]) + 20.0, float(lm["ry"]) + 14.0):
+				blocked = true
+				break
+		if blocked:
+			continue
+		for other in _bushes:
+			if cand.distance_squared_to(other["pos"] as Vector2) < spacing * spacing:
+				blocked = true
+				break
+		if blocked:
+			continue
+		_bushes.append({ "pos": cand, "scale": sc, "crushed": false, "seed": sd })
+
+
+func _spawn_rock_props(ysort_parent: Node2D) -> void:
+	if ysort_parent == null:
+		return
+	var cls: Dictionary = TerrainPhysics.get_section("landmark_classification")
+	var fs: float = float(cls.get("footprint_scale", 0.86))
+	var cliff_min: float = float(cls.get("cliff_min_rx", 96.0))
+	for i in range(_landmarks.size()):
+		var lm: Dictionary = _landmarks[i]
+		if bool(lm.get("suppressed", false)):
+			continue
+		var rx: float = float(lm["rx"])
+		var ry: float = float(lm["ry"])
+		var rock_kind: String = "cliff" if rx >= cliff_min else "rock"
+		var kc: Dictionary = TerrainPhysics.get_kind_cfg(rock_kind)
+		var hp_val: float = maxf(1.0, float(kc.get("hp_base", 60.0)) + rx * float(kc.get("hp_per_rx", 1.25)))
+		var top_h: float = maxf(float(kc.get("top_height_min", 8.0)), ry * float(kc.get("top_height_per_ry", 0.55)))
+		var fill: Color = _landmark_fill if rock_kind == "rock" else _landmark_fill.darkened(0.08)
+		var prop := TerrainProp.new()
+		prop.position = lm["pos"] as Vector2
+		ysort_parent.add_child(prop)
+		prop.setup_rock(rock_kind, rx * fs, rx, ry, fill, Color("#1D1712"), top_h, hp_val, int(lm.get("seed", i)))
+		var oid: int = TerrainPhysics.register(rock_kind, prop.global_position, rx * fs, ry * fs)
+		prop.obstacle_id = oid
+		_rock_nodes[i] = {
+			"prop": prop,
+			"obs": oid,
+			"kind": rock_kind,
+			"hp": hp_val,
+			"max_hp": hp_val,
+			"rx": rx * fs,
+			"ry": ry * fs,
+			"pos": prop.global_position,
+			"destroyed": false,
+		}
+
+
+func refresh_vein_solids() -> void:
+	for i in range(mini(_vein_nodes.size(), _vein_obs.size())):
+		var v: ResourceVeinNode = _vein_nodes[i]
+		TerrainPhysics.set_alive(_vein_obs[i], is_instance_valid(v) and v.is_harvestable())
+
+
+func get_height_tier_at(world_pos: Vector2) -> int:
+	return int(get_terrain_info_at(world_pos).get("height_tier", 0))
+
+
+## Titan legs stomping through the forest: fells trees (returns a share of their lumber) and flattens bushes.
+## Returns { lumber:int, trees:int, bushes:int, events:Array[{kind,pos}] }.
+func crush_terrain_under(world_points: Array[Vector2], radius: float) -> Dictionary:
+	var ti_cfg: Dictionary = TerrainPhysics.get_section("titan")
+	var ratio: float = clampf(float(ti_cfg.get("crush_lumber_ratio", 0.35)), 0.0, 1.0)
+	var lumber_total: int = 0
+	var trees_crushed: int = 0
+	var bushes_crushed: int = 0
+	var events: Array = []
+	var near_sq: float = (radius + 140.0) * (radius + 140.0)
+	for cluster in _tree_clusters:
+		if not is_instance_valid(cluster) or not cluster.has_harvestable_trees():
+			continue
+		var cpos: Vector2 = cluster.global_position
+		var near: bool = false
+		for pt in world_points:
+			if pt.distance_squared_to(cpos) <= near_sq:
+				near = true
+				break
+		if not near:
+			continue
+		for idx in range(cluster.get_tree_count()):
+			if not cluster.is_tree_harvestable(idx):
+				continue
+			var tp: Vector2 = cluster.get_tree_world_pos(idx)
+			for pt in world_points:
+				var dx: float = (tp.x - pt.x) / radius
+				var dy: float = (tp.y - pt.y) / (radius * 0.5)
+				if dx * dx + dy * dy <= 1.0:
+					var taken: int = cluster.fell_tree(idx)
+					lumber_total += int(round(float(taken) * ratio))
+					trees_crushed += 1
+					events.append({ "kind": "tree", "pos": tp })
+					break
+
+	var bush_r: float = radius * float(TerrainPhysics.get_kind_cfg("bush").get("crush_radius_scale", 1.0))
+	var dirty: bool = false
+	for b in _bushes:
+		if bool(b["crushed"]):
+			continue
+		var bp: Vector2 = to_global(b["pos"] as Vector2)
+		for pt in world_points:
+			var bdx: float = (bp.x - pt.x) / bush_r
+			var bdy: float = (bp.y - pt.y) / (bush_r * 0.5)
+			if bdx * bdx + bdy * bdy <= 1.0:
+				b["crushed"] = true
+				bushes_crushed += 1
+				dirty = true
+				events.append({ "kind": "bush", "pos": bp })
+				break
+	if dirty:
+		queue_redraw()
+	refresh_vein_solids()
+	return { "lumber": lumber_total, "trees": trees_crushed, "bushes": bushes_crushed, "events": events }
+
+
+## Physical damage in a ground ellipse (Titan ram / Stomp). Boulders and trees break and drop resources;
+## cliffs are indestructible. Returns { drops:{ore,coal,lumber}, events:Array[{kind,pos}], broken:int }.
+func damage_terrain_at(world_pos: Vector2, radius: float, dmg: float, _source: String = "") -> Dictionary:
+	var drops: Dictionary = { "ore": 0, "coal": 0, "lumber": 0 }
+	var events: Array = []
+	var broken: int = 0
+	for key in _rock_nodes.keys():
+		var info: Dictionary = _rock_nodes[key] as Dictionary
+		if bool(info["destroyed"]):
+			continue
+		var c: Vector2 = info["pos"] as Vector2
+		var irx: float = float(info["rx"]) + radius
+		var iry: float = float(info["ry"]) + radius * 0.5
+		var nx: float = (world_pos.x - c.x) / irx
+		var ny: float = (world_pos.y - c.y) / iry
+		if nx * nx + ny * ny >= 1.0:
+			continue
+		if str(info["kind"]) == "cliff":
+			events.append({ "kind": "cliff_hit", "pos": c })
+			continue
+		info["hp"] = float(info["hp"]) - dmg
+		var prop_raw: Variant = info.get("prop", null)
+		if prop_raw is TerrainProp and is_instance_valid(prop_raw):
+			(prop_raw as TerrainProp).set_hp(float(info["hp"]))
+			(prop_raw as TerrainProp).flash_hit()
+		if float(info["hp"]) <= 0.0:
+			_break_rock(int(key), drops, events)
+			broken += 1
+		else:
+			events.append({ "kind": "rock_hit", "pos": c })
+
+	var ratio: float = clampf(float(TerrainPhysics.get_section("titan").get("crush_lumber_ratio", 0.35)), 0.0, 1.0)
+	var near_sq: float = (radius + 150.0) * (radius + 150.0)
+	for cluster in _tree_clusters:
+		if not is_instance_valid(cluster) or not cluster.has_harvestable_trees():
+			continue
+		if world_pos.distance_squared_to(cluster.global_position) > near_sq:
+			continue
+		for idx in range(cluster.get_tree_count()):
+			if not cluster.is_tree_harvestable(idx):
+				continue
+			var tp: Vector2 = cluster.get_tree_world_pos(idx)
+			var dx: float = (tp.x - world_pos.x) / (radius + 10.0)
+			var dy: float = (tp.y - world_pos.y) / ((radius + 10.0) * 0.5)
+			if dx * dx + dy * dy <= 1.0:
+				var got: int = cluster.damage_tree(idx, dmg)
+				if got > 0:
+					drops["lumber"] = int(drops["lumber"]) + int(round(float(got) * ratio))
+					events.append({ "kind": "tree", "pos": tp })
+	return { "drops": drops, "events": events, "broken": broken }
+
+
+func _break_rock(key: int, drops: Dictionary, events: Array) -> void:
+	if not _rock_nodes.has(key):
+		return
+	var info: Dictionary = _rock_nodes[key] as Dictionary
+	info["destroyed"] = true
+	info["hp"] = 0.0
+	var prop_raw: Variant = info.get("prop", null)
+	if prop_raw is TerrainProp and is_instance_valid(prop_raw):
+		(prop_raw as TerrainProp).set_hp(0.0)
+		(prop_raw as TerrainProp).set_state("rubble")
+	TerrainPhysics.set_alive(int(info["obs"]), false)
+	var rc: Dictionary = TerrainPhysics.get_kind_cfg("rock")
+	var ore_amt: int = maxi(int(rc.get("ore_min", 2)), int(round(float(info["rx"]) * float(rc.get("ore_per_rx", 0.07)))))
+	drops["ore"] = int(drops["ore"]) + ore_amt
+	if randf() < float(rc.get("coal_drop_chance", 0.35)):
+		drops["coal"] = int(drops["coal"]) + maxi(1, int(rc.get("coal_drop_amount", 4)))
+	events.append({ "kind": "rock_break", "pos": info["pos"] as Vector2 })
+
+
+func _serialize_terrain_damage() -> Dictionary:
+	var rocks: Dictionary = {}
+	for key in _rock_nodes.keys():
+		var info: Dictionary = _rock_nodes[key] as Dictionary
+		if bool(info["destroyed"]):
+			rocks[str(key)] = 0
+		elif float(info["hp"]) < float(info["max_hp"]) - 0.5:
+			rocks[str(key)] = int(ceil(float(info["hp"])))
+	var crushed: Array = []
+	for i in range(_bushes.size()):
+		if bool(_bushes[i]["crushed"]):
+			crushed.append(i)
+	return { "rocks": rocks, "bushes": crushed }
+
+
+func _restore_terrain_damage(data: Dictionary) -> void:
+	var rocks_raw: Variant = data.get("rocks", {})
+	if rocks_raw is Dictionary:
+		for k in (rocks_raw as Dictionary).keys():
+			var idx: int = int(str(k))
+			if not _rock_nodes.has(idx):
+				continue
+			var info: Dictionary = _rock_nodes[idx] as Dictionary
+			var hp_left: float = float((rocks_raw as Dictionary)[k])
+			var prop_raw: Variant = info.get("prop", null)
+			var prop: TerrainProp = prop_raw as TerrainProp if prop_raw is TerrainProp and is_instance_valid(prop_raw) else null
+			if hp_left <= 0.0 and str(info["kind"]) != "cliff":
+				info["destroyed"] = true
+				info["hp"] = 0.0
+				TerrainPhysics.set_alive(int(info["obs"]), false)
+				if prop != null:
+					prop.set_hp(0.0)
+					prop.set_state("rubble")
+			else:
+				info["hp"] = clampf(hp_left, 1.0, float(info["max_hp"]))
+				if prop != null:
+					prop.set_hp(float(info["hp"]))
+	var bushes_raw: Variant = data.get("bushes", [])
+	if bushes_raw is Array:
+		for v in bushes_raw as Array:
+			var bi: int = int(v)
+			if bi >= 0 and bi < _bushes.size():
+				_bushes[bi]["crushed"] = true
+	queue_redraw()
+
+
+func _draw_bushes() -> void:
+	var mid := Color(str(_forest_colors.get("tree_canopy_mid", "#25362B")))
+	var edge := Color(str(_forest_colors.get("tree_canopy_edge", "#334739")))
+	var ink := Color("#121512", 0.8)
+	for b in _bushes:
+		var p: Vector2 = b["pos"] as Vector2
+		var s: float = float(b["scale"])
+		var sd: int = int(b["seed"])
+		if bool(b["crushed"]):
+			if SpriteAtlasHelper.draw_sprite(self, "bush_flat", p, s, Color.WHITE, sd):
+				continue
+			var flat: PackedVector2Array = _make_iso_blob(p, 21.0 * s, 7.0 * s, 8)
+			draw_colored_polygon(flat, mid.darkened(0.4))
+			draw_line(p + Vector2(-12.0, 0.0) * s, p + Vector2(10.0, -2.0) * s, edge.darkened(0.3), 1.6, true)
+			draw_line(p + Vector2(-4.0, 3.0) * s, p + Vector2(14.0, 2.0) * s, edge.darkened(0.3), 1.4, true)
+			continue
+		if SpriteAtlasHelper.draw_sprite(self, "bush", p, s, Color.WHITE, sd):
+			continue
+		draw_colored_polygon(_make_iso_blob(p + Vector2(4.0, 3.0) * s, 22.0 * s, 8.0 * s, 8), Color("#0E1012", 0.35))
+		var blobs: Array[Vector3] = [Vector3(-9.0, -5.0, 11.0), Vector3(8.0, -6.0, 12.0), Vector3(0.0, -12.0, 11.0)]
+		for bl in blobs:
+			var bc: Vector2 = p + Vector2(bl.x, bl.y) * s
+			var br: float = bl.z * s
+			var pts: PackedVector2Array = _make_iso_blob(bc, br, br * 0.8, 8)
+			draw_colored_polygon(pts, mid)
+			draw_colored_polygon(_make_iso_blob(bc + Vector2(-2.0, -2.0) * s, br * 0.6, br * 0.45, 7), edge)
+			draw_polyline(_close_polyline(pts), ink, 1.4, true)

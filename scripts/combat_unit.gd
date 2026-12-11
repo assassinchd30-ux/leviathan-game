@@ -46,6 +46,7 @@ var _attack_anim_timer: float = 0.0
 var _hit_flash_timer: float = 0.0
 var _facing_dir: float = 1.0
 var _is_moving: bool = false
+var _mud_step_cooldown: float = 0.0
 
 var _body_color: Color = Color("#252932")
 var _trim_color: Color = Color("#F4EFE6")
@@ -184,16 +185,22 @@ func tick_combat(
 		queue_redraw()
 		return
 
-	# Tactical terrain modifiers (Mud Boglands -30% speed, Highland Ridge +25% ranged range/dmg)
+	# Tactical terrain modifiers (Mud Boglands -30% speed, Highland Ridge +25% ranged range/dmg, cliff height tiers)
 	var terrain_speed_mult: float = 1.0
 	var new_elev_bonus: float = 0.0
+	var terrain_type: String = "normal"
+	var my_height_tier: int = 0
 	if terrain_provider.is_valid():
 		var t_raw: Variant = terrain_provider.call(global_position)
 		if t_raw is Dictionary:
 			var t_info: Dictionary = t_raw as Dictionary
+			terrain_type = str(t_info.get("type", "normal"))
+			my_height_tier = int(t_info.get("height_tier", 0))
 			terrain_speed_mult = maxf(0.4, float(t_info.get("speed_mult", 1.0)))
 			if role == "ranged" or role == "harpooner":
 				new_elev_bonus = maxf(0.0, float(t_info.get("ranged_range_bonus", 0.0)))
+	if bridge_ready or is_under_titan_hull:
+		my_height_tier = maxi(my_height_tier, 1)
 	if not is_equal_approx(new_elev_bonus, elevation_bonus):
 		elevation_bonus = new_elev_bonus
 		needs_redraw = true
@@ -239,8 +246,13 @@ func tick_combat(
 	# If player planted a Rally Banner, maneuver there and hold/fire unless an enemy is already in engagement range!
 	if team == Team.PLAYER and has_rally_point and (focus_enemy == null or not is_instance_valid(focus_enemy) or focus_enemy.is_dead):
 		var dist_to_rally: float = global_position.distance_to(rally_world_pos)
+		var rally_los_ok: bool = true
+		if target_unit != null and (role == "ranged" or role == "harpooner") and not bridge_ready and not is_under_titan_hull:
+			var tu_tier: int = 1 if target_unit.is_under_titan_hull else TerrainPhysics.get_height_tier_at(target_unit.global_position)
+			rally_los_ok = not TerrainPhysics.is_los_blocked(global_position, target_unit.global_position, my_height_tier, tu_tier)
 		var enemy_in_fire_range: bool = (
 			target_unit != null
+			and rally_los_ok
 			and global_position.distance_to(target_unit.global_position) <= eff_attack_range + (35.0 if (role == "ranged" or role == "harpooner") else 65.0)
 		)
 		if not enemy_in_fire_range and (dist_to_rally > 42.0 or not bridge_ready):
@@ -285,10 +297,30 @@ func tick_combat(
 			queue_redraw()
 		return
 
+	var target_height_tier: int = 0
+	if target_unit != null:
+		target_height_tier = 1 if target_unit.is_under_titan_hull else TerrainPhysics.get_height_tier_at(target_unit.global_position)
+	elif attacking_furnace or target_building != null:
+		target_height_tier = 1
+
+	if (role == "ranged" or role == "harpooner") and not is_under_titan_hull and not bridge_ready:
+		var tier_diff: int = maxi(0, my_height_tier - target_height_tier)
+		var per_tier: float = float(TerrainPhysics.get_section("elevation").get("range_bonus_per_tier", 0.25))
+		var tier_elev: float = maxf(new_elev_bonus, float(tier_diff) * per_tier)
+		if not is_equal_approx(tier_elev, elevation_bonus):
+			elevation_bonus = tier_elev
+			needs_redraw = true
+		eff_attack_range = attack_range * (1.0 + elevation_bonus)
+		if target_unit != null and not move_to_rally_only:
+			engage_range = eff_attack_range
+
 	var to_goal: Vector2 = goal_pos - global_position
 	var dist_to_goal: float = to_goal.length()
+	var los_blocked: bool = false
+	if not move_to_rally_only and (role == "ranged" or role == "harpooner") and not bridge_ready:
+		los_blocked = TerrainPhysics.is_los_blocked(global_position, goal_pos, my_height_tier, target_height_tier)
 
-	if dist_to_goal <= engage_range:
+	if dist_to_goal <= engage_range and not los_blocked:
 		_is_moving = false
 		if absf(to_goal.x) > 1.0:
 			_facing_dir = 1.0 if to_goal.x >= 0.0 else -1.0
@@ -304,7 +336,16 @@ func tick_combat(
 		if wp_dist > 2.0:
 			var eff_speed: float = move_speed * terrain_speed_mult
 			var step_vec: Vector2 = (to_wp / wp_dist) * minf(eff_speed * delta, wp_dist)
-			global_position += step_vec
+			var next_pos: Vector2 = global_position + step_vec
+			if not bridge_ready and not is_under_titan_hull:
+				var s_rad: float = float(TerrainPhysics.get_section("actors").get("soldier_radius", 11.0))
+				next_pos = TerrainPhysics.resolve_actor_move(global_position, next_pos, s_rad, TerrainPhysics.Mover.SOLDIER, move_target)
+			global_position = next_pos
+			if terrain_type == "mud_bog" and not is_under_titan_hull:
+				_mud_step_cooldown -= delta
+				if _mud_step_cooldown <= 0.0:
+					_mud_step_cooldown = float(TerrainPhysics.get_section("actors").get("mud_footprint_interval_sec", 0.55))
+					TerrainPhysics.record_mud_footprint(global_position)
 			if absf(to_wp.x) > 1.0:
 				_facing_dir = 1.0 if to_wp.x >= 0.0 else -1.0
 			_step_phase = fmod(_step_phase + delta * 12.0 * terrain_speed_mult, TAU)
@@ -427,7 +468,11 @@ func _perform_attack(
 			var pull_dist: float = pull_vec.length()
 			if pull_dist > 56.0 and pull_distance_px > 0.0:
 				var yank: float = minf(pull_distance_px, pull_dist - 48.0)
-				target_unit.global_position += (pull_vec / pull_dist) * yank
+				var pulled_pos: Vector2 = target_unit.global_position + (pull_vec / pull_dist) * yank
+				if not target_unit.is_under_titan_hull:
+					var s_rad: float = float(TerrainPhysics.get_section("actors").get("soldier_radius", 11.0))
+					pulled_pos = TerrainPhysics.resolve_actor_move(target_unit.global_position, pulled_pos, s_rad, TerrainPhysics.Mover.SOLDIER, global_position)
+				target_unit.global_position = pulled_pos
 			if stun_duration_sec > 0.0:
 				target_unit.apply_stun(stun_duration_sec)
 		var was_alive: bool = not target_unit.is_dead
@@ -477,13 +522,9 @@ func _draw() -> void:
 	var ink := Color("#111317")
 
 	# Optional PNG sprite override from res://assets/sprites/unit_<unit_type>.png
-	var custom_tex: Texture2D = SpriteAtlasHelper.get_sprite_texture("unit_" + unit_type)
-	if custom_tex != null:
-		var sw: float = 34.0 * scale_f
-		var sh: float = 40.0 * scale_f
-		var tint: Color = Color("#B8EAFF") if is_under_titan_hull else (Color("#FFE6CC") if _hit_flash_timer > 0.0 else Color.WHITE)
-		draw_texture_rect(custom_tex, Rect2(-sw * 0.5 + lunge * 0.4, -sh + 2.0 - bob, sw, sh), false, tint)
-	else:
+	var tint: Color = Color("#B8EAFF") if is_under_titan_hull else (Color("#FFE6CC") if _hit_flash_timer > 0.0 else Color.WHITE)
+	var drew_png: bool = SpriteAtlasHelper.draw_sprite(self, "unit_" + unit_type, Vector2(lunge * 0.4, -bob), scale_f, tint)
+	if not drew_png:
 		# Boots with ink rim
 		draw_circle(Vector2(-4.5 + stride, -2.0), 3.1 * scale_f, Color("#1D2026"))
 		draw_circle(Vector2(4.5 - stride, -2.0), 3.1 * scale_f, Color("#1D2026"))
@@ -501,52 +542,53 @@ func _draw() -> void:
 		if is_under_titan_hull:
 			draw_polyline(PackedVector2Array([torso[0], torso[1], torso[2], torso[3], torso[0]]), trim_col, 2.4, true)
 
-	# Role-specific gear silhouette
-	if role == "melee":
-		# Deckhand Vanguard buckler + boarding sabre
-		var sx: float = _facing_dir * (w_bot + 3.0) + lunge
-		var shield := Rect2(sx - 3.0, -23.0 - bob, 6.0, 17.0)
-		draw_rect(shield, _accent_color)
-		draw_rect(shield, _trim_color, false, 1.5)
-	elif role == "tank":
-		# Ironclad Bulwark massive tower shield with cross-bracing
-		var sx: float = _facing_dir * (w_bot + 4.5) + lunge
-		var t_shield := Rect2(sx - 5.5, -30.0 - bob, 11.0, 27.0)
-		draw_rect(t_shield, _body_color.lightened(0.14))
-		draw_rect(t_shield, _accent_color, false, 2.2)
-		draw_line(Vector2(sx, -28.0 - bob), Vector2(sx, -5.0 - bob), _trim_color, 1.8)
-		draw_line(Vector2(sx - 4.5, -17.0 - bob), Vector2(sx + 4.5, -17.0 - bob), _trim_color, 1.8)
-	elif role == "ranged":
-		# Grapple Ranger long precision rifle barrel
-		var gun_start := Vector2(lunge, -16.0 - bob)
-		var gun_end := gun_start + Vector2(_facing_dir * 20.0, -2.0)
-		draw_line(gun_start, gun_end, _trim_color, 3.0, true)
-		draw_circle(gun_end, 2.2, _accent_color)
-	elif role == "harpooner":
-		# Siege Harpooner barbed grappling cannon + rope coil on back
-		var coil_pos := Vector2(-_facing_dir * 8.0 + lunge, -15.0 - bob)
-		draw_arc(coil_pos, 4.5, 0.0, TAU, 10, _accent_color, 1.8, true)
-		var gun_start := Vector2(lunge, -17.0 - bob)
-		var gun_end := gun_start + Vector2(_facing_dir * 21.0, -3.0)
-		draw_line(gun_start, gun_end, _trim_color, 3.6, true)
-		# Barbed harpoon tip
-		var tip := gun_end + Vector2(_facing_dir * 5.0, -0.5)
-		draw_line(gun_end, tip, _accent_color, 2.2, true)
-		draw_line(tip, gun_end + Vector2(-_facing_dir * 2.0, -4.0), _accent_color, 1.6, true)
-		draw_line(tip, gun_end + Vector2(-_facing_dir * 2.0, 3.5), _accent_color, 1.6, true)
-	elif role == "demolisher":
-		# Boiler Breacher heavy shoulder pauldrons + furnace-breaker maul
-		draw_circle(Vector2(-w_top - 2.0 + lunge, -h_top + 4.0 - bob), 5.5, _accent_color)
-		draw_circle(Vector2(w_top + 2.0 + lunge, -h_top + 4.0 - bob), 5.5, _accent_color)
-		var maul_start := Vector2(_facing_dir * 6.0 + lunge, -16.0 - bob)
-		var maul_end := maul_start + Vector2(_facing_dir * 16.0, -9.0)
-		draw_line(maul_start, maul_end, _trim_color, 3.0, true)
-		draw_rect(Rect2(maul_end.x - 5.0, maul_end.y - 5.0, 10.0, 10.0), _accent_color)
+		# Role-specific gear silhouette
+		if role == "melee":
+			# Deckhand Vanguard buckler + boarding sabre
+			var sx: float = _facing_dir * (w_bot + 3.0) + lunge
+			var shield := Rect2(sx - 3.0, -23.0 - bob, 6.0, 17.0)
+			draw_rect(shield, _accent_color)
+			draw_rect(shield, _trim_color, false, 1.5)
+		elif role == "tank":
+			# Ironclad Bulwark massive tower shield with cross-bracing
+			var sx: float = _facing_dir * (w_bot + 4.5) + lunge
+			var t_shield := Rect2(sx - 5.5, -30.0 - bob, 11.0, 27.0)
+			draw_rect(t_shield, _body_color.lightened(0.14))
+			draw_rect(t_shield, _accent_color, false, 2.2)
+			draw_line(Vector2(sx, -28.0 - bob), Vector2(sx, -5.0 - bob), _trim_color, 1.8)
+			draw_line(Vector2(sx - 4.5, -17.0 - bob), Vector2(sx + 4.5, -17.0 - bob), _trim_color, 1.8)
+		elif role == "ranged":
+			# Grapple Ranger long precision rifle barrel
+			var gun_start := Vector2(lunge, -16.0 - bob)
+			var gun_end := gun_start + Vector2(_facing_dir * 20.0, -2.0)
+			draw_line(gun_start, gun_end, _trim_color, 3.0, true)
+			draw_circle(gun_end, 2.2, _accent_color)
+		elif role == "harpooner":
+			# Siege Harpooner barbed grappling cannon + rope coil on back
+			var coil_pos := Vector2(-_facing_dir * 8.0 + lunge, -15.0 - bob)
+			draw_arc(coil_pos, 4.5, 0.0, TAU, 10, _accent_color, 1.8, true)
+			var gun_start := Vector2(lunge, -17.0 - bob)
+			var gun_end := gun_start + Vector2(_facing_dir * 21.0, -3.0)
+			draw_line(gun_start, gun_end, _trim_color, 3.6, true)
+			# Barbed harpoon tip
+			var tip := gun_end + Vector2(_facing_dir * 5.0, -0.5)
+			draw_line(gun_end, tip, _accent_color, 2.2, true)
+			draw_line(tip, gun_end + Vector2(-_facing_dir * 2.0, -4.0), _accent_color, 1.6, true)
+			draw_line(tip, gun_end + Vector2(-_facing_dir * 2.0, 3.5), _accent_color, 1.6, true)
+		elif role == "demolisher":
+			# Boiler Breacher heavy shoulder pauldrons + furnace-breaker maul
+			draw_circle(Vector2(-w_top - 2.0 + lunge, -h_top + 4.0 - bob), 5.5, _accent_color)
+			draw_circle(Vector2(w_top + 2.0 + lunge, -h_top + 4.0 - bob), 5.5, _accent_color)
+			var maul_start := Vector2(_facing_dir * 6.0 + lunge, -16.0 - bob)
+			var maul_end := maul_start + Vector2(_facing_dir * 16.0, -9.0)
+			draw_line(maul_start, maul_end, _trim_color, 3.0, true)
+			draw_rect(Rect2(maul_end.x - 5.0, maul_end.y - 5.0, 10.0, 10.0), _accent_color)
 
 	# Helmet / head
 	var head_pos := Vector2(lunge, -h_top - 6.0 - bob)
-	draw_circle(head_pos, 6.2 * scale_f, _trim_color)
-	draw_arc(head_pos, 6.2 * scale_f, 0.0, TAU, 14, _accent_color, 1.8, true)
+	if not drew_png:
+		draw_circle(head_pos, 6.2 * scale_f, _trim_color)
+		draw_arc(head_pos, 6.2 * scale_f, 0.0, TAU, 14, _accent_color, 1.8, true)
 
 	# Stunned spinning ring above helmet when harpooned
 	if stun_timer > 0.0:

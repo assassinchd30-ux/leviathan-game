@@ -75,6 +75,11 @@ func tick_worker(delta: float, under_hull: bool) -> void:
 		_hit_flash = maxf(0.0, _hit_flash - delta)
 		dirty = true
 
+	var actors_cfg: Dictionary = TerrainPhysics.get_section("actors")
+	var w_rad: float = float(actors_cfg.get("worker_radius", 9.0))
+	var ew_floor: float = float(actors_cfg.get("worker_mud_speed_floor", 0.6))
+	var use_t_spd: bool = bool(actors_cfg.get("workers_use_terrain_speed", true))
+
 	match state:
 		State.WALKING_TO_NODE:
 			var to_t: Vector2 = _target_pos - global_position
@@ -83,10 +88,16 @@ func tick_worker(delta: float, under_hull: bool) -> void:
 				state = State.GATHERING
 				_gather_elapsed = 0.0
 			else:
-				global_position += (to_t / dist) * minf(walk_speed * delta, dist)
+				var t_mult: float = 1.0
+				if not under_hull and use_t_spd:
+					t_mult = maxf(ew_floor, TerrainPhysics.get_terrain_speed_mult(global_position))
+				var next_pos: Vector2 = global_position + (to_t / dist) * minf(walk_speed * t_mult * delta, dist)
+				if not under_hull:
+					next_pos = TerrainPhysics.resolve_actor_move(global_position, next_pos, w_rad, TerrainPhysics.Mover.WORKER, _target_pos)
+				global_position = next_pos
 				if absf(to_t.x) > 1.0:
 					_facing = 1.0 if to_t.x >= 0.0 else -1.0
-				_step_phase = fmod(_step_phase + delta * 10.0, TAU)
+				_step_phase = fmod(_step_phase + delta * 10.0 * t_mult, TAU)
 			dirty = true
 		State.GATHERING:
 			_gather_elapsed += delta
@@ -101,10 +112,16 @@ func tick_worker(delta: float, under_hull: bool) -> void:
 				state = State.SEEKING
 				delivered_resource.emit(self, resource_type, carry_amount)
 			else:
-				global_position += (to_h / dist) * minf(walk_speed * delta, dist)
+				var t_mult: float = 1.0
+				if not under_hull and use_t_spd:
+					t_mult = maxf(ew_floor, TerrainPhysics.get_terrain_speed_mult(global_position))
+				var next_pos: Vector2 = global_position + (to_h / dist) * minf(walk_speed * t_mult * delta, dist)
+				if not under_hull:
+					next_pos = TerrainPhysics.resolve_actor_move(global_position, next_pos, w_rad, TerrainPhysics.Mover.WORKER, home_world_pos)
+				global_position = next_pos
 				if absf(to_h.x) > 1.0:
 					_facing = 1.0 if to_h.x >= 0.0 else -1.0
-				_step_phase = fmod(_step_phase + delta * 10.0, TAU)
+				_step_phase = fmod(_step_phase + delta * 10.0 * t_mult, TAU)
 			dirty = true
 
 	if dirty:
@@ -123,10 +140,12 @@ func _draw() -> void:
 	if is_under_titan_hull:
 		draw_circle(Vector2(0.0, -12.0 - bob), 14.0, Color("#8AD8FF", 0.22))
 
-	draw_rect(Rect2(-5.5, -17.0 - bob, 11.0, 14.0), body_col)
-	draw_rect(Rect2(-5.5, -17.0 - bob, 11.0, 14.0), rim_col, false, rim_w)
-	draw_circle(Vector2(0.0, -22.0 - bob), 4.6, Color("#E6C8C4") if not is_under_titan_hull else Color("#D8F4FF"))
-	draw_arc(Vector2(0.0, -22.0 - bob), 4.6, 0.0, TAU, 10, rim_col, 1.5, true)
+	var ew_tint: Color = Color("#B8EAFF") if is_under_titan_hull else (Color("#FFE6CC") if _hit_flash > 0.0 else Color.WHITE)
+	if not SpriteAtlasHelper.draw_sprite(self, "enemy_worker", Vector2(0.0, -bob), 1.0, ew_tint):
+		draw_rect(Rect2(-5.5, -17.0 - bob, 11.0, 14.0), body_col)
+		draw_rect(Rect2(-5.5, -17.0 - bob, 11.0, 14.0), rim_col, false, rim_w)
+		draw_circle(Vector2(0.0, -22.0 - bob), 4.6, Color("#E6C8C4") if not is_under_titan_hull else Color("#D8F4FF"))
+		draw_arc(Vector2(0.0, -22.0 - bob), 4.6, 0.0, TAU, 10, rim_col, 1.5, true)
 
 	# Carried resource crate when hauling back to the Enemy Lord camp
 	if state == State.RETURNING:

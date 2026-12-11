@@ -34,6 +34,8 @@ signal footstep_landed(left_foot_world: Vector2, right_foot_world: Vector2)
 signal weapon_operator_changed(weapon_id: String, is_alive: bool)
 signal titan_parts_changed
 signal worker_killed_in_field(world_pos: Vector2)
+signal terrain_impact(world_pos: Vector2, kind: String, intensity: float)
+signal terrain_blocked(blocker_kind: String)
 
 const WORLD_CONFIG_PATH: String = "res://data/world_config.json"
 const TITAN_CONFIG_PATH: String = "res://data/titan_config.json"
@@ -113,6 +115,9 @@ var _ram_speed_mult: float = 2.65
 var _ram_impact_cooldown: float = 0.0
 var _ram_hit_enemy: bool = false
 var _ram_hit_fortress: bool = false
+var _terrain_crush_timer: float = 0.0
+var _terrain_stall_timer: float = 0.0
+var _terrain_blocked_alert_cd: float = 0.0
 
 var coal: float = 100.0
 var max_coal: float = 100.0
@@ -2331,6 +2336,52 @@ func award_fortress_loot(
 	_update_granary_visuals()
 
 
+func award_terrain_drops(drops: Dictionary) -> void:
+	var add_coal: float = float(drops.get("coal", 0.0))
+	var add_lumber: int = int(drops.get("lumber", 0))
+	var add_ore: int = int(drops.get("ore", 0))
+	if add_coal > 0.0 or add_lumber > 0:
+		award_salvage(add_coal, add_lumber, 0)
+	if add_ore > 0:
+		ore = mini(max_ore, ore + add_ore)
+		ore_changed.emit(ore)
+		AudioManager.play_storage_sfx("ore")
+		_kick_idle_buildings()
+
+
+func _tick_titan_terrain_crush(delta: float, force_now: bool = false) -> void:
+	if _forest_ground == null:
+		return
+	var ti_cfg: Dictionary = TerrainPhysics.get_section("titan")
+	if not bool(ti_cfg.get("crush_enabled", true)):
+		return
+	var interval_sec: float = maxf(0.05, float(ti_cfg.get("crush_interval_sec", 0.12)))
+	if not force_now:
+		_terrain_crush_timer -= delta
+		if _terrain_crush_timer > 0.0:
+			return
+	_terrain_crush_timer = interval_sec
+	var feet: Array[Vector2] = TerrainPhysics.titan_feet(global_position, leg_spread_x, leg_drop_y)
+	var res: Dictionary = _forest_ground.crush_terrain_under(feet, float(ti_cfg.get("crush_radius", 52.0)))
+	var lum: int = int(res.get("lumber", 0))
+	if lum > 0:
+		award_terrain_drops({ "lumber": lum })
+	var max_ev: int = maxi(1, int(ti_cfg.get("crush_max_events_per_tick", 3)))
+	var emitted: int = 0
+	var evs_raw: Variant = res.get("events", [])
+	if evs_raw is Array:
+		for ev in evs_raw as Array:
+			if not (ev is Dictionary):
+				continue
+			var k: String = str((ev as Dictionary).get("kind", ""))
+			if k != "tree" and k != "bush":
+				continue
+			terrain_impact.emit((ev as Dictionary).get("pos", global_position) as Vector2, k, 1.0)
+			emitted += 1
+			if emitted >= max_ev:
+				break
+
+
 func boost_furnace_max_hp(bonus_hp: int) -> void:
 	if bonus_hp <= 0:
 		return
@@ -2790,6 +2841,7 @@ func command_walk_to(world_pos: Vector2) -> bool:
 	var was_marching: bool = is_marching
 	target_position = clamped
 	is_marching = true
+	_terrain_stall_timer = 0.0
 	if not was_marching:
 		crew_speech_event.emit("marching")
 	return true
@@ -3194,21 +3246,54 @@ func _process(delta: float) -> void:
 		var t_info: Dictionary = _forest_ground.get_terrain_info_at(global_position)
 		current_terrain_type = str(t_info.get("type", "open"))
 
+	_terrain_blocked_alert_cd = maxf(0.0, _terrain_blocked_alert_cd - delta)
+
 	# Titan Ram Charge surge or normal marching & Coal fuel burn
 	if is_ram_charging:
 		_ram_timer -= delta
 		var ram_speed: float = maxf(120.0, get_effective_move_speed()) * _ram_speed_mult
-		position = clamp_walk_target(position + _ram_dir * ram_speed * delta)
+		var next_raw: Vector2 = clamp_walk_target(position + _ram_dir * ram_speed * delta)
+		var step_res: Dictionary = TerrainPhysics.titan_step(position, next_raw - position, leg_spread_x, leg_drop_y)
+		var ti_cfg: Dictionary = TerrainPhysics.get_section("titan")
+		if bool(step_res["blocked"]) or int(step_res["blocker_id"]) >= 0:
+			var bid: int = int(step_res["blocker_id"])
+			var hit_ob: Dictionary = TerrainPhysics.get_obstacle(bid)
+			var hit_kind: String = str(hit_ob.get("kind", ""))
+			if hit_kind == "rock" and _forest_ground != null:
+				var dmg_res: Dictionary = _forest_ground.damage_terrain_at(
+					hit_ob["pos"] as Vector2,
+					float(hit_ob.get("rx", 40.0)) * 0.5 + 36.0,
+					float(ti_cfg.get("ram_rock_damage", 140.0)),
+					"ram"
+				)
+				award_terrain_drops(dmg_res["drops"] as Dictionary)
+				var ram_evs: Variant = dmg_res.get("events", [])
+				if ram_evs is Array:
+					for ev in ram_evs as Array:
+						if ev is Dictionary:
+							terrain_impact.emit((ev as Dictionary).get("pos", global_position) as Vector2, str((ev as Dictionary).get("kind", "rock_hit")), float(ti_cfg.get("ram_impact_shake", 6.0)))
+				step_res = TerrainPhysics.titan_step(position, next_raw - position, leg_spread_x, leg_drop_y)
+				if bool(step_res["blocked"]):
+					is_ram_charging = false
+			elif hit_kind == "cliff" and bool(step_res["blocked"]) and bool(ti_cfg.get("ram_stops_on_cliff", true)):
+				is_ram_charging = false
+				terrain_impact.emit(hit_ob.get("pos", global_position) as Vector2, "cliff_hit", float(ti_cfg.get("ram_impact_shake", 6.0)))
+				if _terrain_blocked_alert_cd <= 0.0:
+					_terrain_blocked_alert_cd = float(ti_cfg.get("blocked_alert_cooldown_sec", 3.5))
+					terrain_blocked.emit("cliff")
+		position = clamp_walk_target(step_res["pos"] as Vector2)
 		target_position = position
 		_walk_phase = fmod(_walk_phase + leg_cycle_speed * 2.1 * delta, TAU)
 		var step_half_ram: int = int(floor(_walk_phase / PI))
-		if step_half_ram != _last_step_half:
+		var landed_ram: bool = step_half_ram != _last_step_half
+		if landed_ram:
 			_last_step_half = step_half_ram
 			AudioManager.play_sfx("leg_step")
 			footstep_landed.emit(
 				global_position + Vector2(-leg_spread_x * 0.8, leg_drop_y * 0.42),
 				global_position + Vector2(leg_spread_x * 0.8, leg_drop_y * 0.42)
 			)
+		_tick_titan_terrain_crush(delta, landed_ram)
 		_walk_blend = 1.0
 		needs_redraw = true
 		if _ram_timer <= 0.0:
@@ -3221,11 +3306,13 @@ func _process(delta: float) -> void:
 		if dist <= arrival_threshold_px:
 			position = target_position
 			is_marching = false
+			_terrain_stall_timer = 0.0
 			destination_reached.emit()
 			needs_redraw = true
 		elif coal <= 0.0:
 			coal = 0.0
 			is_marching = false
+			_terrain_stall_timer = 0.0
 			coal_changed.emit(coal, max_coal)
 			out_of_coal.emit()
 			needs_redraw = true
@@ -3233,14 +3320,31 @@ func _process(delta: float) -> void:
 			_move_dir = to_target / dist
 			var step_dist: float = current_speed * delta
 			var actual_dt: float = delta
-
-			if step_dist >= dist:
-				actual_dt = dist / current_speed
-				position = target_position
-				is_marching = false
-				destination_reached.emit()
+			var arrived_if_clear: bool = step_dist >= dist
+			var desired_step: Vector2 = to_target if arrived_if_clear else (_move_dir * step_dist)
+			var step_res: Dictionary = TerrainPhysics.titan_step(position, desired_step, leg_spread_x, leg_drop_y)
+			var new_pos: Vector2 = clamp_walk_target(step_res["pos"] as Vector2)
+			var ti_cfg: Dictionary = TerrainPhysics.get_section("titan")
+			var no_progress: bool = bool(step_res["blocked"]) or (bool(step_res["slid"]) and new_pos.distance_to(target_position) >= dist - 0.5)
+			if no_progress:
+				actual_dt = 0.0
+				_terrain_stall_timer += delta
+				if _terrain_stall_timer >= float(ti_cfg.get("stall_halt_sec", 0.55)):
+					is_marching = false
+					target_position = position
+					_terrain_stall_timer = 0.0
+					movement_halted.emit()
+					var hit_ob: Dictionary = TerrainPhysics.get_obstacle(int(step_res["blocker_id"]))
+					if _terrain_blocked_alert_cd <= 0.0:
+						_terrain_blocked_alert_cd = float(ti_cfg.get("blocked_alert_cooldown_sec", 3.5))
+						terrain_blocked.emit(str(hit_ob.get("kind", "obstacle")))
 			else:
-				position += _move_dir * step_dist
+				_terrain_stall_timer = 0.0
+				position = new_pos
+				if arrived_if_clear and not bool(step_res["slid"]):
+					actual_dt = dist / current_speed
+					is_marching = false
+					destination_reached.emit()
 
 			# Leave muddy leg/track trails when marching through Mud Boglands
 			if current_terrain_type == "mud_bog" and _forest_ground != null:
@@ -3266,13 +3370,15 @@ func _process(delta: float) -> void:
 			var cycle_rate: float = leg_cycle_speed * (current_speed / maxf(1.0, move_speed))
 			_walk_phase = fmod(_walk_phase + cycle_rate * delta, TAU)
 			var step_half: int = int(floor(_walk_phase / PI))
-			if step_half != _last_step_half:
+			var step_landed: bool = step_half != _last_step_half
+			if step_landed:
 				_last_step_half = step_half
 				AudioManager.play_sfx("leg_step")
 				footstep_landed.emit(
 					global_position + Vector2(-leg_spread_x * 0.8, leg_drop_y * 0.42),
 					global_position + Vector2(leg_spread_x * 0.8, leg_drop_y * 0.42)
 				)
+			_tick_titan_terrain_crush(delta, step_landed)
 			_walk_blend = minf(1.0, _walk_blend + delta * 6.0)
 			needs_redraw = true
 	elif _walk_blend > 0.0:

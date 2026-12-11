@@ -1,0 +1,116 @@
+{
+	"spatial_cell_px": 256,
+	"iso_ratio": 0.5,
+	"obstacle_kinds": {
+		"tree": {
+			"rx": 13.0,
+			"ry": 7.0,
+			"blocks_titan": false,
+			"blocks_soldiers": true,
+			"blocks_workers": false,
+			"los_blocks": false,
+			"height_tier": 0,
+			"hp": 36,
+			"destructible": true,
+			"crushable": true
+		},
+		"rock": {
+			"blocks_titan": true,
+			"blocks_soldiers": true,
+			"blocks_workers": true,
+			"los_blocks": false,
+			"height_tier": 0,
+			"hp_base": 60.0,
+			"hp_per_rx": 1.25,
+			"destructible": true,
+			"crushable": false,
+			"ore_per_rx": 0.07,
+			"ore_min": 2,
+			"coal_drop_chance": 0.35,
+			"coal_drop_amount": 4,
+			"top_height_per_ry": 0.55,
+			"top_height_min": 8.0
+		},
+		"cliff": {
+			"blocks_titan": true,
+			"blocks_soldiers": true,
+			"blocks_workers": true,
+			"los_blocks": true,
+			"height_tier": 1,
+			"hp_base": 0.0,
+			"hp_per_rx": 0.0,
+			"destructible": false,
+			"crushable": false,
+			"top_height_per_ry": 1.0,
+			"top_height_min": 20.0
+		},
+		"vein": {
+			"rx": 44.0,
+			"ry": 24.0,
+			"blocks_titan": true,
+			"blocks_soldiers": true,
+			"blocks_workers": false,
+			"los_blocks": false,
+			"height_tier": 0,
+			"destructible": false,
+			"crushable": false
+		},
+		"bush": {
+			"count_per_sector": 96,
+			"min_spacing_px": 70.0,
+			"rx": 20.0,
+			"ry": 10.0,
+			"crush_radius_scale": 1.0,
+			"seed_offset": 991
+		}
+	},
+	"landmark_classification": {
+		"cliff_min_rx": 96.0,
+		"footprint_scale": 0.86,
+		"suppress_margin_px": 40.0,
+		"suppress_in_titan_clearing": true,
+		"suppress_near_spawns_px": 70.0
+	},
+	"titan": {
+		"foot_points": [[-0.8, 0.42], [0.8, 0.42], [-0.55, 0.04], [0.55, 0.04]],
+		"foot_radius": 22.0,
+		"crush_enabled": true,
+		"crush_radius": 52.0,
+		"crush_interval_sec": 0.12,
+		"crush_lumber_ratio": 0.35,
+		"crush_max_events_per_tick": 3,
+		"slide_angles_deg": [38.0, 75.0],
+		"stall_halt_sec": 0.55,
+		"blocked_alert_cooldown_sec": 3.5,
+		"ram_rock_damage": 140,
+		"ram_impact_shake": 6.0,
+		"ram_stops_on_cliff": true,
+		"stomp_terrain_damage": 95,
+		"stomp_terrain_radius_scale": 0.6,
+		"tap_target_rejects_solids": true
+	},
+	"actors": {
+		"soldier_radius": 11.0,
+		"worker_radius": 9.0,
+		"slide_strength": 0.9,
+		"stuck_escape_push_px": 6.0,
+		"mud_footprint_interval_sec": 0.55,
+		"workers_use_terrain_speed": true,
+		"worker_mud_speed_floor": 0.6
+	},
+	"elevation": {
+		"highland_tier": 1,
+		"range_bonus_per_tier": 0.25,
+		"height_px_per_tier": 18.0,
+		"los_endpoint_margin_px": 30.0,
+		"los_ellipse_shrink": 0.9
+	},
+	"vfx": {
+		"tree_crush_debris": 6,
+		"rock_break_debris": 14,
+		"rock_hit_debris": 4,
+		"crush_shake": 2.5,
+		"break_shake": 7.0,
+		"debris_colors": ["#6A4E38", "#8E785F"]
+	}
+}

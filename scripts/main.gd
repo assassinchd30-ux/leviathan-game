@@ -554,6 +554,8 @@ func _ready() -> void:
 	_units_master_cfg = _read_json_dict(UNITS_CONFIG_PATH)
 	_titan_chassis.footstep_landed.connect(_on_titan_footstep_landed)
 	_titan_chassis.weapon_operator_changed.connect(_on_weapon_operator_changed)
+	_titan_chassis.terrain_impact.connect(_on_titan_terrain_impact)
+	_titan_chassis.terrain_blocked.connect(_on_titan_terrain_blocked)
 	if not SaveManager.quality_changed.is_connected(_on_quality_changed):
 		SaveManager.quality_changed.connect(_on_quality_changed)
 	_setup_step1_hud()
@@ -1967,9 +1969,10 @@ func _spawn_fortress_garrison_unit(fort: EnemyFortress, unit_type: String, idx: 
 
 	var unit := CombatUnit.new()
 	unit.global_position = fort.get_gate_world_pos() + Vector2(randf_range(-28.0, 28.0), randf_range(8.0, 32.0)) if is_sally else fort.get_garrison_spawn_world(idx)
-	_combat_layer.add_child(unit)
+	_ysort_layer.add_child(unit)
 	unit.setup(unit_type, CombatUnit.Team.ENEMY, cfg, _combat_colors)
 	unit.is_sally_raider = is_sally
+	unit.z_index = 0 if is_sally else 15
 	unit.apply_day_scaling(
 		(1.0 + float(day_steps) * _unit_hp_scale) * ch_hp,
 		(1.0 + float(day_steps) * _unit_dmg_scale) * ch_dmg
@@ -3473,8 +3476,9 @@ func _restore_combat_unit(u_dict: Dictionary, team: CombatUnit.Team) -> void:
 	if pos_raw is Array and (pos_raw as Array).size() >= 2:
 		var arr: Array = pos_raw as Array
 		unit.global_position = Vector2(float(arr[0]), float(arr[1]))
-	_combat_layer.add_child(unit)
+	_ysort_layer.add_child(unit)
 	unit.setup(u_type, team, cfg, _combat_colors)
+	unit.z_index = 15 if _is_point_under_any_titan(unit.global_position) else 0
 	if team == CombatUnit.Team.ENEMY:
 		var day_idx: int = maxi(0, _expedition_day - 1)
 		unit.apply_day_scaling(
@@ -3593,6 +3597,8 @@ func _tick_combat(delta: float) -> void:
 	for unit in _player_units.duplicate():
 		if not is_instance_valid(unit) or unit.is_dead:
 			continue
+		var in_fort_p: bool = active_fort != null and is_instance_valid(active_fort) and not active_fort.is_destroyed and unit.global_position.distance_to(active_fort.global_position) < 220.0
+		unit.z_index = 15 if (unit.is_under_titan_hull or titan_bridge_ready or in_fort_p) else 0
 		unit.tick_combat(
 			delta,
 			_enemy_units,
@@ -3618,6 +3624,8 @@ func _tick_combat(delta: float) -> void:
 			continue
 		if not bridge_ready and not enemy_unit.is_sally_raider:
 			continue
+		var in_fort_e: bool = active_fort != null and is_instance_valid(active_fort) and not active_fort.is_destroyed and enemy_unit.global_position.distance_to(active_fort.global_position) < 220.0
+		enemy_unit.z_index = 15 if (enemy_unit.is_under_titan_hull or titan_bridge_ready or in_fort_e) else 0
 		enemy_unit.tick_combat(
 			delta,
 			_player_units,
@@ -3883,8 +3891,9 @@ func _spawn_player_unit_free(unit_type: String) -> void:
 
 	var unit := CombatUnit.new()
 	unit.global_position = spawn_base + jitter
-	_combat_layer.add_child(unit)
+	_ysort_layer.add_child(unit)
 	unit.setup(unit_type, CombatUnit.Team.PLAYER, cfg, _combat_colors)
+	unit.z_index = 15
 	unit.died.connect(_on_combat_unit_died)
 	_player_units.append(unit)
 	_update_logistics_hud()
@@ -3902,8 +3911,9 @@ func _spawn_enemy_unit(unit_type: String, slot_index: int) -> void:
 
 	var unit := CombatUnit.new()
 	unit.global_position = furnace_pos + offset
-	_combat_layer.add_child(unit)
+	_ysort_layer.add_child(unit)
 	unit.setup(unit_type, CombatUnit.Team.ENEMY, cfg, _combat_colors)
+	unit.z_index = 15
 	var day_steps: int = maxi(0, _expedition_day - 1)
 	if day_steps > 0:
 		unit.apply_day_scaling(1.0 + float(day_steps) * _unit_hp_scale, 1.0 + float(day_steps) * _unit_dmg_scale)
@@ -4510,7 +4520,9 @@ func _on_camera_short_tap(screen_pos: Vector2) -> void:
 	_deck_grid.select_tile_at_screen_pos(screen_pos)
 	var walk_target: Vector2 = _titan_chassis.clamp_walk_target(world_pos)
 
-	if not _forest_ground.is_open_ground(walk_target, _titan_chassis.tree_clearance_px):
+	if not _forest_ground.is_open_ground(walk_target, _titan_chassis.tree_clearance_px, _titan_chassis.leg_spread_x, _titan_chassis.leg_drop_y):
+		if _forest_ground.is_blocked_by_terrain_solid(walk_target, _titan_chassis.leg_spread_x, _titan_chassis.leg_drop_y):
+			_show_status_alert("Solid rock or cliff — tap open ground or forest to march.")
 		return
 
 	if _titan_chassis.command_walk_to(walk_target):
@@ -5548,6 +5560,45 @@ func _on_titan_footstep_landed(left_foot: Vector2, right_foot: Vector2) -> void:
 		_camera.add_shake(step_shake * (1.8 if _titan_chassis.is_ram_charging else 1.0))
 
 
+func _on_titan_terrain_impact(world_pos: Vector2, kind: String, intensity: float) -> void:
+	var vfx_cfg: Dictionary = TerrainPhysics.get_section("vfx")
+	var col1 := Color("#6A4E38")
+	var col2 := Color("#8E785F")
+	var cols_raw: Variant = vfx_cfg.get("debris_colors", [])
+	if cols_raw is Array and (cols_raw as Array).size() >= 2:
+		var cols: Array = cols_raw as Array
+		col1 = Color(str(cols[0]))
+		col2 = Color(str(cols[1]))
+	var vfx_ok: bool = _combat_vfx != null and is_instance_valid(_combat_vfx)
+	var cam_ok: bool = _camera != null and is_instance_valid(_camera)
+	match kind:
+		"tree":
+			if vfx_ok:
+				_combat_vfx.spawn_debris_burst(world_pos, maxi(2, int(vfx_cfg.get("tree_crush_debris", 6))), col1, Color("#334739"))
+			if cam_ok:
+				_camera.add_shake(float(vfx_cfg.get("crush_shake", 2.5)))
+		"bush":
+			if vfx_ok:
+				_combat_vfx.spawn_debris_burst(world_pos, 3, Color("#334739"), Color("#25362B"))
+		"rock_break":
+			if vfx_ok:
+				_combat_vfx.spawn_debris_burst(world_pos, maxi(4, int(vfx_cfg.get("rock_break_debris", 14))), col2, Color("#F4EFE6"))
+				_combat_vfx.spawn_banner_callout(world_pos + Vector2(0.0, -32.0), "ROCK SHATTERED! +ORE", Color("#C88A6B"))
+			if cam_ok:
+				_camera.add_shake(float(vfx_cfg.get("break_shake", 7.0)))
+			AudioManager.play_sfx("breacher_blast")
+		"rock_hit", "cliff_hit":
+			if vfx_ok:
+				_combat_vfx.spawn_debris_burst(world_pos, maxi(2, int(vfx_cfg.get("rock_hit_debris", 4))), col2, Color("#F4EFE6"))
+			if cam_ok:
+				_camera.add_shake(maxf(2.0, intensity * 0.5))
+			AudioManager.play_sfx("anchor_slam")
+
+
+func _on_titan_terrain_blocked(blocker_kind: String) -> void:
+	_show_status_alert("Path blocked by %s — steer around or smash boulders with Ram / Stomp!" % blocker_kind.capitalize())
+
+
 func _on_weapon_operator_changed(weapon_id: String, is_alive: bool) -> void:
 	var w_name: String = "Main Cannon" if weapon_id == "main_cannon" else "Twin Harpoons"
 	if is_alive:
@@ -6433,9 +6484,30 @@ func _on_stomp_and_shake_pressed() -> void:
 		if is_instance_valid(eu) and not eu.is_dead and eu.global_position.distance_to(_titan_chassis.global_position) <= rad:
 			eu.take_damage(dmg, _combat_vfx)
 			hit_cnt += 1
+	var t_res: Dictionary = {}
+	if _forest_ground != null:
+		var ti_cfg: Dictionary = TerrainPhysics.get_section("titan")
+		var t_rad: float = rad * float(ti_cfg.get("stomp_terrain_radius_scale", 0.6))
+		var t_dmg: float = float(ti_cfg.get("stomp_terrain_damage", 95.0))
+		t_res = _forest_ground.damage_terrain_at(_titan_chassis.global_position, t_rad, t_dmg, "stomp")
+		var drops_raw: Variant = t_res.get("drops", {})
+		if drops_raw is Dictionary:
+			_titan_chassis.award_terrain_drops(drops_raw as Dictionary)
+		var evs_raw: Variant = t_res.get("events", [])
+		if evs_raw is Array:
+			var count_ev: int = 0
+			for ev in evs_raw as Array:
+				if ev is Dictionary:
+					_on_titan_terrain_impact((ev as Dictionary).get("pos", _titan_chassis.global_position) as Vector2, str((ev as Dictionary).get("kind", "rock_hit")), 4.0)
+					count_ev += 1
+					if count_ev >= 6:
+						break
 	_camera.add_shake(float(res.get("shake", 16.0)))
 	_combat_vfx.spawn_debris_burst(_titan_chassis.global_position, 12, Color("#C88A6B"), Color("#F4EFE6"))
-	_show_status_alert("STOMP & SHAKE! Threw off %d ladders & shocked %d boarders!" % [cleared, hit_cnt])
+	var alert_msg: String = "STOMP & SHAKE! Threw off %d ladders & shocked %d boarders!" % [cleared, hit_cnt]
+	if int(t_res.get("broken", 0)) > 0:
+		alert_msg += " Shattered %d boulder(s)!" % int(t_res["broken"])
+	_show_status_alert(alert_msg)
 	_update_step3_hud_buttons()
 
 
@@ -6500,9 +6572,10 @@ func _on_siege_boarder_spawn(unit_type: String, world_pos: Vector2, _source_tag:
 	var cfg: Dictionary = cfg_raw if cfg_raw is Dictionary else {}
 	var unit := CombatUnit.new()
 	unit.global_position = world_pos
-	_combat_layer.add_child(unit)
+	_ysort_layer.add_child(unit)
 	unit.setup(unit_type, CombatUnit.Team.ENEMY, cfg, _combat_colors)
 	unit.is_sally_raider = true
+	unit.z_index = 15 if _is_point_under_any_titan(unit.global_position) else 0
 	unit.died.connect(_on_combat_unit_died)
 	_enemy_units.append(unit)
 	_radar_minimap.refresh_now()

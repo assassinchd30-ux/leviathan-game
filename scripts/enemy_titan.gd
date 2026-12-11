@@ -466,7 +466,12 @@ func _process(delta: float) -> void:
 				state = EnemyState.APPROACHING
 				_move_dir = dir_to_player
 				var step: float = minf(get_effective_approach_speed() * delta, center_dist - desired_center_dist)
-				global_position += _move_dir * step
+				var desired_step: Vector2 = _move_dir * step
+				var step_res: Dictionary = TerrainPhysics.titan_step(global_position, desired_step, hull_half_width * 0.65, hull_half_height * 0.75)
+				if not bool(step_res["blocked"]):
+					global_position = step_res["pos"] as Vector2
+				else:
+					global_position += Vector2(-_move_dir.y, _move_dir.x) * step * 0.65
 				_walk_phase = fmod(_walk_phase + leg_cycle_speed * delta, TAU)
 				_walk_blend = minf(1.0, _walk_blend + delta * 6.0)
 				is_walking = true

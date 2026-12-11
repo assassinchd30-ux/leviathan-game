@@ -1,0 +1,623 @@
+{
+ "version": 1,
+ "sprite_dir": "res://assets/sprites/",
+ "pivot_note": "pivot = pixel inside the PNG that maps to the node origin (feet for actors/trees, footprint centre for rocks/cliffs/veins). footprint = [rx, ry] ground ellipse in pixels at scale 1.",
+ "sprites": {
+  "pine_tree": {
+   "category": "tree",
+   "size": [
+    96,
+    138
+   ],
+   "pivot": [
+    48,
+    130
+   ],
+   "variants": 3,
+   "note": "Trunk base at pivot. Optional variants pine_tree_1..3.",
+   "footprint": [
+    13,
+    7
+   ]
+  },
+  "tree_stump": {
+   "category": "tree",
+   "size": [
+    40,
+    32
+   ],
+   "pivot": [
+    20,
+    24
+   ],
+   "variants": 1,
+   "note": "Shown after a tree is felled or crushed.",
+   "footprint": [
+    13,
+    7
+   ]
+  },
+  "bush": {
+   "category": "terrain",
+   "size": [
+    56,
+    40
+   ],
+   "pivot": [
+    28,
+    32
+   ],
+   "variants": 3,
+   "note": "Walk-through foliage; flattened by Titan legs.",
+   "footprint": [
+    20,
+    10
+   ]
+  },
+  "bush_flat": {
+   "category": "terrain",
+   "size": [
+    60,
+    24
+   ],
+   "pivot": [
+    30,
+    16
+   ],
+   "variants": 1,
+   "note": "Crushed bush.",
+   "footprint": [
+    20,
+    10
+   ]
+  },
+  "rock_small": {
+   "category": "rock",
+   "size": [
+    96,
+    72
+   ],
+   "pivot": [
+    48,
+    48
+   ],
+   "variants": 3,
+   "note": "Destructible boulder. Scaled by footprint rx / 41.",
+   "footprint": [
+    41,
+    21
+   ]
+  },
+  "rock_large": {
+   "category": "rock",
+   "size": [
+    180,
+    130
+   ],
+   "pivot": [
+    90,
+    88
+   ],
+   "variants": 3,
+   "note": "Large destructible boulder / outcrop.",
+   "footprint": [
+    77,
+    38
+   ]
+  },
+  "cliff": {
+   "category": "cliff",
+   "size": [
+    260,
+    200
+   ],
+   "pivot": [
+    130,
+    138
+   ],
+   "variants": 3,
+   "note": "Indestructible cliff, blocks line of sight below height tier 1.",
+   "footprint": [
+    112,
+    56
+   ]
+  },
+  "rock_rubble": {
+   "category": "rock",
+   "size": [
+    90,
+    40
+   ],
+   "pivot": [
+    45,
+    24
+   ],
+   "variants": 1,
+   "note": "Remains of a broken rock.",
+   "footprint": [
+    40,
+    18
+   ]
+  },
+  "coal_vein": {
+   "category": "resource",
+   "size": [
+    120,
+    80
+   ],
+   "pivot": [
+    60,
+    52
+   ],
+   "variants": 1,
+   "note": "Coal seam. Pivot at footprint centre.",
+   "footprint": [
+    44,
+    24
+   ]
+  },
+  "ore_vein": {
+   "category": "resource",
+   "size": [
+    120,
+    80
+   ],
+   "pivot": [
+    60,
+    52
+   ],
+   "variants": 1,
+   "note": "Iron ore vein. Pivot at footprint centre.",
+   "footprint": [
+    44,
+    24
+   ]
+  },
+  "terrain_mud": {
+   "category": "tile",
+   "size": [
+    256,
+    128
+   ],
+   "pivot": [
+    128,
+    64
+   ],
+   "variants": 1,
+   "note": "Optional tiling fill for Mud Bog zones."
+  },
+  "terrain_highland": {
+   "category": "tile",
+   "size": [
+    256,
+    128
+   ],
+   "pivot": [
+    128,
+    64
+   ],
+   "variants": 1,
+   "note": "Optional tiling fill for Highland ridge zones."
+  },
+  "terrain_stone_road": {
+   "category": "tile",
+   "size": [
+    256,
+    128
+   ],
+   "pivot": [
+    128,
+    64
+   ],
+   "variants": 1,
+   "note": "Optional tiling fill for Stone Road segments."
+  },
+  "worker": {
+   "category": "actor",
+   "size": [
+    32,
+    40
+   ],
+   "pivot": [
+    16,
+    38
+   ],
+   "variants": 1,
+   "note": "Deck/field worker. Feet at pivot.",
+   "footprint": [
+    9,
+    5
+   ]
+  },
+  "enemy_worker": {
+   "category": "actor",
+   "size": [
+    32,
+    40
+   ],
+   "pivot": [
+    16,
+    38
+   ],
+   "variants": 1,
+   "note": "Enemy lord worker. Feet at pivot.",
+   "footprint": [
+    9,
+    5
+   ]
+  },
+  "civilian": {
+   "category": "actor",
+   "size": [
+    30,
+    34
+   ],
+   "pivot": [
+    15,
+    32
+   ],
+   "variants": 1,
+   "note": "Fallback civilian. Optional civilian_<profession>."
+  },
+  "unit_vanguard": {
+   "category": "actor",
+   "size": [
+    34,
+    40
+   ],
+   "pivot": [
+    17,
+    38
+   ],
+   "variants": 1,
+   "note": "Combat unit sprite (scaled per unit).",
+   "footprint": [
+    11,
+    6
+   ]
+  },
+  "portrait_vanguard": {
+   "category": "portrait",
+   "size": [
+    96,
+    120
+   ],
+   "pivot": [
+    0,
+    0
+   ],
+   "variants": 1,
+   "note": "Unit card portrait."
+  },
+  "unit_bulwark": {
+   "category": "actor",
+   "size": [
+    34,
+    40
+   ],
+   "pivot": [
+    17,
+    38
+   ],
+   "variants": 1,
+   "note": "Combat unit sprite (scaled per unit).",
+   "footprint": [
+    11,
+    6
+   ]
+  },
+  "portrait_bulwark": {
+   "category": "portrait",
+   "size": [
+    96,
+    120
+   ],
+   "pivot": [
+    0,
+    0
+   ],
+   "variants": 1,
+   "note": "Unit card portrait."
+  },
+  "unit_rifleman": {
+   "category": "actor",
+   "size": [
+    34,
+    40
+   ],
+   "pivot": [
+    17,
+    38
+   ],
+   "variants": 1,
+   "note": "Combat unit sprite (scaled per unit).",
+   "footprint": [
+    11,
+    6
+   ]
+  },
+  "portrait_rifleman": {
+   "category": "portrait",
+   "size": [
+    96,
+    120
+   ],
+   "pivot": [
+    0,
+    0
+   ],
+   "variants": 1,
+   "note": "Unit card portrait."
+  },
+  "unit_breacher": {
+   "category": "actor",
+   "size": [
+    34,
+    40
+   ],
+   "pivot": [
+    17,
+    38
+   ],
+   "variants": 1,
+   "note": "Combat unit sprite (scaled per unit).",
+   "footprint": [
+    11,
+    6
+   ]
+  },
+  "portrait_breacher": {
+   "category": "portrait",
+   "size": [
+    96,
+    120
+   ],
+   "pivot": [
+    0,
+    0
+   ],
+   "variants": 1,
+   "note": "Unit card portrait."
+  },
+  "unit_harpooner": {
+   "category": "actor",
+   "size": [
+    34,
+    40
+   ],
+   "pivot": [
+    17,
+    38
+   ],
+   "variants": 1,
+   "note": "Combat unit sprite (scaled per unit).",
+   "footprint": [
+    11,
+    6
+   ]
+  },
+  "portrait_harpooner": {
+   "category": "portrait",
+   "size": [
+    96,
+    120
+   ],
+   "pivot": [
+    0,
+    0
+   ],
+   "variants": 1,
+   "note": "Unit card portrait."
+  },
+  "unit_artisan": {
+   "category": "actor",
+   "size": [
+    34,
+    40
+   ],
+   "pivot": [
+    17,
+    38
+   ],
+   "variants": 1,
+   "note": "Combat unit sprite (scaled per unit).",
+   "footprint": [
+    11,
+    6
+   ]
+  },
+  "portrait_artisan": {
+   "category": "portrait",
+   "size": [
+    96,
+    120
+   ],
+   "pivot": [
+    0,
+    0
+   ],
+   "variants": 1,
+   "note": "Unit card portrait."
+  },
+  "unit_sky_drifter": {
+   "category": "actor",
+   "size": [
+    34,
+    40
+   ],
+   "pivot": [
+    17,
+    38
+   ],
+   "variants": 1,
+   "note": "Combat unit sprite (scaled per unit).",
+   "footprint": [
+    11,
+    6
+   ]
+  },
+  "portrait_sky_drifter": {
+   "category": "portrait",
+   "size": [
+    96,
+    120
+   ],
+   "pivot": [
+    0,
+    0
+   ],
+   "variants": 1,
+   "note": "Unit card portrait."
+  },
+  "unit_forest_ranger": {
+   "category": "actor",
+   "size": [
+    34,
+    40
+   ],
+   "pivot": [
+    17,
+    38
+   ],
+   "variants": 1,
+   "note": "Combat unit sprite (scaled per unit).",
+   "footprint": [
+    11,
+    6
+   ]
+  },
+  "portrait_forest_ranger": {
+   "category": "portrait",
+   "size": [
+    96,
+    120
+   ],
+   "pivot": [
+    0,
+    0
+   ],
+   "variants": 1,
+   "note": "Unit card portrait."
+  },
+  "unit_canyon_miner": {
+   "category": "actor",
+   "size": [
+    34,
+    40
+   ],
+   "pivot": [
+    17,
+    38
+   ],
+   "variants": 1,
+   "note": "Combat unit sprite (scaled per unit).",
+   "footprint": [
+    11,
+    6
+   ]
+  },
+  "portrait_canyon_miner": {
+   "category": "portrait",
+   "size": [
+    96,
+    120
+   ],
+   "pivot": [
+    0,
+    0
+   ],
+   "variants": 1,
+   "note": "Unit card portrait."
+  },
+  "unit_peak_stormguard": {
+   "category": "actor",
+   "size": [
+    34,
+    40
+   ],
+   "pivot": [
+    17,
+    38
+   ],
+   "variants": 1,
+   "note": "Combat unit sprite (scaled per unit).",
+   "footprint": [
+    11,
+    6
+   ]
+  },
+  "portrait_peak_stormguard": {
+   "category": "portrait",
+   "size": [
+    96,
+    120
+   ],
+   "pivot": [
+    0,
+    0
+   ],
+   "variants": 1,
+   "note": "Unit card portrait."
+  },
+  "unit_desert_lancer": {
+   "category": "actor",
+   "size": [
+    34,
+    40
+   ],
+   "pivot": [
+    17,
+    38
+   ],
+   "variants": 1,
+   "note": "Combat unit sprite (scaled per unit).",
+   "footprint": [
+    11,
+    6
+   ]
+  },
+  "portrait_desert_lancer": {
+   "category": "portrait",
+   "size": [
+    96,
+    120
+   ],
+   "pivot": [
+    0,
+    0
+   ],
+   "variants": 1,
+   "note": "Unit card portrait."
+  },
+  "unit_ice_berserker": {
+   "category": "actor",
+   "size": [
+    34,
+    40
+   ],
+   "pivot": [
+    17,
+    38
+   ],
+   "variants": 1,
+   "note": "Combat unit sprite (scaled per unit).",
+   "footprint": [
+    11,
+    6
+   ]
+  },
+  "portrait_ice_berserker": {
+   "category": "portrait",
+   "size": [
+    96,
+    120
+   ],
+   "pivot": [
+    0,
+    0
+   ],
+   "variants": 1,
+   "note": "Unit card portrait."
+  }
+ }
+}

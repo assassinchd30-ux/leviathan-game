@@ -1,22 +1,24 @@
 class_name ForestTreeCluster
 extends Node2D
+## Data holder for a small grove. Each tree is rendered by its own Y-sorted TerrainProp sibling so
+## soldiers, workers and the Titan walk in front of / behind individual trunks.
 
 var _trees: Array[Dictionary] = []
-var _shadow_color: Color = Color("#0E1012", 0.55)
-var _trunk_color: Color = Color("#2B241E")
-var _canopy_dark: Color = Color("#1D2A22")
-var _canopy_mid: Color = Color("#25362B")
-var _canopy_edge: Color = Color("#334739")
-var _rim_color: Color = Color("#F4EFE6", 0.12)
-var _stump_fill: Color = Color("#3A2F26")
-var _stump_ring: Color = Color("#C88A6B")
-
-var _active_chop_count: int = 0
-var _shake_time: float = 0.0
+var _colors: Dictionary = {}
+var _harvest_colors: Dictionary = {}
+var _tree_hp_max: float = 36.0
 
 
 func _ready() -> void:
 	set_process(false)
+
+
+func _exit_tree() -> void:
+	# NOTE: obstacle ids belong to the sector registry (cleared on load_sector), so only free the props here.
+	for tree in _trees:
+		var prop_raw: Variant = tree.get("prop", null)
+		if prop_raw is TerrainProp and is_instance_valid(prop_raw):
+			(prop_raw as TerrainProp).queue_free()
 
 
 func setup(
@@ -25,26 +27,62 @@ func setup(
 	lumber_per_tree: int = 20,
 	harvest_colors: Dictionary = {}
 ) -> void:
+	for old in _trees:
+		var old_prop: Variant = old.get("prop", null)
+		if old_prop is TerrainProp and is_instance_valid(old_prop):
+			(old_prop as TerrainProp).queue_free()
 	_trees.clear()
+	_colors = colors
+	_harvest_colors = harvest_colors
+
+	var kind_cfg: Dictionary = TerrainPhysics.get_kind_cfg("tree")
+	_tree_hp_max = maxf(1.0, float(kind_cfg.get("hp", 36.0)))
+	var base_rx: float = float(kind_cfg.get("rx", 13.0))
+	var base_ry: float = float(kind_cfg.get("ry", 7.0))
+	var parent_node: Node = get_parent()
+
+	var idx: int = 0
 	for entry in trees:
 		var item: Dictionary = entry.duplicate()
 		item["lumber_remaining"] = maxi(1, lumber_per_tree)
 		item["max_lumber"] = maxi(1, lumber_per_tree)
 		item["claimed_by"] = 0
 		item["choppers"] = 0
+		item["hp"] = _tree_hp_max
+		item["prop"] = null
+		item["obs_id"] = -1
+		var offset: Vector2 = item["offset"] as Vector2
+		var s: float = float(item["scale"])
+		if parent_node != null:
+			var prop := TerrainProp.new()
+			prop.position = position + offset
+			parent_node.add_child(prop)
+			prop.setup_tree(s, colors, harvest_colors, idx + int(absf(position.x)))
+			item["prop"] = prop
+		item["obs_id"] = TerrainPhysics.register("tree", global_position + offset, base_rx * s, base_ry * s)
 		_trees.append(item)
+		idx += 1
 
-	_shadow_color = Color(str(colors.get("tree_shadow", "#0E1012")), 0.55)
-	_trunk_color = Color(str(colors.get("tree_trunk", "#2B241E")))
-	_canopy_dark = Color(str(colors.get("tree_canopy_dark", "#1D2A22")))
-	_canopy_mid = Color(str(colors.get("tree_canopy_mid", "#25362B")))
-	_canopy_edge = Color(str(colors.get("tree_canopy_edge", "#334739")))
-	var rim_alpha: float = clampf(float(colors.get("tree_rim_alpha", 0.12)), 0.0, 1.0)
-	_rim_color = Color(str(colors.get("tree_rim", "#F4EFE6")), rim_alpha)
 
-	_stump_fill = Color(str(harvest_colors.get("stump_fill", "#3A2F26")))
-	_stump_ring = Color(str(harvest_colors.get("stump_ring", "#C88A6B")))
-	queue_redraw()
+func _tree_prop(tree_index: int) -> TerrainProp:
+	if tree_index < 0 or tree_index >= _trees.size():
+		return null
+	var raw: Variant = _trees[tree_index].get("prop", null)
+	if raw is TerrainProp and is_instance_valid(raw):
+		return raw as TerrainProp
+	return null
+
+
+func _mark_stump(tree_index: int) -> void:
+	var tree: Dictionary = _trees[tree_index]
+	tree["claimed_by"] = 0
+	tree["choppers"] = 0
+	var oid: int = int(tree.get("obs_id", -1))
+	if oid >= 0:
+		TerrainPhysics.set_alive(oid, false)
+	var prop: TerrainProp = _tree_prop(tree_index)
+	if prop != null:
+		prop.set_state("stump")
 
 
 func has_harvestable_trees() -> bool:
@@ -100,14 +138,10 @@ func set_tree_chopping(tree_index: int, active: bool) -> void:
 	if tree_index < 0 or tree_index >= _trees.size():
 		return
 	var current: int = int(_trees[tree_index]["choppers"])
-	var next: int = maxi(0, current + (1 if active else -1))
-	_trees[tree_index]["choppers"] = next
-
-	_active_chop_count = 0
-	for tree in _trees:
-		_active_chop_count += int(tree["choppers"])
-	set_process(_active_chop_count > 0)
-	queue_redraw()
+	_trees[tree_index]["choppers"] = maxi(0, current + (1 if active else -1))
+	var prop: TerrainProp = _tree_prop(tree_index)
+	if prop != null and int(_trees[tree_index]["lumber_remaining"]) > 0:
+		prop.set_chopping(active)
 
 
 func harvest_tree(tree_index: int, amount: int) -> int:
@@ -121,15 +155,36 @@ func harvest_tree(tree_index: int, amount: int) -> int:
 	remaining -= taken
 	_trees[tree_index]["lumber_remaining"] = remaining
 	if remaining <= 0:
-		_trees[tree_index]["claimed_by"] = 0
-		_trees[tree_index]["choppers"] = 0
-		_active_chop_count = 0
-		for tree in _trees:
-			_active_chop_count += int(tree["choppers"])
-		set_process(_active_chop_count > 0)
-
-	queue_redraw()
+		_mark_stump(tree_index)
 	return taken
+
+
+## Instantly fells a tree (Titan leg crush / ram / stomp). Returns the lumber that was still on it.
+func fell_tree(tree_index: int) -> int:
+	if tree_index < 0 or tree_index >= _trees.size():
+		return 0
+	var remaining: int = int(_trees[tree_index]["lumber_remaining"])
+	if remaining <= 0:
+		return 0
+	_trees[tree_index]["lumber_remaining"] = 0
+	_mark_stump(tree_index)
+	return remaining
+
+
+## Applies physical damage to one tree. Returns lumber dropped when it falls (0 otherwise).
+func damage_tree(tree_index: int, dmg: float) -> int:
+	if tree_index < 0 or tree_index >= _trees.size():
+		return 0
+	if int(_trees[tree_index]["lumber_remaining"]) <= 0:
+		return 0
+	var hp_left: float = float(_trees[tree_index].get("hp", _tree_hp_max)) - dmg
+	_trees[tree_index]["hp"] = hp_left
+	if hp_left <= 0.0:
+		return fell_tree(tree_index)
+	var prop: TerrainProp = _tree_prop(tree_index)
+	if prop != null:
+		prop.flash_hit()
+	return 0
 
 
 func serialize_lumber() -> Array:
@@ -140,121 +195,22 @@ func serialize_lumber() -> Array:
 
 
 func restore_lumber(values: Array) -> void:
-	_active_chop_count = 0
 	for i in range(_trees.size()):
 		var max_l: int = int(_trees[i]["max_lumber"])
 		var next_l: int = clampi(int(values[i]), 0, max_l) if i < values.size() else max_l
 		_trees[i]["lumber_remaining"] = next_l
 		_trees[i]["claimed_by"] = 0
 		_trees[i]["choppers"] = 0
-	set_process(false)
-	queue_redraw()
-
-
-func _process(delta: float) -> void:
-	_shake_time += delta * 26.0
-	queue_redraw()
-
-
-func _draw() -> void:
-	for tree in _trees:
-		var offset: Vector2 = tree["offset"]
-		var scale_f: float = float(tree["scale"])
-		var remaining: int = int(tree["lumber_remaining"])
-		var shadow_rx: float = (34.0 if remaining > 0 else 15.0) * scale_f
-		var shadow_ry: float = (17.0 if remaining > 0 else 8.0) * scale_f
-		var shadow_pts: PackedVector2Array = _ellipse_points(
-			offset + Vector2(6.0 * scale_f, 4.0 * scale_f),
-			shadow_rx,
-			shadow_ry,
-			12
-		)
-		draw_colored_polygon(shadow_pts, _shadow_color)
-
-	for tree in _trees:
-		var offset: Vector2 = tree["offset"]
-		var scale_f: float = float(tree["scale"])
-		var remaining: int = int(tree["lumber_remaining"])
-		if remaining > 0:
-			var sway: float = sin(_shake_time) * 3.0 if int(tree["choppers"]) > 0 else 0.0
-			_draw_conifer(offset, scale_f, sway)
+		_trees[i]["hp"] = _tree_hp_max
+		var prop: TerrainProp = _tree_prop(i)
+		var oid: int = int(_trees[i].get("obs_id", -1))
+		if next_l <= 0:
+			if prop != null:
+				prop.set_state("stump")
+			if oid >= 0:
+				TerrainPhysics.set_alive(oid, false)
 		else:
-			_draw_stump(offset, scale_f)
-
-
-func _draw_conifer(base: Vector2, s: float, sway_x: float) -> void:
-	var custom_tex: Texture2D = SpriteAtlasHelper.get_sprite_texture("pine_tree")
-	if custom_tex != null:
-		var tw: float = 96.0 * s
-		var th: float = 138.0 * s
-		draw_texture_rect(custom_tex, Rect2(base.x - tw * 0.5 + sway_x * 0.4, base.y - th + 8.0, tw, th), false)
-		return
-
-	var ink := Color("#121512", 0.92)
-	var trunk_w: float = 11.0 * s
-	var trunk_h: float = 28.0 * s
-	var trunk_rect := Rect2(base.x - trunk_w * 0.5, base.y - trunk_h, trunk_w, trunk_h)
-	draw_rect(trunk_rect, _trunk_color)
-	draw_rect(Rect2(trunk_rect.position, Vector2(trunk_w * 0.42, trunk_h)), Color("#6A4E38"))
-	draw_rect(trunk_rect, ink, false, 1.8)
-
-	var sway := Vector2(sway_x, 0.0)
-	var tiers: Array[Dictionary] = [
-		{ "top_y": -74.0, "bot_y": -14.0, "w": 42.0, "col": _canopy_dark, "lit": _canopy_mid, "sw": 0.4 },
-		{ "top_y": -108.0, "bot_y": -44.0, "w": 33.0, "col": _canopy_mid, "lit": _canopy_edge, "sw": 0.7 },
-		{ "top_y": -136.0, "bot_y": -76.0, "w": 22.0, "col": _canopy_edge, "lit": Color("#5D8056"), "sw": 1.0 },
-	]
-	for tr in tiers:
-		var ty: float = float(tr["top_y"]) * s
-		var by: float = float(tr["bot_y"]) * s
-		var hw: float = float(tr["w"]) * s
-		var swv: Vector2 = sway * float(tr["sw"])
-		var apex: Vector2 = base + Vector2(0.0, ty) + swv
-		var bough := PackedVector2Array([
-			apex,
-			base + Vector2(hw * 0.58, lerpf(ty, by, 0.58)) + swv * 0.6,
-			base + Vector2(hw, by - 4.0 * s) + swv * 0.35,
-			base + Vector2(hw * 0.45, by + 3.0 * s) + swv * 0.25,
-			base + Vector2(0.0, by - 2.0 * s) + swv * 0.2,
-			base + Vector2(-hw * 0.45, by + 3.0 * s) + swv * 0.25,
-			base + Vector2(-hw, by - 4.0 * s) + swv * 0.35,
-			base + Vector2(-hw * 0.58, lerpf(ty, by, 0.58)) + swv * 0.6,
-		])
-		draw_colored_polygon(bough, tr["col"] as Color)
-		# Sunlit left-facing foliage highlight facet
-		var lit_facet := PackedVector2Array([apex, base + Vector2(0.0, by - 2.0 * s) + swv * 0.2, base + Vector2(-hw * 0.45, by + 3.0 * s) + swv * 0.25, base + Vector2(-hw, by - 4.0 * s) + swv * 0.35])
-		draw_colored_polygon(lit_facet, tr["lit"] as Color)
-		var out_pts := PackedVector2Array(bough)
-		out_pts.append(bough[0])
-		draw_polyline(out_pts, ink, 2.0, true)
-		draw_line(apex, base + Vector2(-hw * 0.85, by - 4.0 * s) + swv * 0.35, _rim_color, 1.5, true)
-
-
-func _draw_stump(base: Vector2, s: float) -> void:
-	var rx: float = 11.0 * s
-	var ry: float = 5.5 * s
-	var h: float = 10.0 * s
-
-	var bark := PackedVector2Array([
-		base + Vector2(-rx, -h),
-		base + Vector2(rx, -h),
-		base + Vector2(rx * 1.15, 2.0),
-		base + Vector2(-rx * 1.15, 2.0),
-	])
-	draw_colored_polygon(bark, _trunk_color)
-
-	var top_pts: PackedVector2Array = _ellipse_points(base + Vector2(0.0, -h), rx, ry, 12)
-	draw_colored_polygon(top_pts, _stump_fill)
-
-	var top_ring := PackedVector2Array(top_pts)
-	top_ring.append(top_pts[0])
-	draw_polyline(top_ring, Color(_stump_ring, 0.75), 1.5, true)
-
-
-func _ellipse_points(center: Vector2, rx: float, ry: float, segments: int) -> PackedVector2Array:
-	var pts := PackedVector2Array()
-	pts.resize(segments)
-	for i in range(segments):
-		var angle: float = TAU * float(i) / float(segments)
-		pts[i] = center + Vector2(cos(angle) * rx, sin(angle) * ry)
-	return pts
+			if prop != null:
+				prop.set_state("alive")
+			if oid >= 0:
+				TerrainPhysics.set_alive(oid, true)

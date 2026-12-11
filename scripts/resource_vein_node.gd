@@ -10,6 +10,7 @@ var mine_duration_sec: float = 1.8
 var _claimed_by: int = 0
 var _active_miners: int = 0
 var _shake_time: float = 0.0
+var obstacle_id: int = -1
 
 var _shadow_color: Color = Color("#0B0C0E", 0.55)
 var _base_fill: Color = Color("#1B1E24")
@@ -77,6 +78,8 @@ func harvest(amount: int) -> int:
 		_claimed_by = 0
 		_active_miners = 0
 		set_process(false)
+		if obstacle_id >= 0:
+			TerrainPhysics.set_alive(obstacle_id, false)
 	queue_redraw()
 	return taken
 
@@ -90,6 +93,8 @@ func restore_yield(value: int) -> void:
 	_claimed_by = 0
 	_active_miners = 0
 	set_process(false)
+	if obstacle_id >= 0:
+		TerrainPhysics.set_alive(obstacle_id, yield_remaining > 0)
 	queue_redraw()
 
 
@@ -114,10 +119,12 @@ func _draw() -> void:
 	])
 	draw_colored_polygon(shadow, _shadow_color)
 
-	if node_type == "coal":
-		_draw_coal_seam(shake)
-	else:
-		_draw_ore_vein(shake)
+	var sid: String = "coal_vein" if node_type == "coal" else "ore_vein"
+	if not SpriteAtlasHelper.draw_sprite(self, sid, Vector2(shake, 0.0), 1.0):
+		if node_type == "coal":
+			_draw_coal_seam(shake)
+		else:
+			_draw_ore_vein(shake)
 
 	# Subtle depletion progress pips beneath rim when partially mined
 	if yield_remaining < max_yield:

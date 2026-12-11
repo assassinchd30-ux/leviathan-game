@@ -44,6 +44,7 @@ var _step_phase: float = 0.0
 var _chop_elapsed: float = 0.0
 var _chop_swing_phase: float = 0.0
 var _facing_dir: float = 1.0
+var _stuck_timer: float = 0.0
 
 var _target_kind: String = "tree"
 var _target_cluster: ForestTreeCluster = null
@@ -367,21 +368,49 @@ func _process(delta: float) -> void:
 	var target: Vector2 = _waypoints[0]
 	var to_target: Vector2 = target - global_position
 	var dist: float = to_target.length()
-	var step: float = walk_speed * total_mult * delta
+	var on_ground: bool = (state == WorkerState.WALKING_TO_TREE or state == WorkerState.HAULING_TO_DECK or state == WorkerState.RETURNING_TO_RAMP_IDLE) and not is_under_titan_hull
+	var actors_cfg: Dictionary = TerrainPhysics.get_section("actors")
+	var terrain_mult: float = 1.0
+	if on_ground and bool(actors_cfg.get("workers_use_terrain_speed", true)):
+		var floor_spd: float = float(actors_cfg.get("worker_mud_speed_floor", 0.6))
+		terrain_mult = maxf(floor_spd, TerrainPhysics.get_terrain_speed_mult(global_position))
+	var step: float = walk_speed * total_mult * terrain_mult * delta
 
 	if absf(to_target.x) > 1.0:
 		_facing_dir = 1.0 if to_target.x >= 0.0 else -1.0
 
-	if step >= dist:
-		global_position = target
-		_waypoints.remove_at(0)
-		if _waypoints.is_empty():
-			_on_path_finished()
-			return
+	if on_ground:
+		var desired: Vector2 = target if step >= dist else (global_position + (to_target / maxf(0.001, dist)) * step)
+		if _stuck_timer < 1.2:
+			var w_rad: float = float(actors_cfg.get("worker_radius", 9.0))
+			var prev_pos: Vector2 = global_position
+			global_position = TerrainPhysics.resolve_actor_move(prev_pos, desired, w_rad, TerrainPhysics.Mover.WORKER, target)
+			if global_position.distance_to(prev_pos) < step * 0.15 and step > 0.2:
+				_stuck_timer += delta
+			else:
+				_stuck_timer = 0.0
+		else:
+			global_position = desired
+			if global_position.distance_to(target) <= 12.0:
+				_stuck_timer = 0.0
+		if global_position.distance_to(target) <= maxf(8.0, step * 0.65):
+			_waypoints.remove_at(0)
+			_stuck_timer = 0.0
+			if _waypoints.is_empty():
+				_on_path_finished()
+				return
 	else:
-		global_position += (to_target / dist) * step
+		_stuck_timer = 0.0
+		if step >= dist:
+			global_position = target
+			_waypoints.remove_at(0)
+			if _waypoints.is_empty():
+				_on_path_finished()
+				return
+		else:
+			global_position += (to_target / maxf(0.001, dist)) * step
 
-	_step_phase = fmod(_step_phase + delta * 11.0 * total_mult, TAU)
+	_step_phase = fmod(_step_phase + delta * 11.0 * total_mult * terrain_mult, TAU)
 	queue_redraw()
 
 
@@ -531,11 +560,6 @@ func _draw() -> void:
 	if is_under_titan_hull:
 		draw_circle(Vector2(lean_x * 0.5, -14.0 - bob), 15.0, Color("#8AD8FF", 0.24))
 
-	var custom_tex: Texture2D = SpriteAtlasHelper.get_sprite_texture("worker")
-	if custom_tex != null:
-		draw_texture_rect(custom_tex, Rect2(-16.0, -38.0 - bob, 32.0, 40.0), false)
-		return
-
 	# Ground shadow
 	var shadow := PackedVector2Array([
 		Vector2(0.0, -5.0),
@@ -545,36 +569,38 @@ func _draw() -> void:
 	])
 	draw_colored_polygon(shadow, _shadow_color)
 
-	var ink := Color("#111317", 0.95)
-	# Heavy iron-toed boots
-	draw_circle(Vector2(-4.5 + stride, -2.0), 3.4, ink)
-	draw_circle(Vector2(4.5 - stride, -2.0), 3.4, ink)
+	var w_tint: Color = Color("#B8EAFF") if is_under_titan_hull else (Color("#FFE6CC") if _hit_flash > 0.0 else Color.WHITE)
+	if not SpriteAtlasHelper.draw_sprite(self, "worker", Vector2(lean_x * 0.3, -bob), 1.0, w_tint):
+		var ink := Color("#111317", 0.95)
+		# Heavy iron-toed boots
+		draw_circle(Vector2(-4.5 + stride, -2.0), 3.4, ink)
+		draw_circle(Vector2(4.5 - stride, -2.0), 3.4, ink)
 
-	# Weathered dieselpunk backpack
-	var pack_r := Rect2(-10.0 * _facing_dir - 3.0, -21.0 - bob, 6.0, 12.0)
-	draw_rect(pack_r, Color("#63462E"))
-	draw_rect(pack_r, ink, false, 1.6)
+		# Weathered dieselpunk backpack
+		var pack_r := Rect2(-10.0 * _facing_dir - 3.0, -21.0 - bob, 6.0, 12.0)
+		draw_rect(pack_r, Color("#63462E"))
+		draw_rect(pack_r, ink, false, 1.6)
 
-	# Armored trenchcoat torso with broad shoulders
-	var body := PackedVector2Array([
-		Vector2(-9.0, -5.0 - bob),
-		Vector2(9.0, -5.0 - bob),
-		Vector2(8.0 + lean_x, -23.0 - bob),
-		Vector2(-8.0 + lean_x, -23.0 - bob),
-	])
-	draw_colored_polygon(body, coat_col)
-	draw_polyline(PackedVector2Array([body[0], body[1], body[2], body[3], body[0]]), rim_col if is_under_titan_hull else ink, rim_w + 0.6, true)
+		# Armored trenchcoat torso with broad shoulders
+		var body := PackedVector2Array([
+			Vector2(-9.0, -5.0 - bob),
+			Vector2(9.0, -5.0 - bob),
+			Vector2(8.0 + lean_x, -23.0 - bob),
+			Vector2(-8.0 + lean_x, -23.0 - bob),
+		])
+		draw_colored_polygon(body, coat_col)
+		draw_polyline(PackedVector2Array([body[0], body[1], body[2], body[3], body[0]]), rim_col if is_under_titan_hull else ink, rim_w + 0.6, true)
 
-	# Brass shoulder pauldrons & harness strap
-	draw_line(Vector2(-7.5 + lean_x, -21.5 - bob), Vector2(7.5 + lean_x, -21.5 - bob), _accent_color, 3.2, true)
-	draw_line(Vector2(-6.5 + lean_x * 0.5, -14.0 - bob), Vector2(6.5 + lean_x * 0.5, -14.0 - bob), _accent_color, 2.6, true)
+		# Brass shoulder pauldrons & harness strap
+		draw_line(Vector2(-7.5 + lean_x, -21.5 - bob), Vector2(7.5 + lean_x, -21.5 - bob), _accent_color, 3.2, true)
+		draw_line(Vector2(-6.5 + lean_x * 0.5, -14.0 - bob), Vector2(6.5 + lean_x * 0.5, -14.0 - bob), _accent_color, 2.6, true)
 
-	# Brass-rimmed dieselpunk hard-hat & glowing amber goggles
-	var head_pos := Vector2(lean_x, -28.0 - bob)
-	draw_circle(head_pos, 6.8, Color("#D8F4FF") if is_under_titan_hull else Color("#4C515C"))
-	draw_arc(head_pos, 6.8, 0.0, TAU, 16, rim_col if is_under_titan_hull else ink, 2.0, true)
-	draw_line(head_pos + Vector2(-8.0, -1.5), head_pos + Vector2(8.0, -1.5), _accent_color, 2.4, true)
-	draw_circle(head_pos + Vector2(2.4 * _facing_dir, 0.5), 2.1, Color("#F07A2A"))
+		# Brass-rimmed dieselpunk hard-hat & glowing amber goggles
+		var head_pos := Vector2(lean_x, -28.0 - bob)
+		draw_circle(head_pos, 6.8, Color("#D8F4FF") if is_under_titan_hull else Color("#4C515C"))
+		draw_arc(head_pos, 6.8, 0.0, TAU, 16, rim_col if is_under_titan_hull else ink, 2.0, true)
+		draw_line(head_pos + Vector2(-8.0, -1.5), head_pos + Vector2(8.0, -1.5), _accent_color, 2.4, true)
+		draw_circle(head_pos + Vector2(2.4 * _facing_dir, 0.5), 2.1, Color("#F07A2A"))
 
 	# Compact HP bar when worker is wounded by enemy raiders
 	if current_hp < max_hp:
