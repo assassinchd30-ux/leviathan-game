@@ -695,7 +695,7 @@ func _draw() -> void:
 
 		# Rising dieselpunk steam plume on active industrial buildings
 		if building_id in ["sawmill", "smeltery", "mint", "mess_kitchen", "boiling_oil"]:
-			var puff_y: float = fmod(float(Time.get_ticks_msec()) * 0.015 + float(grid_origin.x * 7), 20.0)
+			var puff_y: float = fmod(float(Time.get_ticks_msec()) * 0.015 + absf(position.x) * 0.05, 20.0)
 			var steam_p: Vector2 = anchor_c + Vector2(10.0, -wall_h - 16.0 - puff_y)
 			draw_circle(steam_p, 7.0, Color("#F4EFE6", 0.20 * (1.0 - puff_y / 20.0)))
 			draw_circle(steam_p + Vector2(-5.0, -7.0), 5.0, Color("#F4EFE6", 0.14 * (1.0 - puff_y / 20.0)))
