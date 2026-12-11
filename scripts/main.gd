@@ -7251,7 +7251,7 @@ func _start_campaign_mission_now(m_entry: Dictionary) -> void:
 		_spawn_boss_warlord(b_id, diff_scale)
 	elif _active_template == "hunt":
 		_enemy_archetype_cycle = 3 # Force Stealth Ambusher for Hunt missions!
-		_spawn_enemy_titan(Vector2(1.0, -0.25).normalized())
+		_spawn_rival_titan("", Vector2(1.0, -0.25).normalized())
 	else:
 		_show_status_alert("Mission %d: %s [%s • AI Lv %d]" % [
 			_campaign_mission_index,
