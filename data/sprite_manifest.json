@@ -6,12 +6,12 @@
   "pine_tree": {
    "category": "tree",
    "size": [
-    96,
-    138
+    92,
+    156
    ],
    "pivot": [
-    48,
-    130
+    47,
+    147
    ],
    "variants": 3,
    "note": "Trunk base at pivot. Optional variants pine_tree_1..3.",
@@ -74,12 +74,12 @@
   "rock_small": {
    "category": "rock",
    "size": [
-    96,
-    72
+    104,
+    76
    ],
    "pivot": [
-    48,
-    48
+    51,
+    55
    ],
    "variants": 3,
    "note": "Destructible boulder. Scaled by footprint rx / 41.",
@@ -142,12 +142,12 @@
   "coal_vein": {
    "category": "resource",
    "size": [
-    120,
+    128,
     80
    ],
    "pivot": [
-    60,
-    52
+    64,
+    54
    ],
    "variants": 1,
    "note": "Coal seam. Pivot at footprint centre.",
@@ -159,12 +159,12 @@
   "ore_vein": {
    "category": "resource",
    "size": [
-    120,
-    80
+    130,
+    72
    ],
    "pivot": [
-    60,
-    52
+    65,
+    48
    ],
    "variants": 1,
    "note": "Iron ore vein. Pivot at footprint centre.",

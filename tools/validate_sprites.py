@@ -50,7 +50,19 @@ def main():
 			present += 1
 			sz = png_size(path)
 			want = tuple(d["size"])
-			flag = "" if sz == want else "  (size %s, manifest %s - will be scaled)" % (sz, want)
+			if sz == want:
+				flag = ""
+			elif sz and want[0] > 0 and want[1] > 0:
+				tex_ar = sz[0] / sz[1]
+				want_ar = want[0] / want[1]
+				scale_x = sz[0] / want[0]
+				if abs(tex_ar - want_ar) <= 0.06 * want_ar:
+					flag = "  (%dx%d, %.1fx retina -> %dx%d)" % (sz[0], sz[1], scale_x, want[0], want[1])
+				else:
+					flag = "  WARNING: aspect mismatch %dx%d (ar %.2f) vs manifest %dx%d (ar %.2f)" % (
+						sz[0], sz[1], tex_ar, want[0], want[1], want_ar)
+			else:
+				flag = "  (size %s, manifest %s)" % (sz, want)
 			print("OK       %s%s" % (sid, flag))
 		else:
 			print("MISSING  %s" % sid)

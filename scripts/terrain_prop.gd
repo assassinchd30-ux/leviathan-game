@@ -155,7 +155,8 @@ func _draw_tree_prop() -> void:
 	draw_colored_polygon(_ellipse_points(Vector2(6.0 * s, 4.0 * s), shadow_rx, shadow_ry, 12), _shadow_color)
 	if alive:
 		var sway: float = sin(_shake_time) * 3.0 if _chop_count > 0 else 0.0
-		if not SpriteAtlasHelper.draw_sprite(self, "pine_tree", Vector2(sway * 0.4, 0.0), s, Color.WHITE, _variant_seed):
+		var t_tint: Color = Color("#FFE9D0") if _flash > 0.0 else Color.WHITE
+		if not SpriteAtlasHelper.draw_sprite(self, "pine_tree", Vector2(sway * 0.4, 0.0), s, t_tint, _variant_seed):
 			_draw_conifer(s, sway)
 	else:
 		if not SpriteAtlasHelper.draw_sprite(self, "tree_stump", Vector2.ZERO, s, Color.WHITE, _variant_seed):
@@ -227,13 +228,17 @@ func _draw_rock_prop() -> void:
 		_draw_rubble()
 		return
 	var sprite_id: String = "cliff" if kind == "cliff" else ("rock_large" if _foot_rx >= 60.0 else "rock_small")
+	if sprite_id == "rock_large" and not SpriteAtlasHelper.has_sprite("rock_large", _variant_seed):
+		sprite_id = "rock_small"
 	var def: Dictionary = SpriteAtlasHelper.get_sprite_def(sprite_id)
 	if not def.is_empty() and SpriteAtlasHelper.has_sprite(sprite_id, _variant_seed):
 		var fp: Vector2 = def["footprint"] as Vector2
 		var sc: float = _foot_rx / maxf(1.0, fp.x)
-		draw_colored_polygon(_shift_poly(_base_poly, Vector2(8.0, 6.0), 1.06), Color("#241C14", 0.30))
+		draw_colored_polygon(_ellipse_points(Vector2(5.0, 4.0), _foot_rx * 1.12, _vis_ry * 0.92, 16), Color("#141210", 0.30))
 		var tint: Color = Color("#FFFFFF", 1.0) if _flash <= 0.0 else Color("#FFE9D0")
 		SpriteAtlasHelper.draw_sprite(self, sprite_id, Vector2.ZERO, sc, tint, _variant_seed)
+		if kind == "rock" and hp < max_hp - 0.5:
+			_draw_cracks(_top_h * 0.55)
 		return
 
 	var n: int = _base_poly.size()

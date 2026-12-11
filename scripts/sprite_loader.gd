@@ -90,13 +90,24 @@ static func draw_sprite(
 	if tex == null:
 		return false
 	var def: Dictionary = get_sprite_def(sprite_id)
-	var size: Vector2 = tex.get_size()
+	var tex_size: Vector2 = tex.get_size()
+	var size: Vector2 = tex_size
 	var pivot: Vector2 = Vector2(size.x * 0.5, size.y)
 	if not def.is_empty():
 		var def_size: Vector2 = def["size"] as Vector2
 		if def_size.x > 0.0 and def_size.y > 0.0:
 			size = def_size
 			pivot = def["pivot"] as Vector2
+			if tex_size.x > 0.0 and tex_size.y > 0.0:
+				var tex_ar: float = tex_size.x / tex_size.y
+				var def_ar: float = size.x / size.y
+				if absf(tex_ar - def_ar) > 0.06 * def_ar:
+					var piv_ratio := Vector2(pivot.x / size.x, pivot.y / size.y)
+					if size.y * tex_ar > size.x * 1.25:
+						size = Vector2(size.x, size.x / tex_ar)
+					else:
+						size = Vector2(size.y * tex_ar, size.y)
+					pivot = Vector2(size.x * piv_ratio.x, size.y * piv_ratio.y)
 	var s: float = maxf(0.05, scale_factor)
 	canvas.draw_texture_rect(tex, Rect2(at - pivot * s, size * s), false, tint)
 	return true

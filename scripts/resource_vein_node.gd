@@ -110,17 +110,20 @@ func _draw() -> void:
 		_draw_depleted_pit()
 		return
 
+	var sid: String = "coal_vein" if node_type == "coal" else "ore_vein"
+	var has_png: bool = SpriteAtlasHelper.has_sprite(sid)
+
 	# Ground shadow
 	var shadow := PackedVector2Array([
-		Vector2(0.0, -16.0),
-		Vector2(44.0, 2.0),
-		Vector2(0.0, 22.0),
-		Vector2(-44.0, 2.0),
+		Vector2(0.0, -18.0 if has_png else -16.0),
+		Vector2(50.0 if has_png else 44.0, 2.0),
+		Vector2(0.0, 25.0 if has_png else 22.0),
+		Vector2(-50.0 if has_png else -44.0, 2.0),
 	])
-	draw_colored_polygon(shadow, _shadow_color)
+	var shadow_col: Color = Color(_shadow_color.r, _shadow_color.g, _shadow_color.b, 0.24) if has_png else _shadow_color
+	draw_colored_polygon(shadow, shadow_col)
 
-	var sid: String = "coal_vein" if node_type == "coal" else "ore_vein"
-	if not SpriteAtlasHelper.draw_sprite(self, sid, Vector2(shake, 0.0), 1.0):
+	if not (has_png and SpriteAtlasHelper.draw_sprite(self, sid, Vector2(shake, 0.0), 1.0)):
 		if node_type == "coal":
 			_draw_coal_seam(shake)
 		else:

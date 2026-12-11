@@ -11,16 +11,16 @@ Run `python3 tools/validate_sprites.py` to see which files are still missing.
 
 | File | Category | Size (px) | Pivot (px) | Footprint rx,ry | Variants | Notes |
 |---|---|---|---|---|---|---|
-| `pine_tree.png` | tree | 96x138 | 48,130 | 13,7 | 3 | Trunk base at pivot. Optional variants pine_tree_1..3. |
+| `pine_tree.png` | tree | 92x156 | 47,147 | 13,7 | 3 | Trunk base at pivot. Optional variants pine_tree_1..3. |
 | `tree_stump.png` | tree | 40x32 | 20,24 | 13,7 | 1 | Shown after a tree is felled or crushed. |
 | `bush.png` | terrain | 56x40 | 28,32 | 20,10 | 3 | Walk-through foliage; flattened by Titan legs. |
 | `bush_flat.png` | terrain | 60x24 | 30,16 | 20,10 | 1 | Crushed bush. |
-| `rock_small.png` | rock | 96x72 | 48,48 | 41,21 | 3 | Destructible boulder. Scaled by footprint rx / 41. |
+| `rock_small.png` | rock | 104x76 | 51,55 | 41,21 | 3 | Destructible boulder. Scaled by footprint rx / 41. |
 | `rock_large.png` | rock | 180x130 | 90,88 | 77,38 | 3 | Large destructible boulder / outcrop. |
 | `cliff.png` | cliff | 260x200 | 130,138 | 112,56 | 3 | Indestructible cliff, blocks line of sight below height tier 1. |
 | `rock_rubble.png` | rock | 90x40 | 45,24 | 40,18 | 1 | Remains of a broken rock. |
-| `coal_vein.png` | resource | 120x80 | 60,52 | 44,24 | 1 | Coal seam. Pivot at footprint centre. |
-| `ore_vein.png` | resource | 120x80 | 60,52 | 44,24 | 1 | Iron ore vein. Pivot at footprint centre. |
+| `coal_vein.png` | resource | 128x80 | 64,54 | 44,24 | 1 | Coal seam. Pivot at footprint centre. |
+| `ore_vein.png` | resource | 130x72 | 65,48 | 44,24 | 1 | Iron ore vein. Pivot at footprint centre. |
 | `terrain_mud.png` | tile | 256x128 | 128,64 | - | 1 | Optional tiling fill for Mud Bog zones. |
 | `terrain_highland.png` | tile | 256x128 | 128,64 | - | 1 | Optional tiling fill for Highland ridge zones. |
 | `terrain_stone_road.png` | tile | 256x128 | 128,64 | - | 1 | Optional tiling fill for Stone Road segments. |
