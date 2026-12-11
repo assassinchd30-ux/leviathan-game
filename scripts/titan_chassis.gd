@@ -3732,17 +3732,45 @@ func _draw_player_heart_furnace(top_pt: Vector2) -> void:
 			draw_rect(coil, _hull_side_right)
 			draw_rect(coil, _hull_accent, false, 1.8)
 
-	var core_col: Color = Color("#F4EFE6") if _furnace_hit_flash > 0.0 else _hull_accent
-	var glow_r: float = 26.0 + float(furnace_tier - 1) * 7.0
-	draw_circle(core_pos, glow_r, Color(core_col, 0.25 + float(furnace_tier - 1) * 0.06))
-	draw_circle(core_pos, 16.0 + float(furnace_tier - 1) * 2.0, core_col)
-	draw_circle(core_pos, 8.0 + float(furnace_tier - 1) * 1.5, Color("#F4EFE6"))
-	draw_arc(core_pos, 18.0 + float(furnace_tier - 1) * 2.0, 0.0, TAU, 20, _hull_outline, 2.0, true)
+	var t_sec: float = float(Time.get_ticks_msec()) * 0.001
+	var molten_pulse: float = 0.5 + 0.5 * sin(t_sec * 4.2)
+	var core_col: Color = Color("#FFF0C4") if _furnace_hit_flash > 0.0 else Color("#F07A2A")
+	var glow_r: float = 30.0 + float(furnace_tier - 1) * 7.0 + molten_pulse * 4.0
+
+	# Subtle rising heat-distortion rings above molten furnace
+	for hi in range(2):
+		var h_frac: float = fmod(t_sec * 0.65 + float(hi) * 0.5, 1.0)
+		draw_arc(core_pos + Vector2(0.0, -h_frac * 36.0), lerpf(16.0, 34.0, h_frac), 0.0, TAU, 20, Color("#F07A2A", 0.24 * (1.0 - h_frac)), 1.4, true)
+
+	draw_circle(core_pos, glow_r, Color("#F07A2A", 0.28 + float(furnace_tier - 1) * 0.06))
+	draw_circle(core_pos, 18.0 + float(furnace_tier - 1) * 2.0, core_col)
+	draw_circle(core_pos, 9.5 + float(furnace_tier - 1) * 1.5, Color("#FFF0C4"))
+	draw_arc(core_pos, 20.0 + float(furnace_tier - 1) * 2.0, 0.0, TAU, 22, Color("#090A0D"), 3.2, true)
+	draw_arc(core_pos, 20.0 + float(furnace_tier - 1) * 2.0, 0.0, TAU, 22, _hull_accent, 1.6, true)
+
+	# Crackling Storm-Glass cyan energy arcs & drifting molten sparks
+	var spark_ang: float = fmod(t_sec * 3.2, TAU)
+	var arc_a: Vector2 = core_pos + Vector2(cos(spark_ang), sin(spark_ang) * 0.6) * 22.0
+	var arc_mid: Vector2 = core_pos + Vector2(cos(spark_ang + 0.4), sin(spark_ang + 0.4) * 0.6) * 32.0
+	var arc_b: Vector2 = core_pos + Vector2(cos(spark_ang + 0.85), sin(spark_ang + 0.85) * 0.6) * 22.0
+	draw_polyline(PackedVector2Array([arc_a, arc_mid, arc_b]), Color("#5CCCE8", 0.82), 1.8, true)
+
+	for si in range(4):
+		var s_t: float = fmod(t_sec * 0.9 + float(si) * 0.25, 1.0)
+		var sx: float = sin(float(si) * 2.1 + t_sec * 2.5) * 24.0
+		var sy: float = -s_t * 48.0
+		draw_circle(core_pos + Vector2(sx, sy), 2.2 * (1.0 - s_t * 0.5), Color("#FFF0C4", 0.9 * (1.0 - s_t)))
+
+	# Exhaust steam plumes from twin side stacks
+	for st_side in [-1.0, 1.0]:
+		var st_t: float = fmod(t_sec * 0.55 + (0.0 if st_side < 0.0 else 0.45), 1.0)
+		var st_p: Vector2 = base + Vector2(st_side * (housing_w * 0.52), -14.0 - st_t * 42.0)
+		draw_circle(st_p, lerpf(6.0, 15.0, st_t), Color("#F4EFE6", 0.22 * (1.0 - st_t)))
 
 	if furnace_tier >= 2:
-		draw_arc(core_pos, 25.0, 0.0, TAU, 24, Color(_hull_accent, 0.85), 1.8, true)
+		draw_arc(core_pos, 26.0, 0.0, TAU, 24, Color("#C88A6B", 0.9), 1.8, true)
 	if furnace_tier >= 3:
-		draw_arc(core_pos, 32.0, 0.0, TAU, 28, Color("#F4EFE6", 0.85), 2.0, true)
+		draw_arc(core_pos, 33.0, 0.0, TAU, 28, Color("#5CCCE8", 0.85), 2.0, true)
 
 	# Step 3: Heart Surge glowing molten runes & Overheat vent steam
 	if heart_surge_active:
@@ -3977,11 +4005,23 @@ func _draw_leg(hip: Vector2, side_dir: float, is_front: bool, phase: float) -> v
 		foot + Vector2(-46.0, 4.0),
 	])
 	draw_colored_polygon(pad, fill)
-	draw_polyline(PackedVector2Array([pad[0], pad[1], pad[2], pad[3], pad[0]]), _hull_outline, 2.0, true)
+	draw_polyline(PackedVector2Array([pad[0], pad[1], pad[2], pad[3], pad[0]]), Color("#090A0D"), 3.6, true)
+	draw_polyline(PackedVector2Array([pad[0], pad[1], pad[2], pad[3], pad[0]]), _hull_outline, 1.6, true)
+	draw_circle(foot + Vector2(-20.0, 4.0), 2.5, _hull_accent)
+	draw_circle(foot + Vector2(20.0, 4.0), 2.5, _hull_accent)
 
-	draw_circle(hip, 11.0, _leg_joint)
-	draw_circle(knee, 13.0, _leg_joint)
-	draw_arc(knee, 13.0, 0.0, TAU, 16, _hull_outline, 1.5, true)
+	# Articulated hydraulic brass piston rod bridging hip to shin
+	var piston_a: Vector2 = hip.lerp(knee, 0.25) + Vector2(side_dir * 12.0, -4.0)
+	var piston_b: Vector2 = knee.lerp(foot, 0.35) + Vector2(side_dir * 10.0, 0.0)
+	draw_line(piston_a, piston_b, Color("#090A0D"), 7.0, true)
+	draw_line(piston_a, piston_b, Color("#C88A6B"), 3.8, true)
+	draw_line(piston_a.lerp(piston_b, 0.45), piston_b, Color("#F4EFE6", 0.85), 1.8, true)
+
+	draw_circle(hip, 12.0, Color("#090A0D"))
+	draw_circle(hip, 9.5, _leg_joint)
+	draw_circle(knee, 15.0, Color("#090A0D"))
+	draw_circle(knee, 12.5, _leg_joint)
+	draw_arc(knee, 12.5, 0.0, TAU, 16, _hull_outline, 1.5, true)
 
 
 func _draw_thick_strut(a: Vector2, b: Vector2, width: float, fill: Color) -> void:
@@ -3989,7 +4029,9 @@ func _draw_thick_strut(a: Vector2, b: Vector2, width: float, fill: Color) -> voi
 	var perp: Vector2 = Vector2(-dir.y, dir.x) * (width * 0.5)
 	var quad := PackedVector2Array([a + perp, b + perp, b - perp, a - perp])
 	draw_colored_polygon(quad, fill)
-	draw_polyline(PackedVector2Array([quad[0], quad[1], quad[2], quad[3], quad[0]]), _hull_outline, 2.0, true)
+	draw_polyline(PackedVector2Array([quad[0], quad[1], quad[2], quad[3], quad[0]]), Color("#090A0D"), 3.6, true)
+	draw_polyline(PackedVector2Array([quad[0], quad[1], quad[2], quad[3], quad[0]]), _hull_outline, 1.5, true)
+	draw_line(a.lerp(b, 0.18), a.lerp(b, 0.82), Color("#C88A6B", 0.5), 2.0, true)
 
 
 func _draw_corner_accent(corner: Vector2, adj_a: Vector2, adj_b: Vector2) -> void:

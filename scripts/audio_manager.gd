@@ -54,6 +54,47 @@ func set_muted(muted: bool) -> void:
 	mute_changed.emit(is_muted)
 
 
+var _visual_audio_pack_cfg: Dictionary = {}
+var _target_wind_pitch: float = 0.95
+var _target_wind_db: float = -9.0
+var _boiler_burn_intensity: float = 0.0
+var _music_target_blend: float = 0.0
+var _hull_tilt_ratio: float = 0.0
+var _hull_groan_cooldown: float = 0.0
+
+
+func set_biome_ambience(biome_id: String) -> void:
+	if _visual_audio_pack_cfg.is_empty():
+		_visual_audio_pack_cfg = _read_json_dict("res://data/visuals_audio_pack.json")
+	var ba_raw: Variant = _visual_audio_pack_cfg.get("biome_ambience", {})
+	var ba: Dictionary = ba_raw if ba_raw is Dictionary else {}
+	var b_raw: Variant = ba.get(biome_id, {})
+	var b_cfg: Dictionary = b_raw if b_raw is Dictionary else {}
+	_target_wind_pitch = clampf(float(b_cfg.get("wind_pitch", 0.95)), 0.65, 1.5)
+	_target_wind_db = clampf(float(b_cfg.get("wind_db", _wind_volume_db)), -18.0, -2.0)
+
+
+func set_boiler_fuel_burn(burn_intensity: float) -> void:
+	_boiler_burn_intensity = clampf(burn_intensity, 0.0, 1.5)
+
+
+func set_hull_tilt(tilt_ratio: float) -> void:
+	_hull_tilt_ratio = clampf(absf(tilt_ratio), 0.0, 1.0)
+
+
+func set_music_state(state_name: String) -> void:
+	match state_name:
+		"battle":
+			_combat_music_active = true
+			_music_target_blend = 1.0
+		"tense":
+			_combat_music_active = false
+			_music_target_blend = 0.42
+		_:
+			_combat_music_active = false
+			_music_target_blend = 0.0
+
+
 func toggle_mute() -> bool:
 	set_muted(not is_muted)
 	return is_muted
@@ -65,6 +106,7 @@ func set_titan_marching(marching: bool) -> void:
 
 func set_combat_music_intensity(active: bool) -> void:
 	_combat_music_active = active
+	_music_target_blend = 1.0 if active else 0.0
 
 
 func play_sfx(sfx_name: String) -> void:
@@ -114,18 +156,30 @@ func play_storage_sfx(resource_type: String) -> void:
 func _process(delta: float) -> void:
 	var unscaled_dt: float = clampf(delta / maxf(0.1, Engine.time_scale), 0.0, 0.1)
 
-	if _boiler_player != null and is_instance_valid(_boiler_player):
-		var target: float = 1.0 if _is_marching else 0.0
-		if not is_equal_approx(_boiler_blend, target):
-			var weight: float = 1.0 - exp(-_boiler_transition_speed * unscaled_dt)
-			_boiler_blend = lerpf(_boiler_blend, target, weight)
-			if absf(_boiler_blend - target) < 0.002:
-				_boiler_blend = target
-			_boiler_player.volume_db = lerpf(_boiler_idle_volume_db, _boiler_march_volume_db, _boiler_blend)
-			_boiler_player.pitch_scale = lerpf(_boiler_idle_pitch, _boiler_march_pitch, _boiler_blend)
+	# 6-Biome crossfading wind/atmosphere ambience
+	if _wind_player != null and is_instance_valid(_wind_player):
+		var w_lerp: float = 1.0 - exp(-2.0 * unscaled_dt)
+		_wind_player.pitch_scale = lerpf(_wind_player.pitch_scale, _target_wind_pitch, w_lerp)
+		_wind_player.volume_db = lerpf(_wind_player.volume_db, _target_wind_db, w_lerp)
 
+	# Continuous boiler hum scaling smoothly with Coal burn & Heart Surge
+	if _boiler_player != null and is_instance_valid(_boiler_player):
+		var target: float = maxf(1.0 if _is_marching else 0.0, _boiler_burn_intensity)
+		var weight: float = 1.0 - exp(-_boiler_transition_speed * unscaled_dt)
+		_boiler_blend = lerpf(_boiler_blend, target, weight)
+		_boiler_player.volume_db = lerpf(_boiler_idle_volume_db, _boiler_march_volume_db + 2.0, clampf(_boiler_blend, 0.0, 1.35) / 1.35)
+		_boiler_player.pitch_scale = lerpf(_boiler_idle_pitch, _boiler_march_pitch + 0.18, clampf(_boiler_blend, 0.0, 1.35) / 1.35)
+
+	# Structural hull creaks & groans when Port/Starboard balance tilts heavily
+	if _hull_groan_cooldown > 0.0:
+		_hull_groan_cooldown = maxf(0.0, _hull_groan_cooldown - unscaled_dt)
+	elif _hull_tilt_ratio >= 0.28:
+		_hull_groan_cooldown = 5.5
+		play_sfx("hull_groan")
+
+	# 3-State Dynamic Music (calm = 0.0, tense = 0.42, battle = 1.0)
 	if _frontier_music_player != null and is_instance_valid(_frontier_music_player) and _siege_music_player != null and is_instance_valid(_siege_music_player):
-		var m_target: float = 1.0 if _combat_music_active else 0.0
+		var m_target: float = _music_target_blend
 		if not is_equal_approx(_music_combat_blend, m_target):
 			var mw: float = 1.0 - exp(-_music_crossfade_speed * unscaled_dt)
 			_music_combat_blend = lerpf(_music_combat_blend, m_target, mw)
@@ -290,6 +344,7 @@ func _build_all_streams() -> void:
 	_streams["store_metal"] = _synth_store_metal()
 	_streams["store_timber"] = _synth_store_timber()
 	_streams["store_grain"] = _synth_store_grain()
+	_streams["hull_groan"] = _synth_hull_groan()
 
 
 func _make_wav(samples: PackedFloat32Array, loop: bool = false, rate_override: int = -1) -> AudioStreamWAV:
@@ -813,6 +868,20 @@ func _synth_siege_music_loop(duration: float) -> AudioStreamWAV:
 			edge = (duration - t) / 0.02
 		samples[i] = clampf((drum + brass) * edge * 0.82, -0.95, 0.95)
 	return _make_wav(samples, true, rate)
+
+
+func _synth_hull_groan() -> AudioStreamWAV:
+	var duration: float = 0.65
+	var n: int = int(duration * float(_sample_rate))
+	var samples := PackedFloat32Array()
+	samples.resize(n)
+	for i in range(n):
+		var t: float = float(i) / float(_sample_rate)
+		var env: float = sin(PI * clampf(t / duration, 0.0, 1.0)) * exp(-t * 1.4)
+		var freq: float = lerpf(82.0, 56.0, t / duration) + sin(t * 28.0) * 6.0
+		var creak: float = sin(TAU * freq * t) * 0.45 + sin(TAU * (freq * 2.38) * t) * 0.22 + sin(TAU * 310.0 * t) * 0.08
+		samples[i] = clampf(creak * env * 0.68, -0.95, 0.95)
+	return _make_wav(samples)
 
 
 func _read_json_dict(path: String) -> Dictionary:

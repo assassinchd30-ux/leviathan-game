@@ -370,6 +370,7 @@ var _ruin_overlay: ColorRect = null
 var _ruin_title_label: Label = null
 var _ruin_text_label: Label = null
 var _ruin_choices_box: VBoxContainer = null
+var _loaded_data_packs: Array[Dictionary] = []
 
 
 func _ready() -> void:
@@ -390,6 +391,7 @@ func _ready() -> void:
 	_ai_master_cfg = _read_json_dict("res://data/ai.json")
 	_weather_master_cfg = _read_json_dict("res://data/weather.json")
 	_maps_master_cfg = _read_json_dict("res://data/maps.json")
+	_loaded_data_packs = DataPackLoader.load_and_merge_packs(_missions_master_cfg, _difficulty_master_cfg, _regions_master_cfg)
 
 	_background.color = _deck_grid.background_color
 	_tile_coord_label.add_theme_color_override("font_color", _deck_grid.label_text_color)
@@ -2772,7 +2774,27 @@ func _process(delta: float) -> void:
 	_tick_step4_world_and_boss(delta)
 	_tick_step2_living_world(delta)
 	_tick_combat(delta)
-	AudioManager.set_combat_music_intensity(_battle_active or _fortress_siege_active or not _enemy_units.is_empty())
+
+	# Step 5: Dynamic 3-state music (calm / tense / battle), boiler fuel burn & hull tilt groans
+	var in_full_battle: bool = _battle_active or _fortress_siege_active or not _enemy_units.is_empty() or (_active_boss != null and is_instance_valid(_active_boss) and not _active_boss.is_dead)
+	var in_tense: bool = _scout_warning_active or (_enemy_titan != null and is_instance_valid(_enemy_titan)) or (_siege_assault_mgr != null and (not _siege_assault_mgr.ladders.is_empty() or not _siege_assault_mgr.siege_towers.is_empty() or not _siege_assault_mgr.battering_rams.is_empty()))
+	if in_full_battle:
+		AudioManager.set_music_state("battle")
+	elif in_tense:
+		AudioManager.set_music_state("tense")
+	else:
+		AudioManager.set_music_state("calm")
+
+	var burn_level: float = 0.0
+	if _titan_chassis.heart_surge_active:
+		burn_level = 1.45
+	elif _titan_chassis.is_ram_charging:
+		burn_level = 1.25
+	elif _titan_chassis.is_marching:
+		burn_level = 0.85
+	AudioManager.set_boiler_fuel_burn(burn_level)
+	var imb_ratio: float = absf(_titan_chassis.port_weight_tons - _titan_chassis.starboard_weight_tons) / maxf(1.0, _titan_chassis.max_imbalance_tons)
+	AudioManager.set_hull_tilt(imb_ratio)
 
 	_mission_eval_accum += delta
 	if _mission_eval_accum >= 0.25:
@@ -6848,12 +6870,13 @@ func _get_region_cfg(biome_id: String) -> Dictionary:
 
 
 func _sync_ai_and_stage_from_mission(m_idx: int) -> void:
-	_campaign_mission_index = clampi(m_idx, 1, 24)
+	_campaign_mission_index = clampi(m_idx, 1, 99)
 	_current_ai_level = clampi(_campaign_mission_index, 1, 10)
 	var st: Dictionary = _get_current_difficulty_stage()
 	_current_stage_id = str(st.get("id", "easy"))
 	var reg: Dictionary = _get_region_cfg(_active_biome_id)
 	_active_faction_name = str(reg.get("faction", "Timber Wardens"))
+	AudioManager.set_biome_ambience(_active_biome_id)
 
 
 func _find_campaign_mission_by_index(target_idx: int) -> Dictionary:
@@ -6906,6 +6929,31 @@ func _populate_step4_hub_tab(tab_id: String) -> void:
 		hdr.add_theme_font_size_override("font_size", 14)
 		hdr.add_theme_color_override("font_color", Color("#F4EFE6"))
 		_step4_tab_body.add_child(hdr)
+
+		# External & Bundled Data Packs status bar (Section 12 & 14)
+		var pack_row := HBoxContainer.new()
+		pack_row.add_theme_constant_override("separation", 8)
+		_step4_tab_body.add_child(pack_row)
+		var pack_names: Array[String] = []
+		for pk in _loaded_data_packs:
+			pack_names.append("%s (+%dM/+%dB)" % [str(pk.get("name", "Pack")), int(pk.get("missions", 0)), int(pk.get("bosses", 0))])
+		var pk_lbl := Label.new()
+		pk_lbl.text = "Data Packs (%d loaded from data/packs & user://data_packs): %s" % [_loaded_data_packs.size(), ", ".join(pack_names) if not pack_names.is_empty() else "None"]
+		pk_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		pk_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		pk_lbl.add_theme_font_size_override("font_size", 12)
+		pk_lbl.add_theme_color_override("font_color", Color("#5CCCE8"))
+		pack_row.add_child(pk_lbl)
+		var reload_pk_btn: Button = _make_modal_action_button("Reload Data Packs", 148, 32)
+		reload_pk_btn.pressed.connect(func() -> void:
+			_missions_master_cfg = _read_json_dict("res://data/missions.json")
+			_difficulty_master_cfg = _read_json_dict("res://data/difficulty.json")
+			_regions_master_cfg = _read_json_dict("res://data/regions.json")
+			_loaded_data_packs = DataPackLoader.load_and_merge_packs(_missions_master_cfg, _difficulty_master_cfg, _regions_master_cfg)
+			_show_status_alert("Reloaded %d external/bundled Data Pack(s)!" % _loaded_data_packs.size())
+			_populate_step4_hub_tab("campaign")
+		)
+		pack_row.add_child(reload_pk_btn)
 
 		var chs_raw: Variant = _missions_master_cfg.get("chapters", [])
 		if chs_raw is Array:

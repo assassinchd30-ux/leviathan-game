@@ -238,11 +238,23 @@ func _draw() -> void:
 	var left_p := Vector2(-hw, bob)
 	var drop := Vector2(0.0, 74.0)
 
-	# Colossal Warlord Boss Hull
+	# Colossal Weathered Dieselpunk Warlord Boss Hull with heavy ink outlines & brass trim
 	draw_colored_polygon(PackedVector2Array([left_p, bot_p, bot_p + drop, left_p + drop]), Color("#1A1316"))
 	draw_colored_polygon(PackedVector2Array([bot_p, right_p, right_p + drop, bot_p + drop]), Color("#130E11"))
 	draw_colored_polygon(PackedVector2Array([top_p, right_p, bot_p, left_p]), Color("#26191D"))
-	draw_polyline(PackedVector2Array([top_p, right_p, bot_p, left_p, top_p]), accent_color, 4.0, true)
+	draw_polyline(PackedVector2Array([top_p, right_p, bot_p, left_p, top_p]), Color("#090A0D"), 7.0, true)
+	draw_polyline(PackedVector2Array([top_p, right_p, bot_p, left_p, top_p]), accent_color, 3.2, true)
+	draw_polyline(PackedVector2Array([left_p, left_p + drop, bot_p + drop, right_p + drop, right_p]), Color("#090A0D"), 5.5, true)
+	draw_polyline(PackedVector2Array([left_p, left_p + drop, bot_p + drop, right_p + drop, right_p]), Color("#C88A6B", 0.78), 2.0, true)
+
+	# Rising molten steam plumes & Phase II/III Storm-Glass crackle ring
+	var bt_sec: float = float(Time.get_ticks_msec()) * 0.001
+	for s_side in [-1.0, 1.0]:
+		var st_f: float = fmod(bt_sec * 0.6 + (0.0 if s_side < 0.0 else 0.5), 1.0)
+		var sp_pt := Vector2(s_side * hw * 0.45, -hh * 0.3 + bob - st_f * 52.0)
+		draw_circle(sp_pt, lerpf(8.0, 20.0, st_f), Color("#F4EFE6", 0.22 * (1.0 - st_f)))
+	if phase >= 2:
+		draw_arc(Vector2(0.0, -20.0 + bob), 72.0 + sin(bt_sec * 6.0) * 6.0, 0.0, TAU, 32, Color("#5CCCE8", 0.52), 2.4, true)
 
 	# Draw each of the 6 physical parts with live integrity + target reticle
 	var font: Font = ThemeDB.fallback_font

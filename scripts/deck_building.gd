@@ -680,6 +680,25 @@ func _draw() -> void:
 			_draw_granary_details(cell_locals, wall_h)
 		elif building_id == "deck_marketplace":
 			_draw_marketplace_details(anchor_c, front_c, wall_h)
+		elif building_id in ["flak_battery", "searchlight", "radar_upgrade"]:
+			# Storm-Glass cyan coil & brass bezel
+			var top_sc: Vector2 = anchor_c + Vector2(0.0, -wall_h - 6.0)
+			draw_circle(top_sc, 10.0, Color("#5CCCE8", 0.25))
+			draw_circle(top_sc, 5.0, Color("#5CCCE8", 0.92))
+			draw_arc(top_sc, 9.5, 0.0, TAU, 14, Color("#090A0D", 0.9), 2.0, true)
+		elif building_id in ["flamethrower", "boiling_oil", "mint"]:
+			# Molten orange furnace slit & brass collar
+			var top_m: Vector2 = anchor_c + Vector2(0.0, -wall_h - 4.0)
+			draw_circle(top_m, 9.0, Color("#F07A2A", 0.30))
+			draw_circle(top_m, 4.8, Color("#FFF0C4", 0.92))
+			draw_arc(top_m, 8.5, 0.0, TAU, 12, Color("#C88A6B", 0.9), 1.8, true)
+
+		# Rising dieselpunk steam plume on active industrial buildings
+		if building_id in ["sawmill", "smeltery", "mint", "mess_kitchen", "boiling_oil"]:
+			var puff_y: float = fmod(float(Time.get_ticks_msec()) * 0.015 + float(grid_origin.x * 7), 20.0)
+			var steam_p: Vector2 = anchor_c + Vector2(10.0, -wall_h - 16.0 - puff_y)
+			draw_circle(steam_p, 7.0, Color("#F4EFE6", 0.20 * (1.0 - puff_y / 20.0)))
+			draw_circle(steam_p + Vector2(-5.0, -7.0), 5.0, Color("#F4EFE6", 0.14 * (1.0 - puff_y / 20.0)))
 
 	# 4. Production cycle progress bar cleanly centered above roof apex (production buildings only)
 	if not is_utility and not is_disabled:
@@ -707,13 +726,15 @@ func _draw() -> void:
 
 
 func _draw_obsidian_wall_details(c: Vector2, wall_h: float) -> void:
-	# Faceted dark obsidian battlements with rose-gold iron rivets & cover parapet
+	# Weathered dieselpunk dark obsidian battlements with heavy ink borders & rose-gold iron rivets
 	var top_c: Vector2 = c + Vector2(0.0, -wall_h)
 	for ox in [-18.0, 0.0, 18.0]:
-		var merlon := Rect2(top_c.x + ox - 6.0, top_c.y - 10.0, 12.0, 11.0)
-		draw_rect(merlon, Color("#262933"))
-		draw_rect(merlon, _accent_color, false, 1.5)
-	draw_line(top_c + Vector2(-24.0, 2.0), top_c + Vector2(24.0, 2.0), _outline_color, 1.8, true)
+		var merlon := Rect2(top_c.x + ox - 6.0, top_c.y - 11.0, 12.0, 12.0)
+		draw_rect(merlon, Color("#242731"))
+		draw_rect(merlon, Color("#090A0D"), false, 2.2)
+		draw_rect(merlon.grow(-1.0), _accent_color, false, 1.2)
+	draw_line(top_c + Vector2(-24.0, 2.0), top_c + Vector2(24.0, 2.0), Color("#090A0D"), 3.2, true)
+	draw_line(top_c + Vector2(-24.0, 2.0), top_c + Vector2(24.0, 2.0), _outline_color, 1.4, true)
 	draw_circle(top_c + Vector2(0.0, 10.0), 4.0, _accent_color)
 
 

@@ -1,0 +1,65 @@
+{
+  "pack_id": "storm_glass_crucible_pack",
+  "pack_name": "Storm-Glass Crucible Pack",
+  "pack_version": "1.0.0",
+  "author": "LEVIATHAN Data Pack System",
+  "chapters": [
+    {
+      "chapter": 7,
+      "biome": "silver_peaks",
+      "sector_index": 2,
+      "title": "Bonus Pack — Storm-Glass Crucible",
+      "chapters_story": "Loaded from external JSON data pack: a rogue Storm-Glass Titan awakens above the clouds.",
+      "missions": [
+        {
+          "id": "pack_m25_crucible",
+          "index": 25,
+          "title": "Storm-Glass Crucible (Pack)",
+          "template": "boss",
+          "twist": "storm",
+          "boss": true,
+          "boss_id": "storm_crucible_warden",
+          "target_goal": "Shatter the Storm-Glass Crucible Warden",
+          "reward_coal": 160,
+          "reward_steel": 40,
+          "reward_relics": 6
+        }
+      ]
+    }
+  ],
+  "boss_definitions": {
+    "storm_crucible_warden": {
+      "id": "storm_crucible_warden",
+      "name": "Storm-Glass Crucible Warden",
+      "biome": "silver_peaks",
+      "signature_move": "Tempest Core Overcharge",
+      "counter_hint": "Loaded from Data Pack! Break Bridge & Weapon Mounts, then ignite Heart Surge.",
+      "base_speed": 122.0,
+      "parts": {
+        "legs": 1050,
+        "boilers": 950,
+        "armor_plates": 1100,
+        "weapon_mounts": 920,
+        "bridge": 820,
+        "heart_furnace": 2500
+      },
+      "accent": "#5CCCE8"
+    }
+  },
+  "difficulty_stages": [
+    {
+      "id": "crucible_pack_extreme",
+      "label": "Crucible Pack Extreme",
+      "min_mission": 25,
+      "max_mission": 99,
+      "enemy_speed_mult": 1.35,
+      "enemy_buildup_mult": 0.62,
+      "free_repairs": false,
+      "auto_checkpoint_enabled": false,
+      "hero_can_be_wounded": true,
+      "hero_permadeath": true,
+      "attack_directions": 3,
+      "lyra_hint_frequency": "minimal"
+    }
+  ]
+}

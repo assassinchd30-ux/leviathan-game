@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "palette": {
+    "charcoal": "#141518",
+    "ivory": "#F4EFE6",
+    "rose_gold": "#C88A6B",
+    "molten_orange": "#F07A2A",
+    "molten_core": "#FFF0C4",
+    "storm_cyan": "#5CCCE8",
+    "ink_outline": "#090A0D",
+    "weathered_iron": "#252932",
+    "rust_patina": "#5C3A2B"
+  },
+  "dieselpunk_vfx": {
+    "steam_plume_rate": 1.0,
+    "furnace_spark_count": 6,
+    "heat_distortion_rings": 3,
+    "storm_glass_crackle_alpha": 0.72
+  },
+  "biome_ambience": {
+    "timber_forest": { "wind_pitch": 0.95, "wind_db": -9.0 },
+    "cinder_ridge": { "wind_pitch": 0.78, "wind_db": -6.5 },
+    "iron_wastes": { "wind_pitch": 0.84, "wind_db": -7.5 },
+    "silver_peaks": { "wind_pitch": 1.24, "wind_db": -6.0 },
+    "ash_desert": { "wind_pitch": 1.08, "wind_db": -5.5 },
+    "glacial_ridge": { "wind_pitch": 1.32, "wind_db": -5.0 }
+  },
+  "structural_audio": {
+    "hull_groan_tilt_threshold": 0.28,
+    "hull_groan_min_interval_sec": 5.5,
+    "boiler_surge_pitch": 1.38,
+    "boiler_surge_db": -3.5
+  },
+  "data_packs": {
+    "bundled_dir": "res://data/packs",
+    "user_dir": "user://data_packs"
+  }
+}

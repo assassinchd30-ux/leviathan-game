@@ -163,16 +163,20 @@ func _draw() -> void:
 	var rect := Rect2(Vector2.ZERO, size)
 	var map_rect := rect.grow(-4.0)
 
-	# Matte charcoal radar screen & rose-gold (or pulsing crimson alert) frame
+	# Matte charcoal circular dieselpunk radar scope with brass bezel & rotating Storm-Glass sweep
 	var alert_pulse: float = 0.55 + 0.45 * sin(_pulse_phase * 2.1)
-	draw_rect(rect, Color("#101215", 0.96))
-	draw_rect(rect, Color("#D64545", 0.92 * alert_pulse) if _scout_warning_active else Color("#C88A6B", 0.75), false, 2.0 if _scout_warning_active else 1.5)
-
-	# Subtle radar crosshairs and concentric range ring
 	var center: Vector2 = map_rect.get_center()
-	draw_line(Vector2(map_rect.position.x, center.y), Vector2(map_rect.end.x, center.y), Color("#F4EFE6", 0.08), 1.0)
-	draw_line(Vector2(center.x, map_rect.position.y), Vector2(center.x, map_rect.end.y), Color("#F4EFE6", 0.08), 1.0)
-	draw_arc(center, minf(map_rect.size.x, map_rect.size.y) * 0.34, 0.0, TAU, 32, Color("#C88A6B", 0.16), 1.0, true)
+	var dial_r: float = minf(map_rect.size.x, map_rect.size.y) * 0.48
+	draw_rect(rect, Color("#101215", 0.92))
+	draw_circle(center, dial_r + 3.0, Color("#090A0D", 0.95))
+	draw_circle(center, dial_r, Color("#14171D", 0.98))
+	draw_arc(center, dial_r, 0.0, TAU, 40, Color("#D64545", 0.95 * alert_pulse) if _scout_warning_active else Color("#C88A6B", 0.88), 2.4, true)
+	draw_arc(center, dial_r * 0.66, 0.0, TAU, 32, Color("#C88A6B", 0.22), 1.0, true)
+	draw_arc(center, dial_r * 0.33, 0.0, TAU, 24, Color("#5CCCE8", 0.22), 1.0, true)
+	draw_line(center + Vector2(-dial_r, 0.0), center + Vector2(dial_r, 0.0), Color("#F4EFE6", 0.09), 1.0)
+	draw_line(center + Vector2(0.0, -dial_r), center + Vector2(0.0, dial_r), Color("#F4EFE6", 0.09), 1.0)
+	var sweep_dir := Vector2(cos(_pulse_phase * 0.55), sin(_pulse_phase * 0.55))
+	draw_line(center, center + sweep_dir * dial_r, Color("#5CCCE8", 0.48), 1.8, true)
 
 	# Resource nodes (Timber = muted green, Coal = ember orange, Iron Ore = steel blue-ivory)
 	var tree_col := Color("#3D6B4B", 0.8)

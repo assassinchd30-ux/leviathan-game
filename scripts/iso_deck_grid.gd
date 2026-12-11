@@ -550,10 +550,23 @@ func _draw_floor_grid(floor_idx: int, alpha_mult: float, is_active: bool) -> voi
 	var out_c := Color(str(cols.get("tile_outline", "#F4EFE6")), out_alpha)
 	var b: Rect2i = get_floor_bounds(floor_idx)
 
+	var fill_alt := Color("#232730", 0.96 * alpha_mult)
+	var patina_c := Color("#2A2422", 0.96 * alpha_mult)
+	var ink_c := Color("#090A0D", 0.72 * alpha_mult)
+	var rivet_c := Color("#C88A6B", 0.42 * alpha_mult)
+
 	for gy in range(b.position.y, b.end.y):
 		for gx in range(b.position.x, b.end.x):
 			var tile := Vector2i(gx, gy)
-			draw_colored_polygon(_get_tile_polygon(tile, floor_idx), fill_c)
+			var plate_hash: int = (gx * 7 + gy * 13) % 9
+			var plate_col: Color = fill_c if ((gx + gy) % 2 == 0) else fill_alt
+			if plate_hash == 0:
+				plate_col = patina_c
+			draw_colored_polygon(_get_tile_polygon(tile, floor_idx), plate_col)
+			if is_active:
+				var tc: Vector2 = grid_to_local(tile, floor_idx)
+				draw_circle(tc + Vector2(0.0, -_half_h * 0.62), 1.6, rivet_c)
+				draw_circle(tc + Vector2(0.0, _half_h * 0.62), 1.6, rivet_c)
 
 	if is_active and not _preview_active and _preview_sponson_id.is_empty() and is_in_bounds(active_tile, floor_idx):
 		draw_colored_polygon(_get_tile_polygon(active_tile, floor_idx), highlight_fill_color)
@@ -567,12 +580,16 @@ func _draw_floor_grid(floor_idx: int, alpha_mult: float, is_active: bool) -> voi
 
 	for gy in range(b.position.y, b.end.y):
 		for gx in range(b.position.x, b.end.x):
-			draw_polyline(_get_tile_outline(Vector2i(gx, gy), floor_idx), out_c, outline_width, true)
+			var poly_out: PackedVector2Array = _get_tile_outline(Vector2i(gx, gy), floor_idx)
+			draw_polyline(poly_out, ink_c, outline_width + 1.2, true)
+			draw_polyline(poly_out, out_c, outline_width, true)
 
 	if is_active and _show_balance_spine:
 		var top_v: Vector2 = grid_to_local(Vector2i(b.position.x, b.position.y), floor_idx) + Vector2(0.0, -_half_h)
 		var bot_v: Vector2 = grid_to_local(Vector2i(b.end.x - 1, b.end.y - 1), floor_idx) + Vector2(0.0, _half_h)
-		draw_line(top_v, bot_v, Color("#C88A6B", 0.72), 3.0, true)
+		draw_line(top_v, bot_v, Color("#090A0D", 0.85), 6.0, true)
+		draw_line(top_v, bot_v, Color("#C88A6B", 0.85), 3.2, true)
+		draw_line(top_v, bot_v, Color("#5CCCE8", 0.55), 1.4, true)
 
 	if is_active and _preview_active:
 		var preview_outline := Color("#F4EFE6", 0.96) if _preview_valid else Color("#D46A6A", 0.96)
