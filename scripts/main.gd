@@ -293,6 +293,8 @@ var _battle_active: bool = false
 var _enemy_reinforce_timer: float = 10.0
 var _last_result_was_victory: bool = true
 var _last_titan_pos: Vector2 = Vector2.ZERO
+var _last_ysort_titan_y: float = INF
+var _last_ysort_enemy_y: float = INF
 
 var _checkpoint_coal: float = 100.0
 var _checkpoint_lumber: int = 0
@@ -425,6 +427,7 @@ func _ready() -> void:
 	_update_chapter_badge()
 	_harpoon_bridge.configure(_enemy_config)
 	_last_titan_pos = _titan_chassis.global_position
+	_sync_ysort_depth_bands(true)
 	_save_checkpoint()
 
 	var rad_cfg: Dictionary = _forest_ground.get_radar_config()
@@ -2102,6 +2105,7 @@ func _transition_to_sector_index(target_index: int, is_loop: bool = false, is_ne
 	_titan_chassis.award_sector_survival_xp()
 	_apply_sector_config(next_cfg, true)
 	_last_titan_pos = _titan_chassis.global_position
+	_sync_ysort_depth_bands(true)
 	_camera.focus_world_position(_deck_grid.get_grid_center_global(), true)
 	_update_outpost_proximity()
 	_update_fortress_siege_proximity()
@@ -2792,6 +2796,7 @@ func _process(delta: float) -> void:
 	_tick_step4_world_and_boss(delta)
 	_tick_step2_living_world(delta)
 	_tick_combat(delta)
+	_sync_ysort_depth_bands(false)
 
 	# Step 5: Dynamic 3-state music (calm / tense / battle), boiler fuel burn & hull tilt groans
 	var in_full_battle: bool = _battle_active or _fortress_siege_active or not _enemy_units.is_empty() or (_active_boss != null and is_instance_valid(_active_boss) and not _active_boss.is_dead)
@@ -2827,6 +2832,39 @@ func _process(delta: float) -> void:
 		_furnace_redraw_accum = 0.0
 		if _deck_grid != null and is_instance_valid(_deck_grid):
 			_deck_grid.queue_redraw()
+
+
+func _sync_ysort_depth_bands(force_props: bool = false) -> void:
+	if _titan_chassis == null or not is_instance_valid(_titan_chassis):
+		return
+	var ti_cfg: Dictionary = TerrainPhysics.get_section("titan")
+	var behind_z: int = int(ti_cfg.get("ysort_behind_z", 0))
+	var titan_z: int = int(ti_cfg.get("ysort_titan_z", 2))
+	var front_z: int = int(ti_cfg.get("ysort_front_z", 12))
+	_titan_chassis.z_index = titan_z
+	var split_y: float = _titan_chassis.get_ysort_line_y()
+	if _harpoon_bridge != null and is_instance_valid(_harpoon_bridge):
+		_harpoon_bridge.z_index = 11
+	var enemy_y: float = -INF
+	if _enemy_titan != null and is_instance_valid(_enemy_titan):
+		_enemy_titan.z_index = titan_z
+		enemy_y = _enemy_titan.get_ysort_line_y()
+	if _active_boss != null and is_instance_valid(_active_boss):
+		_active_boss.z_index = titan_z
+	if _forest_ground != null and is_instance_valid(_forest_ground):
+		if force_props or absf(split_y - _last_ysort_titan_y) >= 2.0 or absf(enemy_y - _last_ysort_enemy_y) >= 2.0:
+			_forest_ground.sync_prop_depth_bands(split_y, behind_z, front_z, _enemy_titan)
+			_last_ysort_titan_y = split_y
+			_last_ysort_enemy_y = enemy_y
+	for pw in _titan_chassis.get_active_workers():
+		if is_instance_valid(pw) and not pw.is_dead:
+			var on_ramp_or_hull: bool = pw.is_under_titan_hull or pw.state == DeckWorker.WorkerState.EXITING_RAMP or pw.state == DeckWorker.WorkerState.RECALLING
+			pw.z_index = 14 if on_ramp_or_hull else (front_z if pw.global_position.y > split_y else behind_z)
+	if _enemy_lord != null and is_instance_valid(_enemy_lord):
+		for ew_raw in _enemy_lord.get_active_enemy_workers():
+			var ew: EnemyWorker = ew_raw as EnemyWorker
+			if ew != null and is_instance_valid(ew) and not ew.is_dead:
+				ew.z_index = 14 if ew.is_under_titan_hull else (front_z if ew.global_position.y > split_y else behind_z)
 
 
 func _on_pause_button_pressed() -> void:
@@ -3324,6 +3362,7 @@ func _restore_game_state(data: Dictionary) -> void:
 	_refresh_floor_selector()
 	_on_active_tile_changed(_deck_grid.active_tile)
 	_last_titan_pos = _titan_chassis.global_position
+	_sync_ysort_depth_bands(true)
 	_gateway_prompt_dismissed = _forest_ground.is_at_gateway(_titan_chassis.position)
 	_update_outpost_proximity()
 
@@ -3593,12 +3632,16 @@ func _tick_combat(delta: float) -> void:
 	var exposed_bldg_cb: Callable = Callable(_titan_chassis, "find_exposed_deck_building")
 	var cover_cb: Callable = Callable(_titan_chassis, "get_cover_bonus_at")
 	var terrain_cb: Callable = Callable(_forest_ground, "get_terrain_info_at")
+	var ti_cfg: Dictionary = TerrainPhysics.get_section("titan")
+	var behind_z: int = int(ti_cfg.get("ysort_behind_z", 0))
+	var front_z: int = int(ti_cfg.get("ysort_front_z", 12))
+	var split_y: float = _titan_chassis.get_ysort_line_y()
 
 	for unit in _player_units.duplicate():
 		if not is_instance_valid(unit) or unit.is_dead:
 			continue
 		var in_fort_p: bool = active_fort != null and is_instance_valid(active_fort) and not active_fort.is_destroyed and unit.global_position.distance_to(active_fort.global_position) < 220.0
-		unit.z_index = 15 if (unit.is_under_titan_hull or titan_bridge_ready or in_fort_p) else 0
+		unit.z_index = 15 if (unit.is_under_titan_hull or titan_bridge_ready or in_fort_p) else (front_z if unit.global_position.y > split_y else behind_z)
 		unit.tick_combat(
 			delta,
 			_enemy_units,
@@ -3625,7 +3668,7 @@ func _tick_combat(delta: float) -> void:
 		if not bridge_ready and not enemy_unit.is_sally_raider:
 			continue
 		var in_fort_e: bool = active_fort != null and is_instance_valid(active_fort) and not active_fort.is_destroyed and enemy_unit.global_position.distance_to(active_fort.global_position) < 220.0
-		enemy_unit.z_index = 15 if (enemy_unit.is_under_titan_hull or titan_bridge_ready or in_fort_e) else 0
+		enemy_unit.z_index = 15 if (enemy_unit.is_under_titan_hull or titan_bridge_ready or in_fort_e) else (front_z if enemy_unit.global_position.y > split_y else behind_z)
 		enemy_unit.tick_combat(
 			delta,
 			_player_units,
@@ -4519,9 +4562,10 @@ func _on_camera_short_tap(screen_pos: Vector2) -> void:
 	_close_turret_control_pill()
 	_deck_grid.select_tile_at_screen_pos(screen_pos)
 	var walk_target: Vector2 = _titan_chassis.clamp_walk_target(world_pos)
+	var foot_offs: Array[Vector2] = _titan_chassis.get_ground_foot_local_offsets(false)
 
-	if not _forest_ground.is_open_ground(walk_target, _titan_chassis.tree_clearance_px, _titan_chassis.leg_spread_x, _titan_chassis.leg_drop_y):
-		if _forest_ground.is_blocked_by_terrain_solid(walk_target, _titan_chassis.leg_spread_x, _titan_chassis.leg_drop_y):
+	if not _forest_ground.is_open_ground(walk_target, _titan_chassis.tree_clearance_px, _titan_chassis.leg_spread_x, _titan_chassis.leg_drop_y, foot_offs):
+		if _forest_ground.is_blocked_by_terrain_solid(walk_target, _titan_chassis.leg_spread_x, _titan_chassis.leg_drop_y, foot_offs):
 			_show_status_alert("Solid rock or cliff — tap open ground or forest to march.")
 		return
 
@@ -5326,6 +5370,7 @@ func _launch_mission(mission_id: String) -> void:
 		_titan_chassis.apply_mission_start_state(start_cfg, _forest_ground.sector_spawn_pos)
 	_apply_sector_config(sec_cfg, true)
 	_last_titan_pos = _titan_chassis.global_position
+	_sync_ysort_depth_bands(true)
 
 	if not carry_payload.is_empty():
 		var carry_soldiers_raw: Variant = carry_payload.get("soldiers", [])
@@ -5574,7 +5619,8 @@ func _on_titan_terrain_impact(world_pos: Vector2, kind: String, intensity: float
 	match kind:
 		"tree":
 			if vfx_ok:
-				_combat_vfx.spawn_debris_burst(world_pos, maxi(2, int(vfx_cfg.get("tree_crush_debris", 6))), col1, Color("#334739"))
+				_combat_vfx.spawn_debris_burst(world_pos, maxi(3, int(vfx_cfg.get("tree_crush_debris", 6))), col1, Color("#D8B88A"))
+				_combat_vfx.spawn_debris_burst(world_pos + Vector2(0.0, -18.0), 3, Color("#334739"), Color("#25362B"))
 			if cam_ok:
 				_camera.add_shake(float(vfx_cfg.get("crush_shake", 2.5)))
 		"bush":
@@ -7364,6 +7410,7 @@ func _start_campaign_mission_now(m_entry: Dictionary) -> void:
 	var sec_cfg: Dictionary = _forest_ground.load_sector(sec_idx, _ysort_layer)
 	_bind_active_fortress()
 	_apply_sector_config(sec_cfg, false)
+	_sync_ysort_depth_bands(true)
 
 	# Full Campaign Carry-Over into the new mission!
 	_titan_chassis.apply_campaign_carryover(carry.get("titan", {}) as Dictionary, { "coal": 55.0 if _active_twist == "low_fuel" else 100.0 }, Vector2(0.0, 0.0))

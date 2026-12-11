@@ -114,6 +114,26 @@ func get_tree_scale(tree_index: int) -> float:
 	return float(_trees[tree_index]["scale"])
 
 
+func get_tree_footprint(tree_index: int) -> Vector2:
+	var s: float = get_tree_scale(tree_index)
+	var kc: Dictionary = TerrainPhysics.get_kind_cfg("tree")
+	return Vector2(float(kc.get("rx", 13.0)) * s, float(kc.get("ry", 7.0)) * s)
+
+
+func sync_depth_bands(player_split_y: float, behind_z: int, front_z: int, enemy_titan: EnemyTitan = null) -> void:
+	for tree in _trees:
+		var prop_raw: Variant = tree.get("prop", null)
+		if not (prop_raw is TerrainProp) or not is_instance_valid(prop_raw):
+			continue
+		var prop: TerrainProp = prop_raw as TerrainProp
+		var z: int = front_z if prop.global_position.y > player_split_y else behind_z
+		if z == front_z and enemy_titan != null and is_instance_valid(enemy_titan):
+			if absf(prop.global_position.x - enemy_titan.global_position.x) < enemy_titan.hull_half_width + 180.0 and prop.global_position.y <= enemy_titan.get_ysort_line_y():
+				z = behind_z
+		if prop.z_index != z:
+			prop.z_index = z
+
+
 func get_tree_claimed_by(tree_index: int) -> int:
 	if tree_index < 0 or tree_index >= _trees.size():
 		return 0

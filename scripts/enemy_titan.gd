@@ -312,6 +312,10 @@ func is_world_point_under_hull(world_pos: Vector2) -> bool:
 	return (absf(lp.x) / maxf(1.0, hull_half_width) + absf(dy) / maxf(1.0, hull_half_height)) <= 1.04
 
 
+func get_ysort_line_y() -> float:
+	return global_position.y + deck_elevation_y + hull_half_height + hull_thickness - 8.0
+
+
 func get_strength_power() -> int:
 	var hull_pwr: int = int(round(float(current_hp) * 0.35))
 	var army_pwr: int = visible_army_count * 45

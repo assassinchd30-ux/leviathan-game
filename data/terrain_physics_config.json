@@ -74,6 +74,14 @@
 	"titan": {
 		"foot_points": [[-0.8, 0.42], [0.8, 0.42], [-0.55, 0.04], [0.55, 0.04]],
 		"foot_radius": 22.0,
+		"foot_collision_rx": 34.0,
+		"foot_collision_ry": 18.0,
+		"foot_crush_rx": 62.0,
+		"foot_crush_ry": 34.0,
+		"hull_crush_enabled": true,
+		"hull_crush_offset_y": 140.0,
+		"hull_crush_scale_x": 0.62,
+		"hull_crush_scale_y": 0.52,
 		"crush_enabled": true,
 		"crush_radius": 52.0,
 		"crush_interval_sec": 0.12,
@@ -85,9 +93,14 @@
 		"ram_rock_damage": 140,
 		"ram_impact_shake": 6.0,
 		"ram_stops_on_cliff": true,
+		"ram_prow_reach_px": 560.0,
+		"ram_prow_radius_px": 145.0,
 		"stomp_terrain_damage": 95,
 		"stomp_terrain_radius_scale": 0.6,
-		"tap_target_rejects_solids": true
+		"tap_target_rejects_solids": true,
+		"ysort_behind_z": 0,
+		"ysort_titan_z": 2,
+		"ysort_front_z": 12
 	},
 	"actors": {
 		"soldier_radius": 11.0,

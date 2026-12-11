@@ -311,6 +311,58 @@ static func titan_step(origin: Vector2, step: Vector2, leg_spread_x: float, leg_
 	return { "pos": origin, "blocked": true, "slid": false, "blocker_id": hit_id }
 
 
+## Returns the id of the first obstacle blocking `mover` at `pos` inflated by (rad_x, rad_y), or -1.
+static func blocker_at_ellipse(pos: Vector2, rad_x: float, rad_y: float, mover: int) -> int:
+	for id in _collect(pos, maxf(rad_x, rad_y)):
+		var ob: Dictionary = _obstacles[id]
+		if not _flag_ok(ob, mover):
+			continue
+		var op: Vector2 = ob["pos"] as Vector2
+		var irx: float = float(ob["rx"]) + rad_x
+		var iry: float = float(ob["ry"]) + rad_y
+		var nx: float = (pos.x - op.x) / irx
+		var ny: float = (pos.y - op.y) / iry
+		if nx * nx + ny * ny < 1.0:
+			return id
+	return -1
+
+
+static func titan_blocker_at_feet(feet: Array[Vector2], foot_rx: float, foot_ry: float) -> int:
+	for foot in feet:
+		var id: int = blocker_at_ellipse(foot, foot_rx, foot_ry, Mover.TITAN)
+		if id >= 0:
+			return id
+	return -1
+
+
+static func _feet_at_origin(origin: Vector2, foot_offsets: Array[Vector2]) -> Array[Vector2]:
+	var out: Array[Vector2] = []
+	for off in foot_offsets:
+		out.append(origin + off)
+	return out
+
+
+## Attempts to move the Titan by `step` using its actual ground foot offsets. Returns {pos, blocked, slid, blocker_id}.
+static func titan_step_feet(origin: Vector2, step: Vector2, foot_offsets: Array[Vector2], foot_rx: float, foot_ry: float) -> Dictionary:
+	if _obstacles.is_empty() or step.length_squared() < 0.0001 or foot_offsets.is_empty():
+		return { "pos": origin + step, "blocked": false, "slid": false, "blocker_id": -1 }
+	if titan_blocker_at_feet(_feet_at_origin(origin, foot_offsets), foot_rx, foot_ry) >= 0:
+		return { "pos": origin + step, "blocked": false, "slid": false, "blocker_id": -1 }
+	var cand: Vector2 = origin + step
+	var hit_id: int = titan_blocker_at_feet(_feet_at_origin(cand, foot_offsets), foot_rx, foot_ry)
+	if hit_id < 0:
+		return { "pos": cand, "blocked": false, "slid": false, "blocker_id": -1 }
+	var angles_raw: Variant = get_section("titan").get("slide_angles_deg", [38.0, 75.0])
+	var angles: Array = angles_raw as Array if angles_raw is Array else [38.0, 75.0]
+	for a_raw in angles:
+		var ang: float = deg_to_rad(float(a_raw))
+		for sign_f in [1.0, -1.0]:
+			var alt: Vector2 = origin + step.rotated(ang * float(sign_f)) * 0.85
+			if titan_blocker_at_feet(_feet_at_origin(alt, foot_offsets), foot_rx, foot_ry) < 0:
+				return { "pos": alt, "blocked": false, "slid": true, "blocker_id": hit_id }
+	return { "pos": origin, "blocked": true, "slid": false, "blocker_id": hit_id }
+
+
 # ----- Line of sight / elevation -----
 
 static func is_los_blocked(a: Vector2, b: Vector2, tier_a: int, tier_b: int) -> bool:

@@ -56,6 +56,16 @@ func setup_tree(scale_f: float, colors: Dictionary, harvest_colors: Dictionary, 
 	queue_redraw()
 
 
+func setup_bush(scale_f: float, colors: Dictionary, variant_seed: int) -> void:
+	kind = "bush"
+	state = "alive"
+	_scale_f = scale_f
+	_variant_seed = variant_seed
+	_canopy_mid = Color(str(colors.get("tree_canopy_mid", "#25362B")))
+	_canopy_edge = Color(str(colors.get("tree_canopy_edge", "#334739")))
+	queue_redraw()
+
+
 func setup_rock(
 	rock_kind: String,
 	foot_rx: float,
@@ -141,8 +151,39 @@ func _draw() -> void:
 	match kind:
 		"tree":
 			_draw_tree_prop()
+		"bush":
+			_draw_bush_prop()
 		_:
 			_draw_rock_prop()
+
+
+# ---------------------------------------------------------------- bushes
+
+func _draw_bush_prop() -> void:
+	var s: float = _scale_f
+	if state == "flat":
+		if SpriteAtlasHelper.draw_sprite(self, "bush_flat", Vector2.ZERO, s, Color.WHITE, _variant_seed):
+			return
+		var flat_pts: PackedVector2Array = _ellipse_points(Vector2.ZERO, 21.0 * s, 7.0 * s, 10)
+		draw_colored_polygon(flat_pts, _canopy_mid.darkened(0.4))
+		draw_line(Vector2(-12.0, 0.0) * s, Vector2(10.0, -2.0) * s, _canopy_edge.darkened(0.3), 1.6, true)
+		draw_line(Vector2(-4.0, 3.0) * s, Vector2(14.0, 2.0) * s, _canopy_edge.darkened(0.3), 1.4, true)
+		return
+
+	if SpriteAtlasHelper.draw_sprite(self, "bush", Vector2.ZERO, s, Color.WHITE, _variant_seed):
+		return
+	draw_colored_polygon(_ellipse_points(Vector2(4.0, 3.0) * s, 22.0 * s, 8.0 * s, 10), Color("#0E1012", 0.35))
+	var ink := Color("#121512", 0.8)
+	var blobs: Array[Vector3] = [Vector3(-9.0, -5.0, 11.0), Vector3(8.0, -6.0, 12.0), Vector3(0.0, -12.0, 11.0)]
+	for bl in blobs:
+		var bc := Vector2(bl.x, bl.y) * s
+		var br: float = bl.z * s
+		var pts: PackedVector2Array = _ellipse_points(bc, br, br * 0.8, 9)
+		draw_colored_polygon(pts, _canopy_mid)
+		draw_colored_polygon(_ellipse_points(bc + Vector2(-2.0, -2.0) * s, br * 0.6, br * 0.45, 8), _canopy_edge)
+		var ring := PackedVector2Array(pts)
+		ring.append(pts[0])
+		draw_polyline(ring, ink, 1.4, true)
 
 
 # ---------------------------------------------------------------- trees

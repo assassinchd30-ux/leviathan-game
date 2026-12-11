@@ -66,6 +66,7 @@ var _vein_nodes: Array[ResourceVeinNode] = []
 var _vein_obs: Array[int] = []
 var _rock_nodes: Dictionary = {}
 var _bushes: Array[Dictionary] = []
+var _bush_props: Array[TerrainProp] = []
 var _active_outpost: CulturalOutpost = null
 var _active_outpost_cfg: Dictionary = {}
 var _active_outpost_local_pos: Vector2 = Vector2.ZERO
@@ -202,6 +203,10 @@ func load_sector(sector_index: int, ysort_parent: Node2D) -> Dictionary:
 		if rprop is TerrainProp and is_instance_valid(rprop):
 			(rprop as TerrainProp).queue_free()
 	_rock_nodes.clear()
+	for bp in _bush_props:
+		if is_instance_valid(bp):
+			bp.queue_free()
+	_bush_props.clear()
 
 	if _active_outpost != null and is_instance_valid(_active_outpost):
 		_active_outpost.queue_free()
@@ -305,6 +310,7 @@ func _spawn_sector_nodes(ysort_parent: Node2D) -> void:
 		_vein_obs.append(oid)
 
 	_spawn_rock_props(ysort_parent)
+	_spawn_bush_props(ysort_parent)
 
 	if _has_active_outpost_pos and not _active_outpost_cfg.is_empty():
 		var outpost := CulturalOutpost.new()
@@ -573,7 +579,13 @@ func has_harvestable_nodes_in_range(origin_world: Vector2, max_radius: float) ->
 	return false
 
 
-func is_open_ground(world_pos: Vector2, tree_clearance: float = 68.0, leg_spread: float = 140.0, leg_drop: float = 155.0) -> bool:
+func is_open_ground(
+	world_pos: Vector2,
+	tree_clearance: float = 68.0,
+	leg_spread: float = 140.0,
+	leg_drop: float = 155.0,
+	foot_offsets: Array[Vector2] = []
+) -> bool:
 	var local_pos: Vector2 = to_local(world_pos)
 	var half_w: float = map_width * 0.5
 	var half_h: float = map_height * 0.5
@@ -618,16 +630,28 @@ func is_open_ground(world_pos: Vector2, tree_clearance: float = 68.0, leg_spread
 
 	# Boulders, cliffs and ore/coal veins are solid under the Titan's four feet
 	if bool(ti_cfg.get("tap_target_rejects_solids", true)):
-		refresh_vein_solids()
-		if TerrainPhysics.is_titan_blocked(world_pos, leg_spread, leg_drop):
+		if is_blocked_by_terrain_solid(world_pos, leg_spread, leg_drop, foot_offsets):
 			return false
 
 	return true
 
 
 ## True when the Titan's feet at `world_pos` would overlap a solid boulder, cliff or vein (used for UI feedback).
-func is_blocked_by_terrain_solid(world_pos: Vector2, leg_spread: float = 140.0, leg_drop: float = 155.0) -> bool:
+func is_blocked_by_terrain_solid(
+	world_pos: Vector2,
+	leg_spread: float = 140.0,
+	leg_drop: float = 155.0,
+	foot_offsets: Array[Vector2] = []
+) -> bool:
 	refresh_vein_solids()
+	if not foot_offsets.is_empty():
+		var ti_cfg: Dictionary = TerrainPhysics.get_section("titan")
+		var foot_rx: float = float(ti_cfg.get("foot_collision_rx", 34.0))
+		var foot_ry: float = float(ti_cfg.get("foot_collision_ry", 18.0))
+		var feet: Array[Vector2] = []
+		for off in foot_offsets:
+			feet.append(world_pos + off)
+		return TerrainPhysics.titan_blocker_at_feet(feet, foot_rx, foot_ry) >= 0
 	return TerrainPhysics.is_titan_blocked(world_pos, leg_spread, leg_drop)
 
 
@@ -1010,9 +1034,6 @@ func _draw() -> void:
 	# Tactical Terrain Zones: Stone Roads, Mud Boglands + Trails, and Highland Ridges
 	_draw_tactical_terrains()
 
-	# Rocky outcrops & cliffs are Y-sorted TerrainProp nodes now; the ground only paints low walk-through bushes.
-	_draw_bushes()
-
 	# Scrap piles for Cinder Ridge / Iron Wastes
 	for scrap in _scrap_landmarks:
 		var p: Vector2 = scrap["pos"] as Vector2
@@ -1189,7 +1210,7 @@ func _point_in_ellipse(p: Vector2, c: Vector2, rx: float, ry: float) -> bool:
 	return dx * dx + dy * dy < 1.0
 
 
-## Hides landmarks that would sit on the Titan staging clearing or smother trees/veins (keeps the RNG layout stable).
+## Hides landmarks that would sit on the Titan staging clearing, 4-foot stance, or smother trees/veins (keeps RNG deterministic).
 func _suppress_blocked_landmarks() -> void:
 	var cls: Dictionary = TerrainPhysics.get_section("landmark_classification")
 	var fs: float = float(cls.get("footprint_scale", 0.86))
@@ -1203,7 +1224,15 @@ func _suppress_blocked_landmarks() -> void:
 		if in_clearing:
 			var nx: float = c.x / (clearing_radius_x + rx * 0.6)
 			var ny: float = c.y / (clearing_radius_y + ry * 0.6)
-			hide_it = (nx * nx + ny * ny) < 1.0
+			if (nx * nx + ny * ny) < 1.0:
+				hide_it = true
+			elif (
+				c.x >= sector_spawn_pos.x - 740.0 - rx
+				and c.x <= sector_spawn_pos.x + 740.0 + rx
+				and c.y >= sector_spawn_pos.y - 160.0 - ry
+				and c.y <= sector_spawn_pos.y + 460.0 + ry
+			):
+				hide_it = true
 		if not hide_it:
 			for spawn in _tree_spawns:
 				if _point_in_ellipse(spawn["position"] as Vector2, c, rx, ry):
@@ -1288,6 +1317,67 @@ func _spawn_rock_props(ysort_parent: Node2D) -> void:
 		}
 
 
+func _spawn_bush_props(ysort_parent: Node2D) -> void:
+	if ysort_parent == null:
+		return
+	for i in range(_bushes.size()):
+		var b: Dictionary = _bushes[i]
+		var prop := TerrainProp.new()
+		prop.position = b["pos"] as Vector2
+		ysort_parent.add_child(prop)
+		prop.setup_bush(float(b["scale"]), _forest_colors, int(b["seed"]))
+		if bool(b["crushed"]):
+			prop.set_state("flat")
+		_bush_props.append(prop)
+
+
+func _compute_prop_z(
+	prop_pos: Vector2,
+	half_w_pad: float,
+	player_split_y: float,
+	behind_z: int,
+	front_z: int,
+	enemy_titan: EnemyTitan
+) -> int:
+	var z: int = front_z if prop_pos.y > player_split_y else behind_z
+	if z == front_z and enemy_titan != null and is_instance_valid(enemy_titan):
+		if absf(prop_pos.x - enemy_titan.global_position.x) < enemy_titan.hull_half_width + half_w_pad and prop_pos.y <= enemy_titan.get_ysort_line_y():
+			z = behind_z
+	return z
+
+
+func sync_prop_depth_bands(player_split_y: float, behind_z: int, front_z: int, enemy_titan: EnemyTitan = null) -> void:
+	for cluster in _tree_clusters:
+		if is_instance_valid(cluster):
+			cluster.sync_depth_bands(player_split_y, behind_z, front_z, enemy_titan)
+	for prop in _bush_props:
+		if is_instance_valid(prop):
+			var bz: int = _compute_prop_z(prop.global_position, 120.0, player_split_y, behind_z, front_z, enemy_titan)
+			if prop.z_index != bz:
+				prop.z_index = bz
+	for key in _rock_nodes.keys():
+		var rinfo: Dictionary = _rock_nodes[key] as Dictionary
+		var rprop_raw: Variant = rinfo.get("prop", null)
+		if rprop_raw is TerrainProp and is_instance_valid(rprop_raw):
+			var rprop: TerrainProp = rprop_raw as TerrainProp
+			var rz: int = _compute_prop_z(rprop.global_position, 180.0, player_split_y, behind_z, front_z, enemy_titan)
+			if rprop.z_index != rz:
+				rprop.z_index = rz
+	for vein in _vein_nodes:
+		if is_instance_valid(vein):
+			var vz: int = _compute_prop_z(vein.global_position, 140.0, player_split_y, behind_z, front_z, enemy_titan)
+			if vein.z_index != vz:
+				vein.z_index = vz
+	if _active_outpost != null and is_instance_valid(_active_outpost):
+		var oz: int = _compute_prop_z(_active_outpost.global_position, 220.0, player_split_y, behind_z, front_z, enemy_titan)
+		if _active_outpost.z_index != oz:
+			_active_outpost.z_index = oz
+	if _active_fortress != null and is_instance_valid(_active_fortress):
+		var fz: int = _compute_prop_z(_active_fortress.global_position, 260.0, player_split_y, behind_z, front_z, enemy_titan)
+		if _active_fortress.z_index != fz:
+			_active_fortress.z_index = fz
+
+
 func refresh_vein_solids() -> void:
 	for i in range(mini(_vein_nodes.size(), _vein_obs.size())):
 		var v: ResourceVeinNode = _vein_nodes[i]
@@ -1298,58 +1388,92 @@ func get_height_tier_at(world_pos: Vector2) -> int:
 	return int(get_terrain_info_at(world_pos).get("height_tier", 0))
 
 
-## Titan legs stomping through the forest: fells trees (returns a share of their lumber) and flattens bushes.
+## Titan legs & hull sweep through the forest: fells trees (returns a share of their lumber) and flattens bushes.
 ## Returns { lumber:int, trees:int, bushes:int, events:Array[{kind,pos}] }.
-func crush_terrain_under(world_points: Array[Vector2], radius: float) -> Dictionary:
+func crush_terrain_under(
+	world_points: Array[Vector2],
+	radius: float,
+	foot_ry: float = -1.0,
+	hull_center: Vector2 = Vector2.ZERO,
+	hull_rx: float = 0.0,
+	hull_ry: float = 0.0
+) -> Dictionary:
 	var ti_cfg: Dictionary = TerrainPhysics.get_section("titan")
 	var ratio: float = clampf(float(ti_cfg.get("crush_lumber_ratio", 0.35)), 0.0, 1.0)
+	var f_rx: float = maxf(10.0, radius)
+	var f_ry: float = foot_ry if foot_ry > 0.0 else (radius * 0.5)
+	var has_hull: bool = hull_rx > 0.0 and hull_ry > 0.0
 	var lumber_total: int = 0
 	var trees_crushed: int = 0
 	var bushes_crushed: int = 0
 	var events: Array = []
-	var near_sq: float = (radius + 140.0) * (radius + 140.0)
+	var near_r: float = maxf(f_rx, hull_rx) + 160.0
+	var near_sq: float = near_r * near_r
+
 	for cluster in _tree_clusters:
 		if not is_instance_valid(cluster) or not cluster.has_harvestable_trees():
 			continue
 		var cpos: Vector2 = cluster.global_position
-		var near: bool = false
-		for pt in world_points:
-			if pt.distance_squared_to(cpos) <= near_sq:
-				near = true
-				break
+		var near: bool = has_hull and hull_center.distance_squared_to(cpos) <= near_sq
+		if not near:
+			for pt in world_points:
+				if pt.distance_squared_to(cpos) <= near_sq:
+					near = true
+					break
 		if not near:
 			continue
 		for idx in range(cluster.get_tree_count()):
 			if not cluster.is_tree_harvestable(idx):
 				continue
 			var tp: Vector2 = cluster.get_tree_world_pos(idx)
+			var tfp: Vector2 = cluster.get_tree_footprint(idx)
+			var hit: bool = false
 			for pt in world_points:
-				var dx: float = (tp.x - pt.x) / radius
-				var dy: float = (tp.y - pt.y) / (radius * 0.5)
+				var dx: float = (tp.x - pt.x) / (f_rx + tfp.x)
+				var dy: float = (tp.y - pt.y) / (f_ry + tfp.y)
 				if dx * dx + dy * dy <= 1.0:
-					var taken: int = cluster.fell_tree(idx)
-					lumber_total += int(round(float(taken) * ratio))
-					trees_crushed += 1
-					events.append({ "kind": "tree", "pos": tp })
+					hit = true
 					break
+			if not hit and has_hull:
+				var hdx: float = (tp.x - hull_center.x) / (hull_rx + tfp.x)
+				var hdy: float = (tp.y - hull_center.y) / (hull_ry + tfp.y)
+				hit = (hdx * hdx + hdy * hdy) <= 1.0
+			if hit:
+				var taken: int = cluster.fell_tree(idx)
+				lumber_total += int(round(float(taken) * ratio))
+				trees_crushed += 1
+				events.append({ "kind": "tree", "pos": tp })
 
-	var bush_r: float = radius * float(TerrainPhysics.get_kind_cfg("bush").get("crush_radius_scale", 1.0))
-	var dirty: bool = false
-	for b in _bushes:
+	var bc: Dictionary = TerrainPhysics.get_kind_cfg("bush")
+	var b_base_rx: float = float(bc.get("rx", 20.0))
+	var b_base_ry: float = float(bc.get("ry", 10.0))
+	var crush_scale: float = float(bc.get("crush_radius_scale", 1.0))
+	for i in range(_bushes.size()):
+		var b: Dictionary = _bushes[i]
 		if bool(b["crushed"]):
 			continue
 		var bp: Vector2 = to_global(b["pos"] as Vector2)
+		var bs: float = float(b["scale"])
+		var b_rx: float = b_base_rx * bs * crush_scale
+		var b_ry: float = b_base_ry * bs * crush_scale
+		var b_hit: bool = false
 		for pt in world_points:
-			var bdx: float = (bp.x - pt.x) / bush_r
-			var bdy: float = (bp.y - pt.y) / (bush_r * 0.5)
+			var bdx: float = (bp.x - pt.x) / (f_rx + b_rx)
+			var bdy: float = (bp.y - pt.y) / (f_ry + b_ry)
 			if bdx * bdx + bdy * bdy <= 1.0:
-				b["crushed"] = true
-				bushes_crushed += 1
-				dirty = true
-				events.append({ "kind": "bush", "pos": bp })
+				b_hit = true
 				break
-	if dirty:
-		queue_redraw()
+		if not b_hit and has_hull:
+			var bhdx: float = (bp.x - hull_center.x) / (hull_rx + b_rx)
+			var bhdy: float = (bp.y - hull_center.y) / (hull_ry + b_ry)
+			b_hit = (bhdx * bhdx + bhdy * bhdy) <= 1.0
+		if b_hit:
+			b["crushed"] = true
+			bushes_crushed += 1
+			if i < _bush_props.size() and is_instance_valid(_bush_props[i]):
+				_bush_props[i].set_state("flat")
+			events.append({ "kind": "bush", "pos": bp })
+
 	refresh_vein_solids()
 	return { "lumber": lumber_total, "trees": trees_crushed, "bushes": bushes_crushed, "events": events }
 
@@ -1468,33 +1592,6 @@ func _restore_terrain_damage(data: Dictionary) -> void:
 			var bi: int = int(v)
 			if bi >= 0 and bi < _bushes.size():
 				_bushes[bi]["crushed"] = true
+				if bi < _bush_props.size() and is_instance_valid(_bush_props[bi]):
+					_bush_props[bi].set_state("flat")
 	queue_redraw()
-
-
-func _draw_bushes() -> void:
-	var mid := Color(str(_forest_colors.get("tree_canopy_mid", "#25362B")))
-	var edge := Color(str(_forest_colors.get("tree_canopy_edge", "#334739")))
-	var ink := Color("#121512", 0.8)
-	for b in _bushes:
-		var p: Vector2 = b["pos"] as Vector2
-		var s: float = float(b["scale"])
-		var sd: int = int(b["seed"])
-		if bool(b["crushed"]):
-			if SpriteAtlasHelper.draw_sprite(self, "bush_flat", p, s, Color.WHITE, sd):
-				continue
-			var flat: PackedVector2Array = _make_iso_blob(p, 21.0 * s, 7.0 * s, 8)
-			draw_colored_polygon(flat, mid.darkened(0.4))
-			draw_line(p + Vector2(-12.0, 0.0) * s, p + Vector2(10.0, -2.0) * s, edge.darkened(0.3), 1.6, true)
-			draw_line(p + Vector2(-4.0, 3.0) * s, p + Vector2(14.0, 2.0) * s, edge.darkened(0.3), 1.4, true)
-			continue
-		if SpriteAtlasHelper.draw_sprite(self, "bush", p, s, Color.WHITE, sd):
-			continue
-		draw_colored_polygon(_make_iso_blob(p + Vector2(4.0, 3.0) * s, 22.0 * s, 8.0 * s, 8), Color("#0E1012", 0.35))
-		var blobs: Array[Vector3] = [Vector3(-9.0, -5.0, 11.0), Vector3(8.0, -6.0, 12.0), Vector3(0.0, -12.0, 11.0)]
-		for bl in blobs:
-			var bc: Vector2 = p + Vector2(bl.x, bl.y) * s
-			var br: float = bl.z * s
-			var pts: PackedVector2Array = _make_iso_blob(bc, br, br * 0.8, 8)
-			draw_colored_polygon(pts, mid)
-			draw_colored_polygon(_make_iso_blob(bc + Vector2(-2.0, -2.0) * s, br * 0.6, br * 0.45, 7), edge)
-			draw_polyline(_close_polyline(pts), ink, 1.4, true)

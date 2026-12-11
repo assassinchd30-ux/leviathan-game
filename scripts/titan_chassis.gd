@@ -118,6 +118,7 @@ var _ram_hit_fortress: bool = false
 var _terrain_crush_timer: float = 0.0
 var _terrain_stall_timer: float = 0.0
 var _terrain_blocked_alert_cd: float = 0.0
+var _last_crush_world_pos: Vector2 = Vector2(INF, INF)
 
 var coal: float = 100.0
 var max_coal: float = 100.0
@@ -2349,20 +2350,71 @@ func award_terrain_drops(drops: Dictionary) -> void:
 		_kick_idle_buildings()
 
 
-func _tick_titan_terrain_crush(delta: float, force_now: bool = false) -> void:
+func get_ground_foot_local_offsets(include_stride: bool = true) -> Array[Vector2]:
+	var hull_hw: float = _deck_half_w + hull_padding
+	var hull_hh: float = _deck_half_h + hull_padding * 0.5
+	var top_pt := Vector2(0.0, deck_elevation_y - hull_hh)
+	var right_pt := Vector2(hull_hw, deck_elevation_y)
+	var bottom_pt := Vector2(0.0, deck_elevation_y + hull_hh)
+	var left_pt := Vector2(-hull_hw, deck_elevation_y)
+
+	var nw_hip: Vector2 = top_pt.lerp(left_pt, 0.56) + Vector2(0.0, 24.0)
+	var ne_hip: Vector2 = top_pt.lerp(right_pt, 0.56) + Vector2(0.0, 24.0)
+	var sw_hip: Vector2 = left_pt.lerp(bottom_pt, 0.48) + Vector2(0.0, hull_thickness * 0.72)
+	var se_hip: Vector2 = right_pt.lerp(bottom_pt, 0.48) + Vector2(0.0, hull_thickness * 0.72)
+
+	var nw_base: Vector2 = nw_hip + Vector2(-leg_spread_x * 1.20, -14.0 + leg_drop_y * 0.78)
+	var ne_base: Vector2 = ne_hip + Vector2(leg_spread_x * 1.20, -14.0 + leg_drop_y * 0.78)
+	var sw_base: Vector2 = sw_hip + Vector2(-leg_spread_x * 1.20, 24.0 + leg_drop_y * 0.92)
+	var se_base: Vector2 = se_hip + Vector2(leg_spread_x * 1.20, 24.0 + leg_drop_y * 0.92)
+
+	if not include_stride or _walk_blend <= 0.001:
+		return [nw_base, ne_base, sw_base, se_base]
+
+	var stride_a: Vector2 = _move_dir * (sin(_walk_phase) * leg_stride_x * _walk_blend)
+	var stride_b: Vector2 = _move_dir * (sin(_walk_phase + PI) * leg_stride_x * _walk_blend)
+	return [nw_base + stride_a, ne_base + stride_b, sw_base + stride_b, se_base + stride_a]
+
+
+func get_ground_foot_world_positions(origin: Vector2 = global_position, include_stride: bool = true) -> Array[Vector2]:
+	var out: Array[Vector2] = []
+	for off in get_ground_foot_local_offsets(include_stride):
+		out.append(origin + off)
+	return out
+
+
+func get_ysort_line_y() -> float:
+	var hull_hh: float = _deck_half_h + hull_padding * 0.5
+	var hull_bottom_local_y: float = deck_elevation_y + hull_hh + hull_thickness - 8.0
+	var front_foot_local_y: float = deck_elevation_y + hull_hh * 0.48 + hull_thickness * 0.72 + 24.0 + leg_drop_y * 0.92 - 6.0
+	return global_position.y + maxf(hull_bottom_local_y, front_foot_local_y)
+
+
+func _physics_process(_delta: float) -> void:
+	if _forest_ground == null:
+		return
+	if is_marching or is_ram_charging or not _last_crush_world_pos.is_finite() or global_position.distance_squared_to(_last_crush_world_pos) > 4.0:
+		_perform_titan_terrain_crush()
+		_last_crush_world_pos = global_position
+
+
+func _perform_titan_terrain_crush() -> void:
 	if _forest_ground == null:
 		return
 	var ti_cfg: Dictionary = TerrainPhysics.get_section("titan")
 	if not bool(ti_cfg.get("crush_enabled", true)):
 		return
-	var interval_sec: float = maxf(0.05, float(ti_cfg.get("crush_interval_sec", 0.12)))
-	if not force_now:
-		_terrain_crush_timer -= delta
-		if _terrain_crush_timer > 0.0:
-			return
-	_terrain_crush_timer = interval_sec
-	var feet: Array[Vector2] = TerrainPhysics.titan_feet(global_position, leg_spread_x, leg_drop_y)
-	var res: Dictionary = _forest_ground.crush_terrain_under(feet, float(ti_cfg.get("crush_radius", 52.0)))
+	var foot_rx: float = float(ti_cfg.get("foot_crush_rx", ti_cfg.get("crush_radius", 62.0)))
+	var foot_ry: float = float(ti_cfg.get("foot_crush_ry", 34.0))
+	var feet: Array[Vector2] = get_ground_foot_world_positions(global_position, true)
+	var hull_center := Vector2.ZERO
+	var hull_rx: float = 0.0
+	var hull_ry: float = 0.0
+	if bool(ti_cfg.get("hull_crush_enabled", true)):
+		hull_center = global_position + Vector2(0.0, float(ti_cfg.get("hull_crush_offset_y", 140.0)))
+		hull_rx = (_deck_half_w + hull_padding) * float(ti_cfg.get("hull_crush_scale_x", 0.62))
+		hull_ry = (_deck_half_h + hull_padding * 0.5) * float(ti_cfg.get("hull_crush_scale_y", 0.52))
+	var res: Dictionary = _forest_ground.crush_terrain_under(feet, foot_rx, foot_ry, hull_center, hull_rx, hull_ry)
 	var lum: int = int(res.get("lumber", 0))
 	if lum > 0:
 		award_terrain_drops({ "lumber": lum })
@@ -3253,8 +3305,30 @@ func _process(delta: float) -> void:
 		_ram_timer -= delta
 		var ram_speed: float = maxf(120.0, get_effective_move_speed()) * _ram_speed_mult
 		var next_raw: Vector2 = clamp_walk_target(position + _ram_dir * ram_speed * delta)
-		var step_res: Dictionary = TerrainPhysics.titan_step(position, next_raw - position, leg_spread_x, leg_drop_y)
+		var foot_offs: Array[Vector2] = get_ground_foot_local_offsets(false)
 		var ti_cfg: Dictionary = TerrainPhysics.get_section("titan")
+		var foot_col_rx: float = float(ti_cfg.get("foot_collision_rx", 34.0))
+		var foot_col_ry: float = float(ti_cfg.get("foot_collision_ry", 18.0))
+		if _forest_ground != null:
+			var prow_pt: Vector2 = global_position + _ram_dir * float(ti_cfg.get("ram_prow_reach_px", 560.0))
+			var prow_r: float = float(ti_cfg.get("ram_prow_radius_px", 145.0))
+			var prow_bid: int = TerrainPhysics.blocker_at_ellipse(prow_pt, prow_r, prow_r * 0.5, TerrainPhysics.Mover.TITAN)
+			if prow_bid >= 0:
+				var prow_ob: Dictionary = TerrainPhysics.get_obstacle(prow_bid)
+				if str(prow_ob.get("kind", "")) == "rock":
+					var prow_dmg_res: Dictionary = _forest_ground.damage_terrain_at(
+						prow_ob["pos"] as Vector2,
+						float(prow_ob.get("rx", 40.0)) * 0.5 + 48.0,
+						float(ti_cfg.get("ram_rock_damage", 140.0)),
+						"ram"
+					)
+					award_terrain_drops(prow_dmg_res["drops"] as Dictionary)
+					var prow_evs: Variant = prow_dmg_res.get("events", [])
+					if prow_evs is Array:
+						for ev in prow_evs as Array:
+							if ev is Dictionary:
+								terrain_impact.emit((ev as Dictionary).get("pos", global_position) as Vector2, str((ev as Dictionary).get("kind", "rock_hit")), float(ti_cfg.get("ram_impact_shake", 6.0)))
+		var step_res: Dictionary = TerrainPhysics.titan_step_feet(position, next_raw - position, foot_offs, foot_col_rx, foot_col_ry)
 		if bool(step_res["blocked"]) or int(step_res["blocker_id"]) >= 0:
 			var bid: int = int(step_res["blocker_id"])
 			var hit_ob: Dictionary = TerrainPhysics.get_obstacle(bid)
@@ -3272,7 +3346,7 @@ func _process(delta: float) -> void:
 					for ev in ram_evs as Array:
 						if ev is Dictionary:
 							terrain_impact.emit((ev as Dictionary).get("pos", global_position) as Vector2, str((ev as Dictionary).get("kind", "rock_hit")), float(ti_cfg.get("ram_impact_shake", 6.0)))
-				step_res = TerrainPhysics.titan_step(position, next_raw - position, leg_spread_x, leg_drop_y)
+				step_res = TerrainPhysics.titan_step_feet(position, next_raw - position, foot_offs, foot_col_rx, foot_col_ry)
 				if bool(step_res["blocked"]):
 					is_ram_charging = false
 			elif hit_kind == "cliff" and bool(step_res["blocked"]) and bool(ti_cfg.get("ram_stops_on_cliff", true)):
@@ -3285,15 +3359,11 @@ func _process(delta: float) -> void:
 		target_position = position
 		_walk_phase = fmod(_walk_phase + leg_cycle_speed * 2.1 * delta, TAU)
 		var step_half_ram: int = int(floor(_walk_phase / PI))
-		var landed_ram: bool = step_half_ram != _last_step_half
-		if landed_ram:
+		if step_half_ram != _last_step_half:
 			_last_step_half = step_half_ram
 			AudioManager.play_sfx("leg_step")
-			footstep_landed.emit(
-				global_position + Vector2(-leg_spread_x * 0.8, leg_drop_y * 0.42),
-				global_position + Vector2(leg_spread_x * 0.8, leg_drop_y * 0.42)
-			)
-		_tick_titan_terrain_crush(delta, landed_ram)
+			var ram_feet: Array[Vector2] = get_ground_foot_world_positions(global_position, true)
+			footstep_landed.emit(ram_feet[2], ram_feet[3])
 		_walk_blend = 1.0
 		needs_redraw = true
 		if _ram_timer <= 0.0:
@@ -3322,9 +3392,12 @@ func _process(delta: float) -> void:
 			var actual_dt: float = delta
 			var arrived_if_clear: bool = step_dist >= dist
 			var desired_step: Vector2 = to_target if arrived_if_clear else (_move_dir * step_dist)
-			var step_res: Dictionary = TerrainPhysics.titan_step(position, desired_step, leg_spread_x, leg_drop_y)
-			var new_pos: Vector2 = clamp_walk_target(step_res["pos"] as Vector2)
+			var foot_offs: Array[Vector2] = get_ground_foot_local_offsets(false)
 			var ti_cfg: Dictionary = TerrainPhysics.get_section("titan")
+			var foot_col_rx: float = float(ti_cfg.get("foot_collision_rx", 34.0))
+			var foot_col_ry: float = float(ti_cfg.get("foot_collision_ry", 18.0))
+			var step_res: Dictionary = TerrainPhysics.titan_step_feet(position, desired_step, foot_offs, foot_col_rx, foot_col_ry)
+			var new_pos: Vector2 = clamp_walk_target(step_res["pos"] as Vector2)
 			var no_progress: bool = bool(step_res["blocked"]) or (bool(step_res["slid"]) and new_pos.distance_to(target_position) >= dist - 0.5)
 			if no_progress:
 				actual_dt = 0.0
@@ -3346,13 +3419,15 @@ func _process(delta: float) -> void:
 					is_marching = false
 					destination_reached.emit()
 
+			var cur_feet: Array[Vector2] = get_ground_foot_world_positions(global_position, true)
+
 			# Leave muddy leg/track trails when marching through Mud Boglands
 			if current_terrain_type == "mud_bog" and _forest_ground != null:
 				_mud_trail_cooldown -= delta
 				if _mud_trail_cooldown <= 0.0:
 					_mud_trail_cooldown = 0.34
-					_forest_ground.record_mud_footprint(global_position + Vector2(-leg_spread_x * 0.72, leg_drop_y * 0.38))
-					_forest_ground.record_mud_footprint(global_position + Vector2(leg_spread_x * 0.72, leg_drop_y * 0.38))
+					_forest_ground.record_mud_footprint(cur_feet[2])
+					_forest_ground.record_mud_footprint(cur_feet[3])
 
 			var boiler_dmg_ratio: float = 1.0 - (float(boilers_hp) / float(maxi(1, boilers_max_hp)))
 			var boiler_burn_mult: float = 1.0 + boiler_dmg_ratio * damaged_boilers_max_fuel_penalty
@@ -3370,15 +3445,10 @@ func _process(delta: float) -> void:
 			var cycle_rate: float = leg_cycle_speed * (current_speed / maxf(1.0, move_speed))
 			_walk_phase = fmod(_walk_phase + cycle_rate * delta, TAU)
 			var step_half: int = int(floor(_walk_phase / PI))
-			var step_landed: bool = step_half != _last_step_half
-			if step_landed:
+			if step_half != _last_step_half:
 				_last_step_half = step_half
 				AudioManager.play_sfx("leg_step")
-				footstep_landed.emit(
-					global_position + Vector2(-leg_spread_x * 0.8, leg_drop_y * 0.42),
-					global_position + Vector2(leg_spread_x * 0.8, leg_drop_y * 0.42)
-				)
-			_tick_titan_terrain_crush(delta, step_landed)
+				footstep_landed.emit(cur_feet[2], cur_feet[3])
 			_walk_blend = minf(1.0, _walk_blend + delta * 6.0)
 			needs_redraw = true
 	elif _walk_blend > 0.0:
