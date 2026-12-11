@@ -542,9 +542,9 @@ func save_campaign_carryover(carryover_data: Dictionary) -> bool:
 	return save_slot(CARRYOVER_SLOT_ID, carryover_data)
 
 
-func load_campaign_carryover(defaults: Dictionary = {}) -> Dictionary:
-	return load_slot(CARRYOVER_SLOT_ID, defaults)
+func load_campaign_carryover() -> Dictionary:
+	return load_slot(CARRYOVER_SLOT_ID)
 
 
 func has_campaign_carryover() -> bool:
-	return has_slot(CARRYOVER_SLOT_ID)
+	return slot_exists(CARRYOVER_SLOT_ID)

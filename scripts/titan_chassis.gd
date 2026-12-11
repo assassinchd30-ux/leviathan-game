@@ -2715,7 +2715,7 @@ func _process(delta: float) -> void:
 	# Titan Ram Charge surge or normal marching & Coal fuel burn
 	if is_ram_charging:
 		_ram_timer -= delta
-		var ram_speed: float = move_speed * _ram_speed_mult * terrain_speed_multiplier
+		var ram_speed: float = maxf(120.0, get_effective_move_speed()) * _ram_speed_mult
 		position = clamp_walk_target(position + _ram_dir * ram_speed * delta)
 		target_position = position
 		_walk_phase = fmod(_walk_phase + leg_cycle_speed * 2.1 * delta, TAU)
