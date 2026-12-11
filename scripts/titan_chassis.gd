@@ -3566,15 +3566,42 @@ func _draw() -> void:
 	draw_colored_polygon(right_flank, _hull_side_right)
 	draw_colored_polygon(top_deck, _hull_top)
 
-	# Subtle muted rose-gold structural seam along flanks
-	var mid_drop := Vector2(0.0, hull_thickness * 0.52)
-	draw_line(left_pt + mid_drop, bottom_pt + mid_drop, Color(_hull_accent, 0.45), 2.0, true)
-	draw_line(bottom_pt + mid_drop, right_pt + mid_drop, Color(_hull_accent, 0.45), 2.0, true)
+	# Weathered dieselpunk vertical armor ribs, rust streaks & heavy riveted seams along hull flanks
+	for r_i in range(1, 7):
+		var rf: float = float(r_i) / 7.0
+		var lp: Vector2 = left_pt.lerp(bottom_pt, rf)
+		var rp: Vector2 = bottom_pt.lerp(right_pt, rf)
+		draw_line(lp, lp + drop, Color("#141518", 0.85), 4.0, true)
+		draw_line(lp + Vector2(3.0, 4.0), lp + drop + Vector2(3.0, -4.0), Color("#7A5238", 0.45), 3.0, true)
+		draw_line(rp, rp + drop, Color("#141518", 0.85), 4.0, true)
+		draw_line(rp + Vector2(-3.0, 4.0), rp + drop + Vector2(-3.0, -4.0), Color("#6B4630", 0.40), 3.0, true)
 
-	# Crisp warm ivory armored hull outlines
-	draw_polyline(PackedVector2Array([top_pt, right_pt, bottom_pt, left_pt, top_pt]), _hull_outline, 3.0, true)
-	draw_polyline(PackedVector2Array([left_pt, left_pt + drop, bottom_pt + drop, right_pt + drop, right_pt]), _hull_outline, 2.5, true)
-	draw_line(bottom_pt, bottom_pt + drop, _hull_outline, 2.5, true)
+	# Recessed armored boarding hatch doorway on the right flank (matches concept art!)
+	var hatch_c: Vector2 = bottom_pt.lerp(right_pt, 0.36) + Vector2(0.0, hull_thickness * 0.56)
+	var hatch_rect := Rect2(hatch_c + Vector2(-34.0, -34.0), Vector2(68.0, 58.0))
+	draw_rect(hatch_rect, Color("#1A1C21"))
+	draw_rect(hatch_rect, Color("#141518"), false, 4.0)
+	draw_rect(hatch_rect.grow(-4.0), Color("#C88A6B", 0.72), false, 2.0)
+
+	# Twin weathered iron exhaust stacks at NW stern puffing billowing warm steam
+	var t_sm: float = float(Time.get_ticks_msec()) * 0.001
+	for ex_off in [Vector2(-120.0, -14.0), Vector2(-60.0, -42.0)]:
+		var sp_base: Vector2 = top_pt + ex_off
+		draw_rect(Rect2(sp_base + Vector2(-11.0, -56.0), Vector2(22.0, 56.0)), Color("#3B3E46"))
+		draw_rect(Rect2(sp_base + Vector2(-11.0, -56.0), Vector2(22.0, 56.0)), Color("#141518"), false, 2.5)
+		draw_rect(Rect2(sp_base + Vector2(-14.0, -60.0), Vector2(28.0, 9.0)), Color("#C88A6B"))
+		var pf: float = fmod(t_sm * 0.45 + absf(ex_off.x) * 0.004, 1.0)
+		var puff_p: Vector2 = sp_base + Vector2(-pf * 65.0, -64.0 - pf * 75.0)
+		draw_circle(puff_p, lerpf(12.0, 34.0, pf), Color("#ECE3D4", 0.32 * (1.0 - pf)))
+
+	# Structural belt & heavy comic-ink armored hull outlines
+	var mid_drop := Vector2(0.0, hull_thickness * 0.52)
+	draw_line(left_pt + mid_drop, bottom_pt + mid_drop, Color(_hull_accent, 0.65), 3.0, true)
+	draw_line(bottom_pt + mid_drop, right_pt + mid_drop, Color(_hull_accent, 0.65), 3.0, true)
+
+	draw_polyline(PackedVector2Array([top_pt, right_pt, bottom_pt, left_pt, top_pt]), Color("#141518"), 5.5, true)
+	draw_polyline(PackedVector2Array([left_pt, left_pt + drop, bottom_pt + drop, right_pt + drop, right_pt]), Color("#141518"), 5.0, true)
+	draw_line(bottom_pt, bottom_pt + drop, Color("#141518"), 5.0, true)
 
 	# Muted rose-gold corner armor brackets
 	_draw_corner_accent(top_pt, right_pt, left_pt)
@@ -3582,7 +3609,7 @@ func _draw() -> void:
 	_draw_corner_accent(left_pt, top_pt, bottom_pt)
 	_draw_corner_accent(right_pt, top_pt, bottom_pt)
 
-	# 2 Front placeholder legs (SW & SE) anchored under the lower hull flanks
+	# 2 Front hydraulic legs (SW & SE) anchored under the lower hull flanks
 	var sw_hip: Vector2 = left_pt.lerp(bottom_pt, 0.48) + Vector2(0.0, hull_thickness * 0.72)
 	var se_hip: Vector2 = right_pt.lerp(bottom_pt, 0.48) + Vector2(0.0, hull_thickness * 0.72)
 	_draw_leg(sw_hip, -1.0, true, _walk_phase + PI)
@@ -3597,10 +3624,10 @@ func _draw() -> void:
 	# Extending Boarding Ramp at the South prow
 	_draw_boarding_ramp(bottom_pt)
 
-	# Player Heart Furnace bastion mounted at the North stern rim
+	# Player Heart Furnace bastion & Strength Banner mounted at the North stern rim
 	_draw_player_heart_furnace(top_pt)
 
-	# Step 1: Visible Main Cannon & Twin Harpoons with live crew operators + Ram Prow glow
+	# Visible Main Cannon & Twin Harpoons with live crew operators + Ram Prow glow
 	_draw_main_cannon_mount(get_main_cannon_local_pos())
 	_draw_twin_harpoon_mount(get_harpoon_mount_local_pos())
 	if is_ram_charging:

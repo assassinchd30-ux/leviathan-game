@@ -372,6 +372,20 @@ var _ruin_text_label: Label = null
 var _ruin_choices_box: VBoxContainer = null
 var _loaded_data_packs: Array[Dictionary] = []
 
+# Concept-Art Integrated HUD Overhaul references
+var _hud_coal_lumber_lbl: Label = null
+var _hud_coal_bar: ProgressBar = null
+var _hud_ore_steel_lbl: Label = null
+var _hud_food_morale_lbl: Label = null
+var _hud_tier_lbl: Label = null
+var _hud_tier_bar: ProgressBar = null
+var _hud_tier_crest_lbl: Label = null
+var _hud_load_lbl: Label = null
+var _hud_raid_countdown_btn: Button = null
+var _hud_unit_cards: Dictionary = {}
+var _hud_refresh_accum: float = 0.0
+var _furnace_redraw_accum: float = 0.0
+
 
 func _ready() -> void:
 	_load_enemy_config()
@@ -598,6 +612,7 @@ func _ready() -> void:
 	_setup_step2_living_world()
 	_setup_step3_sieges_and_drawer()
 	_setup_step4_campaign_and_bosses()
+	_apply_concept_art_hud_overhaul()
 
 
 func _exit_tree() -> void:
@@ -2803,6 +2818,13 @@ func _process(delta: float) -> void:
 		if _highlight_active:
 			_refresh_highlight_target()
 
+	_update_concept_art_hud(unscaled_dt)
+	_furnace_redraw_accum += unscaled_dt
+	if _furnace_redraw_accum >= 0.065:
+		_furnace_redraw_accum = 0.0
+		if _deck_grid != null and is_instance_valid(_deck_grid):
+			_deck_grid.queue_redraw()
+
 
 func _on_pause_button_pressed() -> void:
 	if _battle_result_overlay.visible or _sector_gateway_overlay.visible or _outpost_overlay.visible or _market_overlay.visible or _mission_select_overlay.visible:
@@ -3397,10 +3419,10 @@ func _restore_game_state(data: Dictionary) -> void:
 	_restore_living_world_state(data.get("living_world", {}))
 	_restore_step4_state(data.get("campaign_v2", {}))
 	_apply_sim_speed()
-	_radar_drawer_panel.visible = radar_open
-	_radar_toggle_button.set_pressed_no_signal(radar_open)
-	_radar_toggle_button.text = "Radar  ▲" if radar_open else "Radar  ▼"
-	_radar_minimap.set_active(radar_open)
+	_radar_drawer_panel.visible = true
+	_radar_toggle_button.set_pressed_no_signal(true)
+	_radar_toggle_button.text = "Radar  ▲"
+	_radar_minimap.set_active(true)
 	_update_day_badge()
 	_refresh_scout_alert_banner()
 	_update_logistics_hud()
@@ -5065,22 +5087,22 @@ func _resolve_highlight_control(h_key: String) -> Dictionary:
 		"rally_order":
 			return { "control": _rally_order_button, "callout": "RALLY / FOCUS" }
 		"summon_rival":
-			return { "control": _summon_rival_button, "callout": "START RAID" }
+			return { "control": _hud_raid_countdown_btn if _hud_raid_countdown_btn != null else _summon_rival_button, "callout": "START RAID" }
 		"speed_toggle":
 			return { "control": _speed_toggle_button, "callout": "1x / 2x SPEED" }
 		"radar_toggle":
-			return { "control": _radar_toggle_button, "callout": "OPEN RADAR" }
+			return { "control": _radar_drawer_panel, "callout": "CHECK RADAR" }
 		"siege_ramp":
 			if _siege_ramp_button != null and is_instance_valid(_siege_ramp_button) and _siege_ramp_button.visible:
 				return { "control": _siege_ramp_button, "callout": "DEPLOY SIEGE RAMP" }
-			return { "control": _radar_toggle_button, "callout": "MARCH EAST TO KEEP" }
+			return { "control": _radar_drawer_panel, "callout": "MARCH EAST TO KEEP" }
 		"hail_outpost":
 			if _hail_outpost_button != null and is_instance_valid(_hail_outpost_button) and _hail_outpost_button.visible:
 				return { "control": _hail_outpost_button, "callout": "HAIL OUTPOST" }
-			return { "control": _radar_toggle_button, "callout": "UPGRADE CORE T3" }
+			return { "control": _radar_drawer_panel, "callout": "UPGRADE CORE T3" }
 		"missions_button":
-			return { "control": _missions_button, "callout": "MISSIONS" }
-	return { "control": _missions_button, "callout": "NEXT STEP" }
+			return { "control": _pause_button, "callout": "CAMPAIGN & MISSIONS" }
+	return { "control": _pause_button, "callout": "NEXT STEP" }
 
 
 func _on_missions_button_pressed() -> void:
@@ -7505,6 +7527,499 @@ func _restore_step4_state(raw: Variant) -> void:
 		for uk in uu_raw as Array:
 			_unlocked_regional_units.append(str(uk))
 	_sync_ai_and_stage_from_mission(_campaign_mission_index)
+
+
+# ============================================================================
+# VISUAL & HUD OVERHAUL: Concept-Art Dieselpunk Integrated HUD Layout
+# ============================================================================
+
+func _make_concept_panel(border_col: Color, pad_x: float = 10.0, pad_y: float = 6.0) -> PanelContainer:
+	var panel := PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color("#141518", 0.92)
+	sb.border_color = border_col
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(6)
+	sb.content_margin_left = pad_x
+	sb.content_margin_right = pad_x
+	sb.content_margin_top = pad_y
+	sb.content_margin_bottom = pad_y
+	panel.add_theme_stylebox_override("panel", sb)
+	return panel
+
+
+func _make_concept_bar(fill_col: Color, min_h: float = 7.0) -> ProgressBar:
+	var bar := ProgressBar.new()
+	bar.show_percentage = false
+	bar.custom_minimum_size = Vector2(180, min_h)
+	var bg := StyleBoxFlat.new()
+	bg.bg_color = Color("#0C0D10", 0.95)
+	bg.border_color = Color("#C88A6B", 0.45)
+	bg.set_border_width_all(1)
+	bg.set_corner_radius_all(3)
+	bar.add_theme_stylebox_override("background", bg)
+	var fill := StyleBoxFlat.new()
+	fill.bg_color = fill_col
+	fill.set_corner_radius_all(3)
+	bar.add_theme_stylebox_override("fill", fill)
+	return bar
+
+
+func _apply_concept_art_hud_overhaul() -> void:
+	# ------------------------------------------------------------------
+	# 1. TOP-LEFT: Bold LEVIATHAN Crest + 3 Clean Stacked Resource/Tier Cards
+	# ------------------------------------------------------------------
+	var top_left: Node = get_node_or_null("HudLayer/SafeAreaMargin/TopLeftHud")
+	if top_left is VBoxContainer:
+		var old_r1: Node = top_left.get_node_or_null("TopRow1")
+		if old_r1 is Control:
+			(old_r1 as Control).visible = false
+		var old_r2: Node = top_left.get_node_or_null("TopRow2")
+		if old_r2 is Control:
+			(old_r2 as Control).visible = false
+
+		var tl_box := VBoxContainer.new()
+		tl_box.name = "ConceptTopLeftVBox"
+		tl_box.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		tl_box.add_theme_constant_override("separation", 5)
+
+		# Bold framed LEVIATHAN Title Crest
+		var crest_panel := _make_concept_panel(Color("#C88A6B", 0.96), 12.0, 5.0)
+		crest_panel.custom_minimum_size = Vector2(262, 0)
+		var crest_row := HBoxContainer.new()
+		crest_row.add_theme_constant_override("separation", 8)
+		crest_panel.add_child(crest_row)
+
+		var title_lbl := Label.new()
+		title_lbl.text = "LEVIATHAN"
+		title_lbl.add_theme_font_size_override("font_size", 24)
+		title_lbl.add_theme_color_override("font_color", Color("#F4EFE6"))
+		title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		crest_row.add_child(title_lbl)
+
+		_hud_tier_crest_lbl = Label.new()
+		_hud_tier_crest_lbl.text = "TIER 1"
+		_hud_tier_crest_lbl.add_theme_font_size_override("font_size", 13)
+		_hud_tier_crest_lbl.add_theme_color_override("font_color", Color("#C88A6B"))
+		crest_row.add_child(_hud_tier_crest_lbl)
+		tl_box.add_child(crest_panel)
+		_camera.register_ui_blocker(crest_panel)
+
+		# Card 1: Coal Fuel + Lumber & Planks
+		var res1_panel := _make_concept_panel(Color("#C88A6B", 0.78), 10.0, 5.0)
+		res1_panel.custom_minimum_size = Vector2(262, 0)
+		var res1_v := VBoxContainer.new()
+		res1_v.add_theme_constant_override("separation", 3)
+		res1_panel.add_child(res1_v)
+
+		_hud_coal_lumber_lbl = Label.new()
+		_hud_coal_lumber_lbl.text = "COAL 100/100  •  L:0  P:0"
+		_hud_coal_lumber_lbl.add_theme_font_size_override("font_size", 13)
+		_hud_coal_lumber_lbl.add_theme_color_override("font_color", Color("#F4EFE6"))
+		res1_v.add_child(_hud_coal_lumber_lbl)
+
+		_hud_coal_bar = _make_concept_bar(Color("#E87A35"), 7.0)
+		res1_v.add_child(_hud_coal_bar)
+		tl_box.add_child(res1_panel)
+		_camera.register_ui_blocker(res1_panel)
+
+		# Card 2: Ore, Steel, Cores + Food & Morale
+		var res2_panel := _make_concept_panel(Color("#C88A6B", 0.72), 10.0, 5.0)
+		res2_panel.custom_minimum_size = Vector2(262, 0)
+		var res2_v := VBoxContainer.new()
+		res2_v.add_theme_constant_override("separation", 2)
+		res2_panel.add_child(res2_v)
+
+		_hud_ore_steel_lbl = Label.new()
+		_hud_ore_steel_lbl.text = "ORE 0  •  STEEL 0  •  CORES 0"
+		_hud_ore_steel_lbl.add_theme_font_size_override("font_size", 13)
+		_hud_ore_steel_lbl.add_theme_color_override("font_color", Color("#F4EFE6"))
+		res2_v.add_child(_hud_ore_steel_lbl)
+
+		_hud_food_morale_lbl = Label.new()
+		_hud_food_morale_lbl.text = "FOOD 100  •  MORALE 80%"
+		_hud_food_morale_lbl.add_theme_font_size_override("font_size", 12)
+		_hud_food_morale_lbl.add_theme_color_override("font_color", Color("#C88A6B"))
+		res2_v.add_child(_hud_food_morale_lbl)
+		tl_box.add_child(res2_panel)
+		_camera.register_ui_blocker(res2_panel)
+
+		# Card 3: War Walker Tier & Crew Cap Bar
+		var tier_panel := _make_concept_panel(Color("#C88A6B", 0.72), 10.0, 5.0)
+		tier_panel.custom_minimum_size = Vector2(262, 0)
+		var tier_v := VBoxContainer.new()
+		tier_v.add_theme_constant_override("separation", 3)
+		tier_panel.add_child(tier_v)
+
+		_hud_tier_lbl = Label.new()
+		_hud_tier_lbl.text = "WAR WALKER T1  •  CREW 3/3"
+		_hud_tier_lbl.add_theme_font_size_override("font_size", 12)
+		_hud_tier_lbl.add_theme_color_override("font_color", Color("#F4EFE6"))
+		tier_v.add_child(_hud_tier_lbl)
+
+		_hud_tier_bar = _make_concept_bar(Color("#C88A6B"), 6.0)
+		_hud_tier_bar.max_value = 3.0
+		_hud_tier_bar.value = 1.0
+		tier_v.add_child(_hud_tier_bar)
+		tl_box.add_child(tier_panel)
+		_camera.register_ui_blocker(tier_panel)
+
+		top_left.add_child(tl_box)
+		top_left.move_child(tl_box, 0)
+
+	# ------------------------------------------------------------------
+	# 2. TOP-CENTER: Clean LIVE TITAN BALANCE Bar + Single Compact Mission Pill
+	# ------------------------------------------------------------------
+	var top_center: Node = get_node_or_null("HudLayer/SafeAreaMargin/TopCenterHud")
+	if top_center is VBoxContainer:
+		var old_status_row: Node = top_center.get_node_or_null("TopCenterStatusRow")
+		if old_status_row is Control:
+			(old_status_row as Control).visible = false
+
+		var bal_panel: Node = top_center.get_node_or_null("BalancePanel")
+		if bal_panel is PanelContainer:
+			var b_sb := StyleBoxFlat.new()
+			b_sb.bg_color = Color("#141518", 0.92)
+			b_sb.border_color = Color("#C88A6B", 0.95)
+			b_sb.set_border_width_all(2)
+			b_sb.set_corner_radius_all(6)
+			b_sb.content_margin_left = 14.0
+			b_sb.content_margin_right = 14.0
+			b_sb.content_margin_top = 5.0
+			b_sb.content_margin_bottom = 6.0
+			(bal_panel as PanelContainer).add_theme_stylebox_override("panel", b_sb)
+			var bal_vbox: Node = bal_panel.get_node_or_null("BalanceVBox")
+			if bal_vbox is VBoxContainer:
+				var title_bar := HBoxContainer.new()
+				title_bar.add_theme_constant_override("separation", 10)
+				var bal_title := Label.new()
+				bal_title.text = "LIVE TITAN BALANCE"
+				bal_title.add_theme_font_size_override("font_size", 12)
+				bal_title.add_theme_color_override("font_color", Color("#C88A6B"))
+				bal_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				title_bar.add_child(bal_title)
+
+				_hud_load_lbl = Label.new()
+				_hud_load_lbl.text = "LOAD: 0 / 120 WT"
+				_hud_load_lbl.add_theme_font_size_override("font_size", 12)
+				_hud_load_lbl.add_theme_color_override("font_color", Color("#F4EFE6", 0.9))
+				title_bar.add_child(_hud_load_lbl)
+
+				bal_vbox.add_child(title_bar)
+				bal_vbox.move_child(title_bar, 0)
+
+	# ------------------------------------------------------------------
+	# 3. TOP-RIGHT: Red NEXT RAID WAVE Alert + Always-Visible Circular Mini-Radar + Compact Controls
+	# ------------------------------------------------------------------
+	var top_right: Node = get_node_or_null("HudLayer/SafeAreaMargin/TopRightHud")
+	if top_right is VBoxContainer:
+		var old_tr_row: Node = top_right.get_node_or_null("TopRightRow")
+		var old_s4_row: Node = top_right.get_node_or_null("Step4CampaignRow")
+		if old_tr_row is Control:
+			(old_tr_row as Control).visible = false
+		if old_s4_row is Control:
+			(old_s4_row as Control).visible = false
+
+		var tr_wrap := VBoxContainer.new()
+		tr_wrap.name = "ConceptTopRightVBox"
+		tr_wrap.size_flags_horizontal = Control.SIZE_SHRINK_END
+		tr_wrap.add_theme_constant_override("separation", 6)
+
+		# Row 1: Red NEXT RAID WAVE countdown box beside Always-Visible Circular Mini-Radar
+		var radar_row := HBoxContainer.new()
+		radar_row.size_flags_horizontal = Control.SIZE_SHRINK_END
+		radar_row.add_theme_constant_override("separation", 8)
+		tr_wrap.add_child(radar_row)
+
+		var raid_col := VBoxContainer.new()
+		raid_col.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+		raid_col.add_theme_constant_override("separation", 5)
+		radar_row.add_child(raid_col)
+
+		_hud_raid_countdown_btn = Button.new()
+		_hud_raid_countdown_btn.text = "NEXT RAID WAVE\n00:18"
+		_hud_raid_countdown_btn.custom_minimum_size = Vector2(142, 60)
+		_hud_raid_countdown_btn.focus_mode = Control.FOCUS_NONE
+		_hud_raid_countdown_btn.add_theme_font_size_override("font_size", 13)
+		_hud_raid_countdown_btn.add_theme_color_override("font_color", Color("#F4EFE6"))
+		var r_norm := StyleBoxFlat.new()
+		r_norm.bg_color = Color("#2C1414", 0.94)
+		r_norm.border_color = Color("#D94A4A", 0.98)
+		r_norm.set_border_width_all(2)
+		r_norm.set_corner_radius_all(6)
+		_hud_raid_countdown_btn.add_theme_stylebox_override("normal", r_norm)
+		var r_hov := r_norm.duplicate() as StyleBoxFlat
+		r_hov.bg_color = Color("#441C1C", 0.98)
+		r_hov.border_color = Color("#F4EFE6", 0.95)
+		_hud_raid_countdown_btn.add_theme_stylebox_override("hover", r_hov)
+		_hud_raid_countdown_btn.pressed.connect(_on_summon_rival_pressed)
+		raid_col.add_child(_hud_raid_countdown_btn)
+		_camera.register_ui_blocker(_hud_raid_countdown_btn)
+
+		# Move compact Step 1 FPS / Streak status row neatly underneath the Raid Wave alert box
+		var s1_row: Node = top_right.get_node_or_null("Step1StatusRow")
+		if s1_row != null and s1_row.get_parent() == top_right:
+			top_right.remove_child(s1_row)
+			raid_col.add_child(s1_row)
+
+		# Always-visible Circular Mini-Radar directly in top-right corner
+		if _radar_drawer_panel != null and is_instance_valid(_radar_drawer_panel):
+			_radar_drawer_panel.visible = true
+			var r_sb := StyleBoxFlat.new()
+			r_sb.bg_color = Color("#141518", 0.94)
+			r_sb.border_color = Color("#C88A6B", 0.96)
+			r_sb.set_border_width_all(2)
+			r_sb.set_corner_radius_all(72)
+			r_sb.content_margin_left = 4.0
+			r_sb.content_margin_right = 4.0
+			r_sb.content_margin_top = 4.0
+			r_sb.content_margin_bottom = 4.0
+			_radar_drawer_panel.add_theme_stylebox_override("panel", r_sb)
+			var rvbox: Node = _radar_drawer_panel.get_node_or_null("RadarVBox")
+			if rvbox is VBoxContainer:
+				for ch in rvbox.get_children():
+					if ch != _radar_minimap and ch is Control:
+						(ch as Control).visible = false
+			if _radar_minimap != null and is_instance_valid(_radar_minimap):
+				_radar_minimap.custom_minimum_size = Vector2(126, 126)
+				_radar_minimap.set_active(true)
+			if _radar_drawer_panel.get_parent() == top_right:
+				top_right.remove_child(_radar_drawer_panel)
+				radar_row.add_child(_radar_drawer_panel)
+			_camera.register_ui_blocker(_radar_drawer_panel)
+
+		# Row 2: Sleek 4-button brass strip (Campaign, 1x/2x, Sound, Pause)
+		var ctrl_row := HBoxContainer.new()
+		ctrl_row.size_flags_horizontal = Control.SIZE_SHRINK_END
+		ctrl_row.add_theme_constant_override("separation", 6)
+		tr_wrap.add_child(ctrl_row)
+
+		var camp_btn: Button = _make_modal_action_button("Campaign", 104, 38)
+		camp_btn.pressed.connect(func() -> void:
+			AudioManager.play_sfx("ui_click")
+			_open_step4_hub_modal("campaign")
+		)
+		ctrl_row.add_child(camp_btn)
+		_camera.register_ui_blocker(camp_btn)
+
+		for reused_btn in [_speed_toggle_button, _mute_button, _pause_button]:
+			if reused_btn != null and is_instance_valid(reused_btn):
+				var p: Node = reused_btn.get_parent()
+				if p != null:
+					p.remove_child(reused_btn)
+				reused_btn.custom_minimum_size = Vector2(46, 38)
+				ctrl_row.add_child(reused_btn)
+				_camera.register_ui_blocker(reused_btn)
+
+		top_right.add_child(tr_wrap)
+		top_right.move_child(tr_wrap, 0)
+
+	# Keep Market, Comms & Missions accessible inside Pause modal so ZERO features are lost
+	var pause_vbox: Node = get_node_or_null("HudLayer/PauseMenuOverlay/PauseCenter/PauseCard/PauseVBox")
+	if pause_vbox is VBoxContainer:
+		var cmd_row := HBoxContainer.new()
+		cmd_row.name = "PauseQuickCommandRow"
+		cmd_row.add_theme_constant_override("separation", 8)
+		var mkt_btn: Button = _make_modal_action_button("Deck Market", 160, 38)
+		mkt_btn.pressed.connect(func() -> void:
+			_on_resume_pressed()
+			_on_market_button_pressed()
+		)
+		cmd_row.add_child(mkt_btn)
+		var com_btn: Button = _make_modal_action_button("Officer Comms", 160, 38)
+		com_btn.pressed.connect(func() -> void:
+			_on_resume_pressed()
+			_on_comms_toggled(true)
+		)
+		cmd_row.add_child(com_btn)
+		var mis_btn: Button = _make_modal_action_button("Campaign Hub", 160, 38)
+		mis_btn.pressed.connect(func() -> void:
+			_on_resume_pressed()
+			_open_step4_hub_modal("campaign")
+		)
+		cmd_row.add_child(mis_btn)
+		pause_vbox.add_child(cmd_row)
+		pause_vbox.move_child(cmd_row, 3)
+
+	# ------------------------------------------------------------------
+	# 4. BOTTOM-CENTER: Framed BATTLE DEPLOYMENT Tray with 6 Illustrated UnitCardButtons
+	# ------------------------------------------------------------------
+	if _squad_dock_panel != null and is_instance_valid(_squad_dock_panel):
+		var sd_sb := StyleBoxFlat.new()
+		sd_sb.bg_color = Color("#141518", 0.94)
+		sd_sb.border_color = Color("#C88A6B", 0.95)
+		sd_sb.set_border_width_all(2)
+		sd_sb.set_corner_radius_all(8)
+		sd_sb.content_margin_left = 10.0
+		sd_sb.content_margin_right = 10.0
+		sd_sb.content_margin_top = 6.0
+		sd_sb.content_margin_bottom = 6.0
+		_squad_dock_panel.add_theme_stylebox_override("panel", sd_sb)
+
+		var sq_vbox: Node = _squad_dock_panel.get_node_or_null("SquadVBox")
+		if sq_vbox is VBoxContainer:
+			var old_sq_btns: Node = sq_vbox.get_node_or_null("SquadButtons")
+			if old_sq_btns is Control:
+				(old_sq_btns as Control).visible = false
+			var old_sky_row: Node = sq_vbox.get_node_or_null("SkyDrifterRow")
+			if old_sky_row is Control:
+				(old_sky_row as Control).visible = false
+
+			# Add compact +Artisan & Extract buttons into SquadHeader so everything fits on 1 crisp header line
+			var sq_hdr: Node = sq_vbox.get_node_or_null("SquadHeader")
+			if sq_hdr is HBoxContainer:
+				var art_chip: Button = _make_modal_action_button("+Artisan", 78, 28)
+				art_chip.add_theme_font_size_override("font_size", 11)
+				art_chip.pressed.connect(_on_recruit_artisan_pressed)
+				sq_hdr.add_child(art_chip)
+				_camera.register_ui_blocker(art_chip)
+
+				var ext_chip: Button = _make_modal_action_button("Extract", 72, 28)
+				ext_chip.add_theme_font_size_override("font_size", 11)
+				ext_chip.pressed.connect(_on_quick_extract_pressed)
+				sq_hdr.add_child(ext_chip)
+				_camera.register_ui_blocker(ext_chip)
+
+			# Add 6 illustrated dieselpunk portrait unit cards!
+			var card_row := HBoxContainer.new()
+			card_row.name = "BattleDeploymentCards"
+			card_row.add_theme_constant_override("separation", 7)
+			sq_vbox.add_child(card_row)
+
+			var card_defs: Array[Dictionary] = [
+				{ "id": "vanguard", "title": "VANGUARD", "cost": "10L", "pwr": 18, "col": Color("#C88A6B") },
+				{ "id": "bulwark", "title": "BULWARK", "cost": "14L 2P", "pwr": 26, "col": Color("#8A9BAE") },
+				{ "id": "rifleman", "title": "RANGER", "cost": "12L 2P", "pwr": 24, "col": Color("#5CCCE8") },
+				{ "id": "breacher", "title": "SAPPER", "cost": "14L 4P", "pwr": 38, "col": Color("#F07A2A") },
+				{ "id": "sky_drifter", "title": "DRIFTER", "cost": "14L 4P", "pwr": 34, "col": Color("#5CCCE8") },
+				{ "id": "harpooner", "title": "HARPOON", "cost": "12L 3P", "pwr": 30, "col": Color("#D8A068") },
+			]
+			_hud_unit_cards.clear()
+			for cd in card_defs:
+				var uid: String = str(cd["id"])
+				var card := UnitCardButton.new()
+				card.configure_card(uid, str(cd["title"]), str(cd["cost"]), int(cd["pwr"]), cd["col"] as Color)
+				card.custom_minimum_size = Vector2(90, 96)
+				if uid == "sky_drifter":
+					card.pressed.connect(_on_deploy_sky_drifter_pressed)
+				else:
+					card.pressed.connect(func() -> void: _on_recruit_pressed(uid))
+				card_row.add_child(card)
+				_camera.register_ui_blocker(card)
+				_hud_unit_cards[uid] = card
+
+	# ------------------------------------------------------------------
+	# 5. BOTTOM-LEFT & BOTTOM-RIGHT: Clean Compact Corner Action Clusters
+	# ------------------------------------------------------------------
+	var bottom_left: Node = get_node_or_null("HudLayer/SafeAreaMargin/BottomLeftHud")
+	if bottom_left is VBoxContainer and _build_drawer_toggle_button != null:
+		var bl_act_row := HBoxContainer.new()
+		bl_act_row.name = "ConceptBottomLeftActions"
+		bl_act_row.add_theme_constant_override("separation", 6)
+		var p_bl: Node = _build_drawer_toggle_button.get_parent()
+		if p_bl != null:
+			p_bl.remove_child(_build_drawer_toggle_button)
+		_build_drawer_toggle_button.custom_minimum_size = Vector2(138, 46)
+		bl_act_row.add_child(_build_drawer_toggle_button)
+
+		var rep_btn: Button = _make_step1_action_button("Repair Deck", 124, 46)
+		rep_btn.add_theme_font_size_override("font_size", 14)
+		rep_btn.pressed.connect(_on_repair_parts_pressed)
+		bl_act_row.add_child(rep_btn)
+		_camera.register_ui_blocker(rep_btn)
+		bottom_left.add_child(bl_act_row)
+
+	# Compact Bottom-Right into 2 sleek side-by-side rows so it never collides with Navigator Lyra!
+	var bottom_right: Node = get_node_or_null("HudLayer/SafeAreaMargin/BottomRightHud")
+	if bottom_right is VBoxContainer:
+		if _ram_charge_button != null and is_instance_valid(_ram_charge_button):
+			_ram_charge_button.custom_minimum_size = Vector2(118, 42)
+			_ram_charge_button.add_theme_font_size_override("font_size", 13)
+			var s3_row: Node = bottom_right.get_node_or_null("Step3TitanActionsRow")
+			if s3_row is HBoxContainer:
+				var p_rc: Node = _ram_charge_button.get_parent()
+				if p_rc != null:
+					p_rc.remove_child(_ram_charge_button)
+				s3_row.add_child(_ram_charge_button)
+		if _anchor_button != null and is_instance_valid(_anchor_button):
+			_anchor_button.custom_minimum_size = Vector2(242, 46)
+
+	_update_concept_art_hud(1.0)
+
+
+func _update_concept_art_hud(dt: float) -> void:
+	_hud_refresh_accum += dt
+	if _hud_refresh_accum < 0.15:
+		return
+	_hud_refresh_accum = 0.0
+	if _titan_chassis == null or not is_instance_valid(_titan_chassis):
+		return
+
+	# Top-left clean cards
+	if _hud_tier_crest_lbl != null:
+		_hud_tier_crest_lbl.text = "TIER %d" % _titan_chassis.furnace_tier
+	if _hud_coal_lumber_lbl != null:
+		_hud_coal_lumber_lbl.text = "COAL %d/%d  •  L:%d  P:%d" % [
+			ceili(_titan_chassis.coal),
+			int(round(_titan_chassis.max_coal)),
+			_titan_chassis.lumber,
+			_titan_chassis.planks,
+		]
+	if _hud_coal_bar != null:
+		_hud_coal_bar.max_value = maxf(1.0, _titan_chassis.max_coal)
+		_hud_coal_bar.value = _titan_chassis.coal
+	if _hud_ore_steel_lbl != null:
+		_hud_ore_steel_lbl.text = "ORE %d  •  STEEL %d  •  CORES %d" % [
+			_titan_chassis.ore,
+			_titan_chassis.steel,
+			_titan_chassis.relics,
+		]
+	if _hud_food_morale_lbl != null:
+		_hud_food_morale_lbl.text = "FOOD %d/%d  •  MORALE %d%%" % [
+			ceili(_titan_chassis.food),
+			int(round(_titan_chassis.max_food)),
+			int(round(_titan_chassis.morale)),
+		]
+	if _hud_tier_lbl != null:
+		_hud_tier_lbl.text = "WAR WALKER T%d  •  CREW %d/%d" % [
+			_titan_chassis.furnace_tier,
+			_titan_chassis.worker_count,
+			_titan_chassis.max_workers,
+		]
+	if _hud_tier_bar != null:
+		_hud_tier_bar.value = clampf(float(_titan_chassis.furnace_tier), 1.0, 3.0)
+
+	# Top-center load indicator
+	if _hud_load_lbl != null:
+		var total_wt: int = int(round(_titan_chassis.port_weight_tons + _titan_chassis.starboard_weight_tons))
+		var cap_wt: int = int(round(maxf(40.0, _titan_chassis.max_imbalance_tons * 3.0)))
+		_hud_load_lbl.text = "LOAD: %d / %d WT  •  DAY %d" % [total_wt, cap_wt, _expedition_day]
+
+	# Top-right red NEXT RAID WAVE live countdown box
+	if _hud_raid_countdown_btn != null:
+		if _enemy_titan != null and is_instance_valid(_enemy_titan):
+			_hud_raid_countdown_btn.text = "RAID ACTIVE!\nENGAGE RIVAL"
+		elif _scout_warning_active:
+			var sec_rem: int = maxi(0, ceili(_scout_warning_timer))
+			_hud_raid_countdown_btn.text = "INCOMING RAID!\n00:%02d" % sec_rem
+		else:
+			var rem_day: int = maxi(0, ceili(_day_duration_sec - _day_elapsed_sec))
+			var mins: int = rem_day / 60
+			var secs: int = rem_day % 60
+			_hud_raid_countdown_btn.text = "NEXT RAID WAVE\n%02d:%02d" % [mins, secs]
+
+	# Update live active squad counts on our 6 illustrated UnitCardButtons
+	if not _hud_unit_cards.is_empty():
+		var counts: Dictionary = {}
+		for u in _player_units:
+			if is_instance_valid(u) and not u.is_dead:
+				var ut: String = u.unit_type
+				counts[ut] = int(counts.get(ut, 0)) + 1
+		for uid in _hud_unit_cards.keys():
+			var card: UnitCardButton = _hud_unit_cards[uid] as UnitCardButton
+			if card != null and is_instance_valid(card):
+				card.set_active_count(int(counts.get(uid, 0)))
+
 
 
 

@@ -967,10 +967,19 @@ func _draw() -> void:
 	# Tactical Terrain Zones: Stone Roads, Mud Boglands + Trails, and Highland Ridges
 	_draw_tactical_terrains()
 
-	# Ground landmarks
+	# 2.5D Terraced Rocky Canyon Outcrops & Cliff Landmarks with cast shadow + sunlit top ledge
 	for lm in _landmarks:
-		draw_colored_polygon(lm["polygon"], _landmark_fill)
-		draw_polyline(lm["outline"], _landmark_outline, 1.5, true)
+		var l_poly: PackedVector2Array = lm["polygon"] as PackedVector2Array
+		var drop_poly := PackedVector2Array()
+		for p in l_poly:
+			drop_poly.append(p + Vector2(6.0, 18.0))
+		draw_colored_polygon(drop_poly, Color("#241C14", 0.36))
+		var cliff_poly := PackedVector2Array()
+		for p in l_poly:
+			cliff_poly.append(p + Vector2(0.0, 12.0))
+		draw_colored_polygon(cliff_poly, _landmark_fill.darkened(0.28))
+		draw_colored_polygon(l_poly, _landmark_fill.lightened(0.10))
+		draw_polyline(lm["outline"], Color("#1D1712", 0.82), 2.2, true)
 
 	# Scrap piles for Cinder Ridge / Iron Wastes
 	for scrap in _scrap_landmarks:
@@ -978,9 +987,9 @@ func _draw() -> void:
 		var w: float = float(scrap["w"])
 		var h: float = float(scrap["h"])
 		var plate := Rect2(p.x - w * 0.5, p.y - h * 0.5, w, h)
-		draw_rect(plate, Color("#242830"))
-		draw_rect(plate, Color("#C88A6B", 0.45), false, 1.5)
-		draw_line(p + Vector2(-w * 0.45, -h * 0.3), p + Vector2(w * 0.45, h * 0.3), Color("#F4EFE6", 0.35), 2.0, true)
+		draw_rect(plate, Color("#3E424A"))
+		draw_rect(plate, Color("#141518"), false, 2.0)
+		draw_line(p + Vector2(-w * 0.45, -h * 0.3), p + Vector2(w * 0.45, h * 0.3), Color("#C88A6B", 0.65), 2.0, true)
 
 	# Eastern Sector Gateway threshold & beacon pylons
 	_draw_sector_gateway()
@@ -993,31 +1002,31 @@ func _draw_tactical_terrains() -> void:
 	for mz in _mud_zones:
 		var poly: PackedVector2Array = mz["poly"] as PackedVector2Array
 		var c: Vector2 = mz["center"] as Vector2
-		draw_colored_polygon(poly, Color("#1A1713", 0.92))
-		draw_polyline(_close_polyline(poly), Color("#4A3B28", 0.55), 2.2, true)
-		draw_arc(c + Vector2(-24.0, -8.0), 32.0, 0.2, 2.5, 12, Color("#3B3226", 0.45), 2.0, true)
-		draw_arc(c + Vector2(36.0, 14.0), 26.0, 3.2, 5.4, 12, Color("#3B3226", 0.45), 2.0, true)
+		draw_colored_polygon(poly, Color("#4D3E2E", 0.88))
+		draw_polyline(_close_polyline(poly), Color("#261D14", 0.72), 2.4, true)
+		draw_arc(c + Vector2(-24.0, -8.0), 32.0, 0.2, 2.5, 12, Color("#3B2E22", 0.55), 2.0, true)
+		draw_arc(c + Vector2(36.0, 14.0), 26.0, 3.2, 5.4, 12, Color("#3B2E22", 0.55), 2.0, true)
 		if font != null:
-			draw_string(font, c + Vector2(-72.0, 6.0), "MUD BOG (-30% SPD)", HORIZONTAL_ALIGNMENT_CENTER, 144.0, 11, Color("#C88A6B", 0.55))
+			draw_string(font, c + Vector2(-72.0, 6.0), "MUD BOG (-30% SPD)", HORIZONTAL_ALIGNMENT_CENTER, 144.0, 11, Color("#F4EFE6", 0.82))
 
 	# 2. Muddy footstep / hydraulic leg trails left by marching Titan & troops
 	for trk in _mud_tracks:
 		var tp: Vector2 = trk["pos"] as Vector2
 		var r: float = float(trk["radius"])
-		draw_circle(tp, r, Color("#241C14", 0.62))
-		draw_arc(tp, r, 0.0, TAU, 10, Color("#4D3A27", 0.38), 1.5, true)
+		draw_circle(tp, r, Color("#3B2D1F", 0.62))
+		draw_arc(tp, r, 0.0, TAU, 10, Color("#241B12", 0.45), 1.5, true)
 
-	# 3. Highland Ridge / Rocky Mesas (stepped elevated stone plateaus for +25% ranged bonus)
+	# 3. Highland Ridge / Rocky Mesas (sunlit 2.5D sandstone plateaus with dark ink cliff rims)
 	for hz in _highland_zones:
 		var outer: PackedVector2Array = hz["outer"] as PackedVector2Array
 		var inner: PackedVector2Array = hz["inner"] as PackedVector2Array
 		var c: Vector2 = hz["center"] as Vector2
-		draw_colored_polygon(outer, Color("#232730", 0.92))
-		draw_polyline(_close_polyline(outer), Color("#C88A6B", 0.48), 2.4, true)
-		draw_colored_polygon(inner, Color("#2F3542", 0.96))
-		draw_polyline(_close_polyline(inner), Color("#F4EFE6", 0.55), 1.8, true)
+		draw_colored_polygon(outer, Color("#574636", 0.96))
+		draw_polyline(_close_polyline(outer), Color("#1C1610", 0.88), 2.8, true)
+		draw_colored_polygon(inner, Color("#8E785F", 0.98))
+		draw_polyline(_close_polyline(inner), Color("#241C14", 0.85), 2.2, true)
 		if font != null:
-			draw_string(font, c + Vector2(-84.0, -4.0), "HIGHLAND (+25% RNG)", HORIZONTAL_ALIGNMENT_CENTER, 168.0, 11, Color("#F4EFE6", 0.72))
+			draw_string(font, c + Vector2(-84.0, -4.0), "HIGHLAND (+25% RNG)", HORIZONTAL_ALIGNMENT_CENTER, 168.0, 11, Color("#141518", 0.85))
 
 	# 4. Stone Road (+15% Titan march speed cobbled highway)
 	for seg in _stone_road_segments:

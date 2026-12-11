@@ -1,7 +1,7 @@
 {
-  "min_zoom": 0.45,
+  "min_zoom": 0.34,
   "max_zoom": 1.85,
-  "default_zoom": 0.8,
+  "default_zoom": 0.56,
   "zoom_step": 0.14,
   "pan_smoothing": 14.0,
   "zoom_smoothing": 14.0,

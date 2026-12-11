@@ -542,68 +542,130 @@ func _draw_upper_floor_platform(floor_idx: int, alpha_mult: float) -> void:
 
 
 func _draw_floor_grid(floor_idx: int, alpha_mult: float, is_active: bool) -> void:
-	var cfg: Dictionary = get_floor_config(floor_idx)
-	var col_raw: Variant = cfg.get("colors", {})
-	var cols: Dictionary = col_raw if col_raw is Dictionary else {}
-	var fill_c := Color(str(cols.get("tile_fill", "#1A1C21")), 0.96 * alpha_mult)
-	var out_alpha: float = clampf(float(cols.get("tile_outline_alpha", 0.55)), 0.0, 1.0) * alpha_mult
-	var out_c := Color(str(cols.get("tile_outline", "#F4EFE6")), out_alpha)
 	var b: Rect2i = get_floor_bounds(floor_idx)
+	var steel_a := Color("#4B4F57", 0.98 * alpha_mult)
+	var steel_b := Color("#42464D", 0.98 * alpha_mult)
+	var rust_plate := Color("#5A4A3E", 0.98 * alpha_mult)
+	var seam_dark := Color("#1B1D22", 0.42 * alpha_mult)
+	var rivet_brass := Color("#C88A6B", 0.46 * alpha_mult)
 
-	var fill_alt := Color("#232730", 0.96 * alpha_mult)
-	var patina_c := Color("#2A2422", 0.96 * alpha_mult)
-	var ink_c := Color("#090A0D", 0.72 * alpha_mult)
-	var rivet_c := Color("#C88A6B", 0.42 * alpha_mult)
-
+	# 1. Weathered riveted steel deck plates (NO bright white wireframe grid!)
 	for gy in range(b.position.y, b.end.y):
 		for gx in range(b.position.x, b.end.x):
 			var tile := Vector2i(gx, gy)
-			var plate_hash: int = (gx * 7 + gy * 13) % 9
-			var plate_col: Color = fill_c if ((gx + gy) % 2 == 0) else fill_alt
-			if plate_hash == 0:
-				plate_col = patina_c
+			var h_val: int = (gx * 11 + gy * 17) % 11
+			var plate_col: Color = steel_a if ((gx + gy) % 2 == 0) else steel_b
+			if h_val == 0 or h_val == 5:
+				plate_col = rust_plate
 			draw_colored_polygon(_get_tile_polygon(tile, floor_idx), plate_col)
-			if is_active:
+			var poly_seam: PackedVector2Array = _get_tile_outline(tile, floor_idx)
+			draw_polyline(poly_seam, seam_dark, 1.1, true)
+			if is_active and ((gx + gy) % 2 == 0):
 				var tc: Vector2 = grid_to_local(tile, floor_idx)
-				draw_circle(tc + Vector2(0.0, -_half_h * 0.62), 1.6, rivet_c)
-				draw_circle(tc + Vector2(0.0, _half_h * 0.62), 1.6, rivet_c)
+				draw_circle(tc + Vector2(0.0, -_half_h * 0.62), 1.7, rivet_brass)
+				draw_circle(tc + Vector2(0.0, _half_h * 0.62), 1.7, rivet_brass)
 
-	if is_active and not _preview_active and _preview_sponson_id.is_empty() and is_in_bounds(active_tile, floor_idx):
-		draw_colored_polygon(_get_tile_polygon(active_tile, floor_idx), highlight_fill_color)
+	# 2. Subtle dark weathered iron deck perimeter curb & crenellated catwalk trim
+	var nw_c: Vector2 = grid_to_local(Vector2i(b.position.x, b.position.y), floor_idx) + Vector2(0.0, -_half_h)
+	var ne_c: Vector2 = grid_to_local(Vector2i(b.end.x - 1, b.position.y), floor_idx) + Vector2(_half_w, 0.0)
+	var se_c: Vector2 = grid_to_local(Vector2i(b.end.x - 1, b.end.y - 1), floor_idx) + Vector2(0.0, _half_h)
+	var sw_c: Vector2 = grid_to_local(Vector2i(b.position.x, b.end.y - 1), floor_idx) + Vector2(-_half_w, 0.0)
+	var rim_pts := PackedVector2Array([nw_c, ne_c, se_c, sw_c, nw_c])
+	draw_polyline(rim_pts, Color("#141518", 0.95 * alpha_mult), 5.0, true)
+	draw_polyline(rim_pts, Color("#7A7F88", 0.65 * alpha_mult), 1.8, true)
 
+	# Elevated perimeter battlement merlons along the NW & NE upper deck walls (concept art silhouette!)
+	if floor_idx == 0:
+		for m_i in range(1, 9):
+			var frac: float = float(m_i) / 9.0
+			for edge_pair in [[nw_c, ne_c], [nw_c, sw_c]]:
+				var mp: Vector2 = (edge_pair[0] as Vector2).lerp(edge_pair[1] as Vector2, frac)
+				var merl := Rect2(mp.x - 11.0, mp.y - 22.0, 22.0, 20.0)
+				draw_rect(merl, Color("#565B63", alpha_mult))
+				draw_rect(Rect2(merl.position, Vector2(merl.size.x, 6.0)), Color("#6E737C", alpha_mult))
+				draw_rect(merl, Color("#141518", 0.95 * alpha_mult), false, 2.2)
+
+	# 3. Central Recessed Circular Brick-and-Iron Molten Heart Furnace Pit (drawn right in the deck center!)
+	if floor_idx == 0:
+		_draw_central_molten_furnace_pit(get_grid_center_local(), alpha_mult)
+
+	# 4. Crisp Green/Red Tile Highlights ONLY while placing or previewing a building/wall!
 	if is_active and _preview_active:
-		var preview_fill := Color("#C88A6B", 0.44) if _preview_valid else Color("#A84646", 0.44)
+		var preview_fill := Color("#5ED684", 0.42) if _preview_valid else Color("#E04F4F", 0.46)
+		var preview_outline := Color("#A8F5BE", 0.98) if _preview_valid else Color("#FF9494", 0.98)
+		for gy in range(b.position.y, b.end.y):
+			for gx in range(b.position.x, b.end.x):
+				draw_polyline(_get_tile_outline(Vector2i(gx, gy), floor_idx), Color("#F4EFE6", 0.16), 1.0, true)
 		for off in _preview_cells:
 			var cell := _preview_origin + off
 			if is_in_bounds(cell, floor_idx):
 				draw_colored_polygon(_get_tile_polygon(cell, floor_idx), preview_fill)
-
-	for gy in range(b.position.y, b.end.y):
-		for gx in range(b.position.x, b.end.x):
-			var poly_out: PackedVector2Array = _get_tile_outline(Vector2i(gx, gy), floor_idx)
-			draw_polyline(poly_out, ink_c, outline_width + 1.2, true)
-			draw_polyline(poly_out, out_c, outline_width, true)
-
-	if is_active and _show_balance_spine:
-		var top_v: Vector2 = grid_to_local(Vector2i(b.position.x, b.position.y), floor_idx) + Vector2(0.0, -_half_h)
-		var bot_v: Vector2 = grid_to_local(Vector2i(b.end.x - 1, b.end.y - 1), floor_idx) + Vector2(0.0, _half_h)
-		draw_line(top_v, bot_v, Color("#090A0D", 0.85), 6.0, true)
-		draw_line(top_v, bot_v, Color("#C88A6B", 0.85), 3.2, true)
-		draw_line(top_v, bot_v, Color("#5CCCE8", 0.55), 1.4, true)
-
-	if is_active and _preview_active:
-		var preview_outline := Color("#F4EFE6", 0.96) if _preview_valid else Color("#D46A6A", 0.96)
-		for off in _preview_cells:
-			var cell := _preview_origin + off
-			if is_in_bounds(cell, floor_idx):
-				draw_polyline(_get_tile_outline(cell, floor_idx), preview_outline, highlight_outline_width, true)
+				draw_polyline(_get_tile_outline(cell, floor_idx), preview_outline, 2.8, true)
+		if _show_balance_spine:
+			draw_line(nw_c, se_c, Color("#C88A6B", 0.85), 3.0, true)
 	elif is_active and _preview_sponson_id.is_empty() and is_in_bounds(active_tile, floor_idx):
-		draw_polyline(
-			_get_tile_outline(active_tile, floor_idx),
-			highlight_outline_color,
-			highlight_outline_width,
-			true
-		)
+		# Subtle rose-gold selection bracket only on the tapped tile (no full white grid)
+		draw_colored_polygon(_get_tile_polygon(active_tile, floor_idx), Color("#C88A6B", 0.22))
+		draw_polyline(_get_tile_outline(active_tile, floor_idx), Color("#C88A6B", 0.85), 2.2, true)
+
+
+func _draw_central_molten_furnace_pit(center: Vector2, alpha_mult: float) -> void:
+	var t_sec: float = float(Time.get_ticks_msec()) * 0.001
+	var pulse: float = 0.5 + 0.5 * sin(t_sec * 4.0)
+	var rx: float = 112.0
+	var ry: float = 56.0
+	var outer_pts := PackedVector2Array()
+	var inner_pts := PackedVector2Array()
+	for i in range(20):
+		var a: float = TAU * float(i) / 20.0
+		outer_pts.append(center + Vector2(cos(a) * rx, sin(a) * ry))
+		inner_pts.append(center + Vector2(cos(a) * (rx * 0.72), sin(a) * (ry * 0.72)))
+
+	# Raised stone-and-iron furnace ring wall
+	var wall_drop := Vector2(0.0, 18.0)
+	var lower_pts := PackedVector2Array()
+	for pt in outer_pts:
+		lower_pts.append(pt + wall_drop)
+	draw_colored_polygon(lower_pts, Color("#2E2A28", alpha_mult))
+	draw_colored_polygon(outer_pts, Color("#595658", alpha_mult))
+	var out_ring := PackedVector2Array(outer_pts)
+	out_ring.append(outer_pts[0])
+	draw_polyline(out_ring, Color("#141518", alpha_mult), 3.2, true)
+
+	# Heavy bolted brass brackets around pit rim
+	for b_i in range(8):
+		var ba: float = TAU * float(b_i) / 8.0
+		var bp: Vector2 = center + Vector2(cos(ba) * (rx * 0.88), sin(ba) * (ry * 0.88))
+		draw_circle(bp, 5.5, Color("#141518", alpha_mult))
+		draw_circle(bp, 3.6, Color("#C88A6B", alpha_mult))
+
+	# Recessed molten coal pit glow
+	draw_colored_polygon(inner_pts, Color("#B83E14", alpha_mult))
+	var coal_pts := PackedVector2Array()
+	for i in range(16):
+		var a2: float = TAU * float(i) / 16.0
+		coal_pts.append(center + Vector2(cos(a2) * (rx * 0.52), sin(a2) * (ry * 0.52)))
+	draw_colored_polygon(coal_pts, Color("#F07A2A", alpha_mult))
+	draw_circle(center + Vector2(0.0, -2.0), lerpf(28.0, 35.0, pulse), Color("#FFAE36", 0.78 * alpha_mult))
+	draw_circle(center + Vector2(0.0, -4.0), lerpf(15.0, 20.0, pulse), Color("#FFF2B8", 0.92 * alpha_mult))
+
+	# Rising molten embers & warm furnace smoke plumes
+	for s_i in range(5):
+		var sf: float = fmod(t_sec * 0.55 + float(s_i) * 0.2, 1.0)
+		var sx: float = sin(t_sec * 2.2 + float(s_i) * 1.9) * 34.0
+		var sy: float = -sf * 76.0
+		draw_circle(center + Vector2(sx, sy), lerpf(8.0, 20.0, sf), Color("#E6DCCB", 0.16 * (1.0 - sf) * alpha_mult))
+		draw_circle(center + Vector2(-sx * 0.8, sy * 1.1), 2.5, Color("#FFF2B8", 0.9 * (1.0 - sf) * alpha_mult))
+
+	# Stacked weathered deck supply crates & pressurized brass boiler beside the pit
+	var crate_p: Vector2 = center + Vector2(138.0, -32.0)
+	draw_rect(Rect2(crate_p, Vector2(36.0, 28.0)), Color("#6E4E34", alpha_mult))
+	draw_rect(Rect2(crate_p, Vector2(36.0, 28.0)), Color("#141518", alpha_mult), false, 2.0)
+	draw_line(crate_p, crate_p + Vector2(36.0, 28.0), Color("#3D2A1B", alpha_mult), 1.6)
+	var boil_p: Vector2 = center + Vector2(-156.0, -18.0)
+	draw_rect(Rect2(boil_p, Vector2(32.0, 44.0)), Color("#94603E", alpha_mult))
+	draw_rect(Rect2(boil_p, Vector2(32.0, 44.0)), Color("#141518", alpha_mult), false, 2.2)
+	draw_circle(boil_p + Vector2(16.0, 14.0), 6.0, Color("#F07A2A", 0.85 * alpha_mult))
 
 
 func _get_tile_polygon(tile: Vector2i, floor_idx: int = 0) -> PackedVector2Array:

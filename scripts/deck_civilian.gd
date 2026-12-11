@@ -119,49 +119,90 @@ func _pick_patrol_building(buildings: Array[DeckBuilding]) -> DeckBuilding:
 
 
 func _draw() -> void:
-	var bob: float = absf(sin(_walk_phase)) * 2.5 if not _is_working else 0.0
+	var bob: float = absf(sin(_walk_phase)) * 2.4 if not _is_working else 0.0
+	var stride: float = sin(_walk_phase) * 3.0 if not _is_working else 0.0
 	var swing: float = sin(_spark_phase) * 6.0 if _is_working else 0.0
+	var ink := Color("#111317")
+
+	# Optional external PNG sprite override
+	var custom_tex: Texture2D = SpriteAtlasHelper.get_sprite_texture("civilian_" + profession)
+	if custom_tex == null:
+		custom_tex = SpriteAtlasHelper.get_sprite_texture("civilian")
+	if custom_tex != null:
+		draw_circle(Vector2(0.0, 2.0), 8.5, Color("#0B0C0E", 0.45))
+		draw_texture_rect(custom_tex, Rect2(-15.0, -32.0 - bob, 30.0, 34.0), false)
+		return
 
 	# Ground shadow
 	draw_circle(Vector2(0.0, 2.0), 8.5, Color("#0B0C0E", 0.45))
 
-	# Distinct apron / tunic colors per civilian trade
-	var tunic := Color("#2B303A")
+	# Distinct weathered dieselpunk coat & apron colors per trade
+	var coat := Color("#393F48")
+	var apron := Color("#6E4A36")
 	var accent := Color("#C88A6B")
 	if profession == "blacksmith":
-		tunic = Color("#342824")
-		accent = Color("#E07A48")
+		coat = Color("#342A27")
+		apron = Color("#5A3628")
+		accent = Color("#E87A35")
 	elif profession == "baker":
-		tunic = Color("#D8D1C2")
+		coat = Color("#4B443B")
+		apron = Color("#C4B79F")
 		accent = Color("#C88A6B")
 	else:
-		tunic = Color("#2C3430")
+		coat = Color("#313B38")
+		apron = Color("#5A4A3A")
 		accent = Color("#C88A6B")
 
-	# Body & head
-	draw_rect(Rect2(-5.5, -18.0 - bob, 11.0, 14.0), tunic)
-	draw_rect(Rect2(-5.5, -18.0 - bob, 11.0, 14.0), Color("#F4EFE6", 0.8), false, 1.2)
-	draw_circle(Vector2(0.0, -23.0 - bob), 4.6, Color("#F4EFE6"))
+	# Heavy work boots
+	draw_circle(Vector2(-3.5 + stride, -2.0), 2.8, Color("#201D1A"))
+	draw_circle(Vector2(3.5 - stride, -2.0), 2.8, Color("#201D1A"))
 
-	# Baker chef toque vs Blacksmith visor vs Carrier cap
+	# Tapered trenchcoat body with ink outline
+	var torso := PackedVector2Array([
+		Vector2(-6.5, -4.0 - bob),
+		Vector2(6.5, -4.0 - bob),
+		Vector2(5.2, -18.5 - bob),
+		Vector2(-5.2, -18.5 - bob),
+	])
+	draw_colored_polygon(torso, coat)
+	draw_polyline(PackedVector2Array([torso[0], torso[1], torso[2], torso[3], torso[0]]), ink, 1.8, true)
+
+	# Trade apron & brass belt
+	draw_rect(Rect2(-3.8, -14.5 - bob, 7.6, 10.0), apron)
+	draw_line(Vector2(-5.5, -10.0 - bob), Vector2(5.5, -10.0 - bob), accent, 1.8)
+
+	# Shoulder pack
+	draw_rect(Rect2(-_facing * 7.0 - 2.5, -17.5 - bob, 5.0, 9.0), Color("#4A392B"))
+	draw_rect(Rect2(-_facing * 7.0 - 2.5, -17.5 - bob, 5.0, 9.0), ink, false, 1.2)
+
+	# Head + brass cap/goggles (no plain white circle!)
+	var head_pos := Vector2(0.0, -23.0 - bob)
+	draw_circle(head_pos, 4.6, Color("#D8B899"))
+	draw_arc(head_pos, 4.6, 0.0, TAU, 12, ink, 1.5, true)
 	if profession == "baker":
-		draw_circle(Vector2(0.0, -28.0 - bob), 4.5, Color("#F4EFE6"))
+		draw_rect(Rect2(-5.2, -28.0 - bob, 10.4, 4.2), Color("#CFC4AE"))
+		draw_rect(Rect2(-5.2, -28.0 - bob, 10.4, 4.2), ink, false, 1.3)
 	elif profession == "blacksmith":
-		draw_rect(Rect2(-5.0, -27.0 - bob, 10.0, 3.0), Color("#141518"))
+		draw_rect(Rect2(-5.4, -27.5 - bob, 10.8, 3.8), Color("#2B2F36"))
+		draw_rect(Rect2(-5.4, -27.5 - bob, 10.8, 3.8), ink, false, 1.3)
+		draw_rect(Rect2(_facing * 1.0 - 2.2, -24.0 - bob, 4.4, 2.2), Color("#FF9E44"))
 	else:
-		draw_rect(Rect2(-5.0, -27.0 - bob, 10.0, 2.5), accent)
+		draw_rect(Rect2(-5.4, -27.2 - bob, 10.8, 3.2), accent)
+		draw_rect(Rect2(-5.4, -27.2 - bob, 10.8, 3.2), ink, false, 1.2)
+		draw_circle(Vector2(_facing * 2.2, -23.2 - bob), 1.6, Color("#60D8FF"))
 
 	# Hammering repair sparks when fixing damaged/wrecked buildings
 	if _is_working:
 		var tool_tip := Vector2(_facing * 12.0, -14.0 + swing)
-		draw_line(Vector2(_facing * 4.0, -14.0), tool_tip, Color("#F4EFE6"), 2.0)
-		draw_rect(Rect2(tool_tip.x - 3.0, tool_tip.y - 3.0, 6.0, 4.0), accent)
+		draw_line(Vector2(_facing * 4.0, -14.0), tool_tip, Color("#B8ACA0"), 2.2)
+		draw_rect(Rect2(tool_tip.x - 3.5, tool_tip.y - 3.0, 7.0, 4.5), accent)
+		draw_rect(Rect2(tool_tip.x - 3.5, tool_tip.y - 3.0, 7.0, 4.5), ink, false, 1.1)
 		if sin(_spark_phase * 2.0) > 0.25:
-			draw_circle(tool_tip + Vector2(_facing * 3.0, -2.0), 3.0, Color("#F4EFE6"))
-			draw_circle(tool_tip + Vector2(_facing * 6.0, -5.0), 2.0, Color("#E07A48"))
+			draw_circle(tool_tip + Vector2(_facing * 3.0, -2.0), 3.0, Color("#FFE29A"))
+			draw_circle(tool_tip + Vector2(_facing * 6.0, -5.0), 2.0, Color("#FF7A28"))
 	elif _is_carrying:
-		# Visible crate / bread basket / steel ingot carried between deck buildings
 		var cargo_pos := Vector2(_facing * 8.0, -14.0 - bob)
-		var cargo_col: Color = Color("#9AA8BA") if profession == "blacksmith" else (Color("#E7C68E") if profession == "baker" else Color("#C88A6B"))
+		var cargo_col: Color = Color("#7C8A9C") if profession == "blacksmith" else (Color("#CFA86E") if profession == "baker" else Color("#B37652"))
 		draw_rect(Rect2(cargo_pos.x - 4.5, cargo_pos.y - 4.0, 9.0, 7.5), cargo_col)
-		draw_rect(Rect2(cargo_pos.x - 4.5, cargo_pos.y - 4.0, 9.0, 7.5), Color("#141518"), false, 1.0)
+		draw_rect(Rect2(cargo_pos.x - 4.5, cargo_pos.y - 4.0, 9.0, 7.5), ink, false, 1.3)
+

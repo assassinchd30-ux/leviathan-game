@@ -471,22 +471,35 @@ func _draw() -> void:
 	])
 	draw_colored_polygon(shadow, Color("#0B0C0E", 0.55))
 
-	# Feet
-	draw_circle(Vector2(-4.5 + stride, -2.0), 3.0 * scale_f, body_col)
-	draw_circle(Vector2(4.5 - stride, -2.0), 3.0 * scale_f, body_col)
-
-	# Armored torso
 	var w_bot: float = 9.0 * scale_f
 	var w_top: float = 8.0 * scale_f
 	var h_top: float = 24.0 * scale_f
-	var torso := PackedVector2Array([
-		Vector2(-w_bot + lunge * 0.4, -5.0 - bob),
-		Vector2(w_bot + lunge * 0.4, -5.0 - bob),
-		Vector2(w_top + lunge, -h_top - bob),
-		Vector2(-w_top + lunge, -h_top - bob),
-	])
-	draw_colored_polygon(torso, body_col)
-	draw_polyline(PackedVector2Array([torso[0], torso[1], torso[2], torso[3], torso[0]]), trim_col, 2.5 if is_under_titan_hull else 1.6, true)
+	var ink := Color("#111317")
+
+	# Optional PNG sprite override from res://assets/sprites/unit_<unit_type>.png
+	var custom_tex: Texture2D = SpriteAtlasHelper.get_sprite_texture("unit_" + unit_type)
+	if custom_tex != null:
+		var sw: float = 34.0 * scale_f
+		var sh: float = 40.0 * scale_f
+		var tint: Color = Color("#B8EAFF") if is_under_titan_hull else (Color("#FFE6CC") if _hit_flash_timer > 0.0 else Color.WHITE)
+		draw_texture_rect(custom_tex, Rect2(-sw * 0.5 + lunge * 0.4, -sh + 2.0 - bob, sw, sh), false, tint)
+	else:
+		# Boots with ink rim
+		draw_circle(Vector2(-4.5 + stride, -2.0), 3.1 * scale_f, Color("#1D2026"))
+		draw_circle(Vector2(4.5 - stride, -2.0), 3.1 * scale_f, Color("#1D2026"))
+
+		# Armored dieselpunk torso with crisp dark ink outline + brass trim
+		var torso := PackedVector2Array([
+			Vector2(-w_bot + lunge * 0.4, -5.0 - bob),
+			Vector2(w_bot + lunge * 0.4, -5.0 - bob),
+			Vector2(w_top + lunge, -h_top - bob),
+			Vector2(-w_top + lunge, -h_top - bob),
+		])
+		draw_colored_polygon(torso, body_col)
+		draw_polyline(PackedVector2Array([torso[0], torso[1], torso[2], torso[3], torso[0]]), ink, 2.2, true)
+		draw_line(Vector2(-w_bot * 0.8 + lunge * 0.5, -12.0 - bob), Vector2(w_bot * 0.8 + lunge * 0.5, -12.0 - bob), _accent_color, 1.8)
+		if is_under_titan_hull:
+			draw_polyline(PackedVector2Array([torso[0], torso[1], torso[2], torso[3], torso[0]]), trim_col, 2.4, true)
 
 	# Role-specific gear silhouette
 	if role == "melee":

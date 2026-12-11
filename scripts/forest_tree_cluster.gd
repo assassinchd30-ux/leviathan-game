@@ -183,44 +183,51 @@ func _draw() -> void:
 
 
 func _draw_conifer(base: Vector2, s: float, sway_x: float) -> void:
-	var trunk_w: float = 8.0 * s
-	var trunk_h: float = 22.0 * s
-	draw_rect(
-		Rect2(base.x - trunk_w * 0.5, base.y - trunk_h, trunk_w, trunk_h),
-		_trunk_color
-	)
+	var custom_tex: Texture2D = SpriteAtlasHelper.get_sprite_texture("pine_tree")
+	if custom_tex != null:
+		var tw: float = 96.0 * s
+		var th: float = 138.0 * s
+		draw_texture_rect(custom_tex, Rect2(base.x - tw * 0.5 + sway_x * 0.4, base.y - th + 8.0, tw, th), false)
+		return
+
+	var ink := Color("#121512", 0.92)
+	var trunk_w: float = 11.0 * s
+	var trunk_h: float = 28.0 * s
+	var trunk_rect := Rect2(base.x - trunk_w * 0.5, base.y - trunk_h, trunk_w, trunk_h)
+	draw_rect(trunk_rect, _trunk_color)
+	draw_rect(Rect2(trunk_rect.position, Vector2(trunk_w * 0.42, trunk_h)), Color("#6A4E38"))
+	draw_rect(trunk_rect, ink, false, 1.8)
 
 	var sway := Vector2(sway_x, 0.0)
-	var tier1 := PackedVector2Array([
-		base + Vector2(0.0, -72.0 * s) + sway * 0.5,
-		base + Vector2(38.0 * s, -18.0 * s) + sway * 0.25,
-		base + Vector2(0.0, -8.0 * s),
-		base + Vector2(-38.0 * s, -18.0 * s) + sway * 0.25,
-	])
-	draw_colored_polygon(tier1, _canopy_dark)
-
-	var tier2 := PackedVector2Array([
-		base + Vector2(0.0, -104.0 * s) + sway * 0.8,
-		base + Vector2(30.0 * s, -48.0 * s) + sway * 0.5,
-		base + Vector2(0.0, -38.0 * s) + sway * 0.35,
-		base + Vector2(-30.0 * s, -48.0 * s) + sway * 0.5,
-	])
-	draw_colored_polygon(tier2, _canopy_mid)
-
-	var tier3 := PackedVector2Array([
-		base + Vector2(0.0, -130.0 * s) + sway,
-		base + Vector2(20.0 * s, -82.0 * s) + sway * 0.75,
-		base + Vector2(0.0, -74.0 * s) + sway * 0.65,
-		base + Vector2(-20.0 * s, -82.0 * s) + sway * 0.75,
-	])
-	draw_colored_polygon(tier3, _canopy_edge)
-
-	var rim := PackedVector2Array([
-		base + Vector2(-20.0 * s, -82.0 * s) + sway * 0.75,
-		base + Vector2(0.0, -130.0 * s) + sway,
-		base + Vector2(20.0 * s, -82.0 * s) + sway * 0.75,
-	])
-	draw_polyline(rim, _rim_color, 1.5, true)
+	var tiers: Array[Dictionary] = [
+		{ "top_y": -74.0, "bot_y": -14.0, "w": 42.0, "col": _canopy_dark, "lit": _canopy_mid, "sw": 0.4 },
+		{ "top_y": -108.0, "bot_y": -44.0, "w": 33.0, "col": _canopy_mid, "lit": _canopy_edge, "sw": 0.7 },
+		{ "top_y": -136.0, "bot_y": -76.0, "w": 22.0, "col": _canopy_edge, "lit": Color("#5D8056"), "sw": 1.0 },
+	]
+	for tr in tiers:
+		var ty: float = float(tr["top_y"]) * s
+		var by: float = float(tr["bot_y"]) * s
+		var hw: float = float(tr["w"]) * s
+		var swv: Vector2 = sway * float(tr["sw"])
+		var apex: Vector2 = base + Vector2(0.0, ty) + swv
+		var bough := PackedVector2Array([
+			apex,
+			base + Vector2(hw * 0.58, lerpf(ty, by, 0.58)) + swv * 0.6,
+			base + Vector2(hw, by - 4.0 * s) + swv * 0.35,
+			base + Vector2(hw * 0.45, by + 3.0 * s) + swv * 0.25,
+			base + Vector2(0.0, by - 2.0 * s) + swv * 0.2,
+			base + Vector2(-hw * 0.45, by + 3.0 * s) + swv * 0.25,
+			base + Vector2(-hw, by - 4.0 * s) + swv * 0.35,
+			base + Vector2(-hw * 0.58, lerpf(ty, by, 0.58)) + swv * 0.6,
+		])
+		draw_colored_polygon(bough, tr["col"] as Color)
+		# Sunlit left-facing foliage highlight facet
+		var lit_facet := PackedVector2Array([apex, base + Vector2(0.0, by - 2.0 * s) + swv * 0.2, base + Vector2(-hw * 0.45, by + 3.0 * s) + swv * 0.25, base + Vector2(-hw, by - 4.0 * s) + swv * 0.35])
+		draw_colored_polygon(lit_facet, tr["lit"] as Color)
+		var out_pts := PackedVector2Array(bough)
+		out_pts.append(bough[0])
+		draw_polyline(out_pts, ink, 2.0, true)
+		draw_line(apex, base + Vector2(-hw * 0.85, by - 4.0 * s) + swv * 0.35, _rim_color, 1.5, true)
 
 
 func _draw_stump(base: Vector2, s: float) -> void:

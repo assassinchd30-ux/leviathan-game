@@ -531,42 +531,50 @@ func _draw() -> void:
 	if is_under_titan_hull:
 		draw_circle(Vector2(lean_x * 0.5, -14.0 - bob), 15.0, Color("#8AD8FF", 0.24))
 
+	var custom_tex: Texture2D = SpriteAtlasHelper.get_sprite_texture("worker")
+	if custom_tex != null:
+		draw_texture_rect(custom_tex, Rect2(-16.0, -38.0 - bob, 32.0, 40.0), false)
+		return
+
 	# Ground shadow
 	var shadow := PackedVector2Array([
 		Vector2(0.0, -5.0),
-		Vector2(13.0, 1.0),
+		Vector2(14.0, 1.0),
 		Vector2(0.0, 7.0),
-		Vector2(-13.0, 1.0),
+		Vector2(-14.0, 1.0),
 	])
 	draw_colored_polygon(shadow, _shadow_color)
 
-	# Placeholder stepping feet
-	draw_circle(Vector2(-4.0 + stride, -2.0), 2.8, coat_col)
-	draw_circle(Vector2(4.0 - stride, -2.0), 2.8, coat_col)
+	var ink := Color("#111317", 0.95)
+	# Heavy iron-toed boots
+	draw_circle(Vector2(-4.5 + stride, -2.0), 3.4, ink)
+	draw_circle(Vector2(4.5 - stride, -2.0), 3.4, ink)
 
-	# Worker coat / body
+	# Weathered dieselpunk backpack
+	var pack_r := Rect2(-10.0 * _facing_dir - 3.0, -21.0 - bob, 6.0, 12.0)
+	draw_rect(pack_r, Color("#63462E"))
+	draw_rect(pack_r, ink, false, 1.6)
+
+	# Armored trenchcoat torso with broad shoulders
 	var body := PackedVector2Array([
-		Vector2(-8.0, -6.0 - bob),
-		Vector2(8.0, -6.0 - bob),
-		Vector2(6.5 + lean_x, -22.0 - bob),
-		Vector2(-6.5 + lean_x, -22.0 - bob),
+		Vector2(-9.0, -5.0 - bob),
+		Vector2(9.0, -5.0 - bob),
+		Vector2(8.0 + lean_x, -23.0 - bob),
+		Vector2(-8.0 + lean_x, -23.0 - bob),
 	])
 	draw_colored_polygon(body, coat_col)
-	draw_polyline(PackedVector2Array([body[0], body[1], body[2], body[3], body[0]]), rim_col, rim_w, true)
+	draw_polyline(PackedVector2Array([body[0], body[1], body[2], body[3], body[0]]), rim_col if is_under_titan_hull else ink, rim_w + 0.6, true)
 
-	# Muted rose-gold utility harness band
-	draw_line(
-		Vector2(-6.0 + lean_x * 0.5, -14.0 - bob),
-		Vector2(6.0 + lean_x * 0.5, -14.0 - bob),
-		_accent_color,
-		3.0,
-		true
-	)
+	# Brass shoulder pauldrons & harness strap
+	draw_line(Vector2(-7.5 + lean_x, -21.5 - bob), Vector2(7.5 + lean_x, -21.5 - bob), _accent_color, 3.2, true)
+	draw_line(Vector2(-6.5 + lean_x * 0.5, -14.0 - bob), Vector2(6.5 + lean_x * 0.5, -14.0 - bob), _accent_color, 2.6, true)
 
-	# Warm ivory helmet/head
-	var head_pos := Vector2(lean_x, -27.5 - bob)
-	draw_circle(head_pos, 6.2, Color("#D8F4FF") if is_under_titan_hull else _head_color)
-	draw_arc(head_pos, 6.2, 0.0, TAU, 16, rim_col if is_under_titan_hull else _accent_color, 1.8 if is_under_titan_hull else 1.5, true)
+	# Brass-rimmed dieselpunk hard-hat & glowing amber goggles
+	var head_pos := Vector2(lean_x, -28.0 - bob)
+	draw_circle(head_pos, 6.8, Color("#D8F4FF") if is_under_titan_hull else Color("#4C515C"))
+	draw_arc(head_pos, 6.8, 0.0, TAU, 16, rim_col if is_under_titan_hull else ink, 2.0, true)
+	draw_line(head_pos + Vector2(-8.0, -1.5), head_pos + Vector2(8.0, -1.5), _accent_color, 2.4, true)
+	draw_circle(head_pos + Vector2(2.4 * _facing_dir, 0.5), 2.1, Color("#F07A2A"))
 
 	# Compact HP bar when worker is wounded by enemy raiders
 	if current_hp < max_hp:
