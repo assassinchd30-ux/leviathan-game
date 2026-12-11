@@ -81,6 +81,16 @@
     "cooldown_sec": 3.4,
     "steel_cost": 1
   },
+  "stomp_and_shake": {
+    "name": "Stomp & Shake",
+    "category": "titan_actions",
+    "coal_cost": 8.0,
+    "cooldown_sec": 14.0,
+    "shake_intensity": 16.0,
+    "climber_clear_all": true,
+    "boarder_damage": 28,
+    "boarder_radius_px": 540.0
+  },
   "heart_surge": {
     "name": "Heart Surge",
     "category": "titan_actions",

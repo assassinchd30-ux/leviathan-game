@@ -72,6 +72,18 @@ var roaming_workers_active: bool = false
 var visible_squad_count: int = 0
 var _worker_dropoff_provider: Callable = Callable()
 
+# Step 3 (Section 8): Hull Defenses, Heart Surge Overdrive & Stomp-and-Shake
+var has_spiked_armor: bool = false
+var has_steam_vents: bool = false
+var has_reinforced_legs: bool = false
+var heart_surge_active: bool = false
+var heart_surge_timer: float = 0.0
+var heart_overheat_timer: float = 0.0
+var heart_surge_cooldown: float = 0.0
+var stomp_cooldown: float = 0.0
+var _steam_vent_timer: float = 6.0
+var _utility_pulse_timer: float = 1.0
+
 # Step 1: Main Cannon & Twin Harpoons visible crew operators + Ram Charge
 var _weapons_cfg: Dictionary = {}
 var main_cannon_op_max_hp: int = 115
@@ -1289,6 +1301,213 @@ func recall_roaming_workers() -> void:
 	AudioManager.play_sfx("ramp_clank")
 
 
+# ---- Step 3 (Section 8): Hull Upgrades, Heart Surge Overdrive, Stomp & Shake & Utilities ----
+
+func install_hull_upgrade(upgrade_id: String) -> Dictionary:
+	var p_cost: int = 8
+	var s_cost: int = 6
+	var label: String = "Hull Upgrade"
+	if upgrade_id == "spiked_armor":
+		if has_spiked_armor:
+			return { "ok": false, "reason": "Spiked Armor Plating already installed!" }
+		p_cost = 6
+		s_cost = 5
+		label = "Spiked Armor Plating"
+	elif upgrade_id == "steam_vents":
+		if has_steam_vents:
+			return { "ok": false, "reason": "Steam Vents already installed!" }
+		p_cost = 6
+		s_cost = 4
+		label = "Steam Vents"
+	elif upgrade_id == "reinforced_legs":
+		if has_reinforced_legs:
+			return { "ok": false, "reason": "Reinforced Legs already installed!" }
+		p_cost = 8
+		s_cost = 6
+		label = "Reinforced Legs"
+	else:
+		return { "ok": false, "reason": "Unknown hull upgrade." }
+
+	if planks < p_cost or steel < s_cost:
+		return { "ok": false, "reason": "Need %d Planks & %d Steel for %s." % [p_cost, s_cost, label] }
+	planks -= p_cost
+	steel -= s_cost
+	planks_changed.emit(planks)
+	steel_changed.emit(steel)
+
+	if upgrade_id == "spiked_armor":
+		has_spiked_armor = true
+		hull_armor_max_hp += 160
+		hull_armor_hp = mini(hull_armor_max_hp, hull_armor_hp + 160)
+	elif upgrade_id == "steam_vents":
+		has_steam_vents = true
+	elif upgrade_id == "reinforced_legs":
+		has_reinforced_legs = true
+		var s_raw: Variant = _structures_master_cfg.get("structures", {})
+		var rl_raw: Variant = (s_raw as Dictionary).get("reinforced_legs", {}) if s_raw is Dictionary else {}
+		var bonus: int = int((rl_raw as Dictionary).get("leg_hp_bonus", 250)) if rl_raw is Dictionary else 250
+		legs_max_hp += bonus
+		legs_hp = mini(legs_max_hp, legs_hp + bonus)
+
+	AudioManager.play_storage_sfx("steel")
+	titan_parts_changed.emit()
+	_update_granary_visuals()
+	queue_redraw()
+	return { "ok": true, "name": label }
+
+
+func get_heart_surge_damage_mult() -> float:
+	if heart_surge_active:
+		var hs_raw: Variant = _weapons_cfg.get("heart_surge", {})
+		var hs: Dictionary = hs_raw if hs_raw is Dictionary else {}
+		return maxf(1.2, float(hs.get("cannon_damage_mult", 1.55)))
+	return 1.0
+
+
+func get_heart_surge_speed_mult() -> float:
+	var hs_raw: Variant = _weapons_cfg.get("heart_surge", {})
+	var hs: Dictionary = hs_raw if hs_raw is Dictionary else {}
+	if heart_surge_active:
+		return maxf(1.15, float(hs.get("leg_speed_mult", 1.45)))
+	if heart_overheat_timer > 0.0:
+		return clampf(float(hs.get("overheat_speed_mult", 0.65)), 0.4, 0.9)
+	return 1.0
+
+
+func can_trigger_heart_surge() -> bool:
+	if heart_surge_active or heart_overheat_timer > 0.0 or heart_surge_cooldown > 0.0:
+		return false
+	var hs_raw: Variant = _weapons_cfg.get("heart_surge", {})
+	var hs: Dictionary = hs_raw if hs_raw is Dictionary else {}
+	var min_ratio: float = clampf(float(hs.get("min_coal_ratio", 0.80)), 0.3, 1.0)
+	return (coal / maxf(1.0, max_coal)) >= min_ratio
+
+
+func trigger_heart_surge() -> Dictionary:
+	var hs_raw: Variant = _weapons_cfg.get("heart_surge", {})
+	var hs: Dictionary = hs_raw if hs_raw is Dictionary else {}
+	var min_ratio: float = clampf(float(hs.get("min_coal_ratio", 0.80)), 0.3, 1.0)
+	if heart_surge_active:
+		return { "ok": false, "reason": "Heart Surge is already active!" }
+	if heart_overheat_timer > 0.0:
+		return { "ok": false, "reason": "Furnace cooling down (%.0fs)..." % heart_overheat_timer }
+	if heart_surge_cooldown > 0.0:
+		return { "ok": false, "reason": "Heart Surge recharging (%.0fs)..." % heart_surge_cooldown }
+	if (coal / maxf(1.0, max_coal)) < min_ratio:
+		return { "ok": false, "reason": "Need >=%d%% Coal to ignite Heart Surge!" % int(round(min_ratio * 100.0)) }
+
+	heart_surge_active = true
+	heart_surge_timer = maxf(4.0, float(hs.get("duration_sec", 8.0)))
+	heart_surge_cooldown = maxf(12.0, float(hs.get("cooldown_sec", 30.0)))
+	AudioManager.play_sfx("anchor_slam")
+	AudioManager.play_sfx("furnace_pulse")
+	queue_redraw()
+	return { "ok": true, "duration": heart_surge_timer }
+
+
+func can_trigger_stomp() -> bool:
+	if stomp_cooldown > 0.0:
+		return false
+	var st_raw: Variant = _weapons_cfg.get("stomp_and_shake", {})
+	var st: Dictionary = st_raw if st_raw is Dictionary else {}
+	return coal >= float(st.get("coal_cost", 8.0))
+
+
+func trigger_stomp() -> Dictionary:
+	var st_raw: Variant = _weapons_cfg.get("stomp_and_shake", {})
+	var st: Dictionary = st_raw if st_raw is Dictionary else {}
+	if stomp_cooldown > 0.0:
+		return { "ok": false, "reason": "Stomp recharging (%.0fs)..." % stomp_cooldown }
+	var cost: float = float(st.get("coal_cost", 8.0))
+	if coal < cost:
+		return { "ok": false, "reason": "Need %d Coal for Stomp & Shake!" % int(cost) }
+	coal = maxf(0.0, coal - cost)
+	coal_changed.emit(coal, max_coal)
+	stomp_cooldown = maxf(6.0, float(st.get("cooldown_sec", 14.0)))
+	AudioManager.play_sfx("anchor_slam")
+	return {
+		"ok": true,
+		"damage": maxi(12, int(st.get("boarder_damage", 28))),
+		"radius": maxf(240.0, float(st.get("boarder_radius_px", 540.0))),
+		"shake": maxf(8.0, float(st.get("shake_intensity", 16.0))),
+	}
+
+
+func tick_step3_defenses_and_utilities(
+	delta: float,
+	player_units: Array,
+	enemy_units: Array,
+	siege_mgr: SiegeAssaultManager,
+	vfx: CombatVfxLayer
+) -> void:
+	if stomp_cooldown > 0.0:
+		stomp_cooldown = maxf(0.0, stomp_cooldown - delta)
+	if heart_surge_cooldown > 0.0 and not heart_surge_active:
+		heart_surge_cooldown = maxf(0.0, heart_surge_cooldown - delta)
+	if heart_surge_active:
+		heart_surge_timer -= delta
+		queue_redraw()
+		if heart_surge_timer <= 0.0:
+			heart_surge_active = false
+			var hs_raw: Variant = _weapons_cfg.get("heart_surge", {})
+			var hs: Dictionary = hs_raw if hs_raw is Dictionary else {}
+			heart_overheat_timer = maxf(2.0, float(hs.get("overheat_duration_sec", 5.0)))
+			queue_redraw()
+	elif heart_overheat_timer > 0.0:
+		heart_overheat_timer = maxf(0.0, heart_overheat_timer - delta)
+		if heart_overheat_timer <= 0.0:
+			queue_redraw()
+
+	# Steam Vents auto-blast hull climbers every 6s!
+	if has_steam_vents and siege_mgr != null and not siege_mgr.ladders.is_empty():
+		_steam_vent_timer -= delta
+		if _steam_vent_timer <= 0.0:
+			_steam_vent_timer = 6.0
+			siege_mgr.clear_all_climbers(self, vfx, "STEAM VENTS BLASTED CLIMBERS!")
+			AudioManager.play_sfx("ramp_clank")
+
+	# 1.0s Utility pulses: Repair Drone Bay, Medic Station, Spike Traps & Foundry Mint
+	_utility_pulse_timer -= delta
+	if _utility_pulse_timer > 0.0:
+		return
+	_utility_pulse_timer = 1.0
+
+	var drone_bays: int = get_placed_building_count("repair_drone_bay")
+	if drone_bays > 0 and has_damaged_parts_or_buildings():
+		var heal: int = drone_bays * 14
+		legs_hp = mini(legs_max_hp, legs_hp + heal)
+		boilers_hp = mini(boilers_max_hp, boilers_hp + heal)
+		hull_armor_hp = mini(hull_armor_max_hp, hull_armor_hp + heal)
+		for bldg in _placed_buildings:
+			if is_instance_valid(bldg) and bldg.current_hp < bldg.max_hp:
+				bldg.current_hp = mini(bldg.max_hp, bldg.current_hp + heal)
+				if bldg.current_hp >= bldg.max_hp:
+					bldg.is_disabled = false
+				bldg.queue_redraw()
+		queue_redraw()
+
+	# Medic Station heals friendly soldiers near the deck
+	var medics: int = get_placed_building_count("medic_station")
+	if medics > 0:
+		var heal_amt: int = medics * 8
+		for pu in player_units:
+			if is_instance_valid(pu) and not pu.is_dead and pu.current_hp < pu.max_hp:
+				if pu.global_position.distance_to(global_position) <= 560.0:
+					pu.current_hp = mini(pu.max_hp, pu.current_hp + heal_amt)
+					pu.queue_redraw()
+
+	# Spike Traps damage nearby enemy boarders on deck!
+	for bldg in _placed_buildings:
+		if not is_instance_valid(bldg) or bldg.is_disabled or bldg.building_id != "spike_trap":
+			continue
+		for eu in enemy_units:
+			if is_instance_valid(eu) and not eu.is_dead and eu.global_position.distance_to(bldg.global_position) <= 95.0:
+				eu.take_damage(24, vfx)
+				if vfx != null:
+					vfx.spawn_melee_slash(bldg.global_position, eu.global_position, Color("#C88A6B"))
+				break
+
+
 func get_siege_ramp_origin_world(target_world: Vector2) -> Vector2:
 	var diff: Vector2 = target_world - global_position
 	var dir: Vector2 = diff.normalized() if diff.length_squared() > 1.0 else Vector2.RIGHT
@@ -2231,6 +2450,9 @@ func serialize_state() -> Dictionary:
 		"boilers_hp": boilers_hp,
 		"hull_armor_hp": hull_armor_hp,
 		"roaming_workers_active": roaming_workers_active,
+		"has_spiked_armor": has_spiked_armor,
+		"has_steam_vents": has_steam_vents,
+		"has_reinforced_legs": has_reinforced_legs,
 		"is_marching": is_marching,
 		"target_position": [target_position.x, target_position.y],
 		"anchor_state": int(anchor_state),
@@ -2317,6 +2539,12 @@ func restore_state(data: Dictionary) -> void:
 	boilers_hp = clampi(int(data.get("boilers_hp", boilers_max_hp)), 0, boilers_max_hp)
 	hull_armor_hp = clampi(int(data.get("hull_armor_hp", hull_armor_max_hp)), 0, hull_armor_max_hp)
 	roaming_workers_active = bool(data.get("roaming_workers_active", false))
+	has_spiked_armor = bool(data.get("has_spiked_armor", false))
+	has_steam_vents = bool(data.get("has_steam_vents", false))
+	has_reinforced_legs = bool(data.get("has_reinforced_legs", false))
+	heart_surge_active = false
+	heart_surge_timer = 0.0
+	heart_overheat_timer = 0.0
 	_furnace_hit_flash = 0.0
 
 	var ops_raw: Variant = data.get("weapon_operators", {})
@@ -2531,7 +2759,7 @@ func get_effective_move_speed() -> float:
 		terrain_mult = clampf(float(t_info.get("speed_mult", 1.0)), 0.4, 1.5)
 	var leg_dmg_ratio: float = 1.0 - (float(legs_hp) / float(maxi(1, legs_max_hp)))
 	var leg_mult: float = clampf(1.0 - leg_dmg_ratio * damaged_legs_max_speed_penalty, 0.35, 1.0)
-	return move_speed * story_move_speed_multiplier * terrain_mult * leg_mult * (1.0 - speed_penalty_ratio)
+	return move_speed * story_move_speed_multiplier * terrain_mult * leg_mult * get_heart_surge_speed_mult() * (1.0 - speed_penalty_ratio)
 
 
 func clamp_walk_target(world_pos: Vector2) -> Vector2:
@@ -3515,6 +3743,42 @@ func _draw_player_heart_furnace(top_pt: Vector2) -> void:
 		draw_arc(core_pos, 25.0, 0.0, TAU, 24, Color(_hull_accent, 0.85), 1.8, true)
 	if furnace_tier >= 3:
 		draw_arc(core_pos, 32.0, 0.0, TAU, 28, Color("#F4EFE6", 0.85), 2.0, true)
+
+	# Step 3: Heart Surge glowing molten runes & Overheat vent steam
+	if heart_surge_active:
+		var pulse_r: float = 48.0 + sin(float(Time.get_ticks_msec()) * 0.015) * 10.0
+		draw_circle(core_pos, pulse_r, Color("#E87A3E", 0.28))
+		draw_arc(core_pos, pulse_r, 0.0, TAU, 32, Color("#F2A65A", 0.92), 3.0, true)
+		for ri in range(6):
+			var a: float = float(ri) * (TAU / 6.0) + float(Time.get_ticks_msec()) * 0.002
+			var p1: Vector2 = core_pos + Vector2(cos(a), sin(a) * 0.65) * 34.0
+			var p2: Vector2 = core_pos + Vector2(cos(a), sin(a) * 0.65) * 58.0
+			draw_line(p1, p2, Color("#F4EFE6", 0.9), 2.4, true)
+	elif heart_overheat_timer > 0.0:
+		var steam_lift: float = fmod(float(Time.get_ticks_msec()) * 0.025, 28.0)
+		draw_circle(core_pos + Vector2(-18.0, -16.0 - steam_lift), 14.0, Color("#F4EFE6", 0.32))
+		draw_circle(core_pos + Vector2(20.0, -24.0 - steam_lift * 0.8), 11.0, Color("#F4EFE6", 0.26))
+
+	# Spiked Armor Plating visual hull spikes along lower rim
+	if has_spiked_armor:
+		var ext: Vector2 = get_hull_half_extents()
+		for sx in [-0.72, -0.45, -0.18, 0.18, 0.45, 0.72]:
+			var sp_base := Vector2(sx * ext.x, deck_elevation_y + ext.y * (1.0 - absf(sx)) + hull_thickness * 0.55)
+			var spike := PackedVector2Array([sp_base + Vector2(-8.0, 0.0), sp_base + Vector2(0.0, 22.0), sp_base + Vector2(8.0, 0.0)])
+			draw_colored_polygon(spike, Color("#C88A6B"))
+			draw_polyline(PackedVector2Array([spike[0], spike[1], spike[2], spike[0]]), Color("#F4EFE6", 0.8), 1.4, true)
+
+	# Searchlight Tower sweeping cyan beam when installed
+	if get_placed_building_count("searchlight") > 0:
+		var sweep_ang: float = sin(float(Time.get_ticks_msec()) * 0.0012) * 1.15
+		var beam_dir := Vector2(cos(sweep_ang), sin(sweep_ang) * 0.55)
+		var beam_perp := Vector2(-beam_dir.y, beam_dir.x)
+		var cone := PackedVector2Array([
+			core_pos,
+			core_pos + beam_dir * 420.0 + beam_perp * 90.0,
+			core_pos + beam_dir * 420.0 - beam_perp * 90.0,
+		])
+		draw_colored_polygon(cone, Color("#5CCCE8", 0.11))
 
 	# Physical damage fire & smoke embers when legs or boilers are damaged
 	if legs_hp < legs_max_hp or boilers_hp < boilers_max_hp:

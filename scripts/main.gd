@@ -316,6 +316,18 @@ var _turret_upgrade_btn: Button = null
 var _turret_repair_btn: Button = null
 var _worker_combat_tick: float = 0.0
 
+# Step 3 (leviathan2.md): Siege Engines, 4 Titan Archetypes, Sky-Drifters & 6-Tab Build Drawer
+var _enemies_master_cfg: Dictionary = {}
+var _siege_assault_mgr: SiegeAssaultManager = null
+var _enemy_archetype_cycle: int = 0
+var _active_build_category: String = "economy"
+var _build_cat_tab_buttons: Dictionary = {}
+var _build_cat_grid: GridContainer = null
+var _sky_drifter_button: Button = null
+var _quick_extract_button: Button = null
+var _stomp_button: Button = null
+var _heart_surge_button: Button = null
+
 
 func _ready() -> void:
 	_load_enemy_config()
@@ -329,6 +341,7 @@ func _ready() -> void:
 	_load_missions_config()
 	_structures_master_cfg = _read_json_dict("res://data/structures.json")
 	_difficulty_master_cfg = _read_json_dict("res://data/difficulty.json")
+	_enemies_master_cfg = _read_json_dict("res://data/enemies.json")
 
 	_background.color = _deck_grid.background_color
 	_tile_coord_label.add_theme_color_override("font_color", _deck_grid.label_text_color)
@@ -533,6 +546,7 @@ func _ready() -> void:
 	_update_comms_button_badge()
 	_evaluate_mission_progress(true)
 	_setup_step2_living_world()
+	_setup_step3_sieges_and_drawer()
 
 
 func _exit_tree() -> void:
@@ -1788,6 +1802,8 @@ func _bind_active_fortress() -> void:
 		fort.fortress_destroyed.connect(_on_fortress_destroyed)
 	if not fort.tower_destroyed.is_connected(_on_fortress_tower_destroyed):
 		fort.tower_destroyed.connect(_on_fortress_tower_destroyed)
+	if not fort.siege_engine_launched.is_connected(_on_fortress_siege_engine_launched):
+		fort.siege_engine_launched.connect(_on_fortress_siege_engine_launched)
 
 	var c_key: String = _fortress_conquest_key(fort.fortress_id)
 	if _conquered_fortresses.has(c_key):
@@ -2662,19 +2678,25 @@ func _process(delta: float) -> void:
 	_update_harpoon_range_check()
 	_update_step1_combat_buttons()
 	_update_step2_hud_buttons()
+	_update_step3_hud_buttons()
 
 	# Keep visible strength banners synced with live squad counts
 	_titan_chassis.visible_squad_count = _player_units.size()
 	if _enemy_titan != null and is_instance_valid(_enemy_titan):
 		_enemy_titan.visible_army_count = _enemy_units.size()
+		if _siege_assault_mgr != null:
+			var arch_msg: String = _enemy_titan.tick_archetype_behavior(delta, _titan_chassis, _siege_assault_mgr, _combat_vfx)
+			if not arch_msg.is_empty():
+				_show_status_alert(arch_msg)
 
-	# Manned Main Cannon heavy bombardment (pauses automatically if operator is killed)
+	# Manned Main Cannon heavy bombardment (boosted by Heart Surge overdrive!)
+	var surge_dmg_mult: float = _titan_chassis.get_heart_surge_damage_mult()
 	var cannon_res: Dictionary = _titan_chassis.tick_main_cannon(
 		delta,
 		_enemy_titan,
 		active_fortress,
 		_combat_vfx,
-		1.0 + _kill_streak_dmg_bonus
+		(1.0 + _kill_streak_dmg_bonus) * surge_dmg_mult
 	)
 	if bool(cannon_res.get("fired", false)):
 		_camera.add_shake(float(cannon_res.get("shake", 8.0)))
@@ -2690,10 +2712,13 @@ func _process(delta: float) -> void:
 		_combat_vfx,
 		active_fortress,
 		_sponson_tower_bonus_range,
-		_sponson_blueprint_dmg_mult,
+		_sponson_blueprint_dmg_mult * surge_dmg_mult,
 		_player_units,
 		active_enemy_workers
 	)
+	_titan_chassis.tick_step3_defenses_and_utilities(delta, _player_units, _enemy_units, _siege_assault_mgr, _combat_vfx)
+	if _siege_assault_mgr != null and is_instance_valid(_siege_assault_mgr):
+		_siege_assault_mgr.tick_siege_engines(delta, _titan_chassis, _enemy_titan, active_fortress, _player_units, _combat_vfx)
 	_tick_step2_living_world(delta)
 	_tick_combat(delta)
 	AudioManager.set_combat_music_intensity(_battle_active or _fortress_siege_active or not _enemy_units.is_empty())
@@ -3622,14 +3647,19 @@ func _spawn_rival_titan(doctrine_override_id: String = "", spawn_dir_override: V
 		cf_dmg,
 		_building_repair_sec
 	)
+	var arch_pool: Array[String] = ["fast_hunter", "armored_fortress", "long_range_artillery", "stealth_ambusher"]
+	var arch_id: String = arch_pool[_enemy_archetype_cycle % arch_pool.size()]
+	_enemy_archetype_cycle += 1
+	_enemy_titan.configure_archetype(arch_id, _enemies_master_cfg)
 	_enemy_titan.furnace_destroyed.connect(_on_enemy_furnace_destroyed)
 
 	_update_day_badge()
-	_show_status_alert("Day %d %s Titan crossed the %s border (%d HP)!" % [
+	_show_status_alert("Day %d %s [%s] crossed the %s border (%d HP)!" % [
 		_expedition_day,
+		_enemy_titan.archetype_name,
 		_active_doctrine_name,
 		_scout_direction_label,
-		scaled_hp,
+		_enemy_titan.max_hp,
 	])
 	_on_crew_speech_event("rival_spotted")
 	_radar_minimap.refresh_now()
@@ -4248,6 +4278,11 @@ func _on_camera_short_tap(screen_pos: Vector2) -> void:
 	var on_deck: bool = _deck_grid.is_in_bounds(tapped_tile)
 	var tapped_sponson: String = _deck_grid.screen_to_sponson_id(screen_pos)
 	var world_pos: Vector2 = get_viewport().get_canvas_transform().affine_inverse() * screen_pos
+
+	# Step 3: Tap any enemy scaling ladder / grapple hook on the hull to cut it immediately!
+	if _siege_assault_mgr != null and _siege_assault_mgr.try_cut_ladder_near(world_pos, _titan_chassis, _combat_vfx):
+		_show_status_alert("Cut enemy scaling ladder — climbers dropped!")
+		return
 
 	# Step 2: Place forward Supply Post on open ground to shorten roaming worker haul trips
 	if _supply_post_place_mode:
@@ -6081,6 +6116,342 @@ func _restore_living_world_state(lw_raw: Variant) -> void:
 	if lord_raw is Dictionary and not (lord_raw as Dictionary).is_empty():
 		if _enemy_lord != null and is_instance_valid(_enemy_lord):
 			_enemy_lord.restore_state(lord_raw as Dictionary)
+
+
+# ============================================================================
+# STEP 3 (leviathan2.md): Siege Engines, 4 Titan Archetypes, Sky-Drifter Gliders,
+# 6-Tab Categorized Build Drawer, Stomp & Shake & Heart Surge Overdrive
+# ============================================================================
+
+func _setup_step3_sieges_and_drawer() -> void:
+	# 1. Create Y-sorted SiegeAssaultManager for all 6 Section 6.2 boarding engines + Sky-Drifter gliders
+	_siege_assault_mgr = SiegeAssaultManager.new()
+	_siege_assault_mgr.name = "SiegeAssaultManager"
+	_siege_assault_mgr.z_index = 18
+	_ysort_layer.add_child(_siege_assault_mgr)
+	_siege_assault_mgr.configure(_enemies_master_cfg, _units_master_cfg)
+	_siege_assault_mgr.enemy_boarder_spawn_requested.connect(_on_siege_boarder_spawn)
+	_siege_assault_mgr.player_sky_drifter_landed.connect(_on_player_sky_drifter_landed)
+	_siege_assault_mgr.status_alert_requested.connect(_show_status_alert)
+
+	# 2. Add compact Stomp & Shake + Heart Surge quick-action strip in BottomRightHud
+	var bottom_right_hud: Node = get_node_or_null("HudLayer/SafeAreaMargin/BottomRightHud")
+	if bottom_right_hud is VBoxContainer:
+		var act_row := HBoxContainer.new()
+		act_row.name = "Step3TitanActionsRow"
+		act_row.size_flags_horizontal = Control.SIZE_SHRINK_END
+		act_row.add_theme_constant_override("separation", 6)
+
+		_stomp_button = _make_step1_action_button("Stomp (8C)", 118, 42)
+		_stomp_button.add_theme_font_size_override("font_size", 13)
+		_stomp_button.pressed.connect(_on_stomp_and_shake_pressed)
+		act_row.add_child(_stomp_button)
+		_camera.register_ui_blocker(_stomp_button)
+
+		_heart_surge_button = _make_step1_action_button("Heart Surge", 122, 42)
+		_heart_surge_button.add_theme_font_size_override("font_size", 13)
+		_heart_surge_button.pressed.connect(_on_heart_surge_pressed)
+		act_row.add_child(_heart_surge_button)
+		_camera.register_ui_blocker(_heart_surge_button)
+
+		bottom_right_hud.add_child(act_row)
+		bottom_right_hud.move_child(act_row, 0)
+
+	# 3. Add Sky-Drifter Glider deploy & Quick Extract buttons to SquadDockPanel
+	var squad_vbox: Node = get_node_or_null("HudLayer/SafeAreaMargin/SquadDockPanel/SquadVBox")
+	if squad_vbox is VBoxContainer:
+		var glider_row := HBoxContainer.new()
+		glider_row.name = "SkyDrifterRow"
+		glider_row.add_theme_constant_override("separation", 6)
+
+		_sky_drifter_button = _make_modal_action_button("Sky-Drifter (14L/4P) • Dive+Flare", 240, 34)
+		_sky_drifter_button.pressed.connect(_on_deploy_sky_drifter_pressed)
+		glider_row.add_child(_sky_drifter_button)
+
+		_quick_extract_button = _make_modal_action_button("Quick Extract", 124, 34)
+		_quick_extract_button.pressed.connect(_on_quick_extract_pressed)
+		glider_row.add_child(_quick_extract_button)
+
+		squad_vbox.add_child(glider_row)
+
+	# 4. Upgrade bottom-left BuildDrawerPanel to the 6 Section 8 Category Tabs
+	if _build_drawer_panel != null and is_instance_valid(_build_drawer_panel):
+		var old_grid: Node = _build_drawer_panel.get_node_or_null("BuildDrawerGrid")
+		if old_grid is Control:
+			(old_grid as Control).visible = false
+
+		var cat_vbox := VBoxContainer.new()
+		cat_vbox.name = "CategorizedBuildVBox"
+		cat_vbox.add_theme_constant_override("separation", 6)
+		_build_drawer_panel.add_child(cat_vbox)
+
+		var tab_row := HBoxContainer.new()
+		tab_row.name = "BuildCategoryTabs"
+		tab_row.add_theme_constant_override("separation", 4)
+		cat_vbox.add_child(tab_row)
+
+		var cats: Array[Dictionary] = [
+			{ "id": "attack", "label": "Attack" },
+			{ "id": "deck_defense", "label": "Deck Def" },
+			{ "id": "hull_defense", "label": "Hull Def" },
+			{ "id": "titan_actions", "label": "Actions" },
+			{ "id": "utility", "label": "Utility" },
+			{ "id": "economy", "label": "Economy" },
+		]
+		_build_cat_tab_buttons.clear()
+		for c in cats:
+			var cid: String = str(c["id"])
+			var t_btn: Button = _make_modal_action_button(str(c["label"]), 78, 32)
+			t_btn.toggle_mode = true
+			t_btn.add_theme_font_size_override("font_size", 12)
+			t_btn.pressed.connect(func() -> void:
+				AudioManager.play_sfx("ui_click")
+				_select_build_category(cid)
+			)
+			_build_cat_tab_buttons[cid] = t_btn
+			tab_row.add_child(t_btn)
+
+		_build_cat_grid = GridContainer.new()
+		_build_cat_grid.name = "BuildCategoryGrid"
+		_build_cat_grid.columns = 2
+		_build_cat_grid.add_theme_constant_override("h_separation", 6)
+		_build_cat_grid.add_theme_constant_override("v_separation", 6)
+		cat_vbox.add_child(_build_cat_grid)
+
+		var footer_row := HBoxContainer.new()
+		footer_row.add_theme_constant_override("separation", 6)
+		var rot_btn: Button = _make_modal_action_button("Rotate Shape", 136, 32)
+		rot_btn.pressed.connect(_on_rotate_shape_pressed)
+		footer_row.add_child(rot_btn)
+		var rem_btn: Button = _make_modal_action_button("Remove Building", 148, 32)
+		rem_btn.pressed.connect(func() -> void:
+			_on_demolish_toggled(not _demolish_mode)
+		)
+		footer_row.add_child(rem_btn)
+		cat_vbox.add_child(footer_row)
+
+		_select_build_category("attack")
+
+	_update_step3_hud_buttons()
+
+
+func _select_build_category(cat_id: String) -> void:
+	_active_build_category = cat_id
+	for k in _build_cat_tab_buttons.keys():
+		var tb: Variant = _build_cat_tab_buttons[k]
+		if tb is Button and is_instance_valid(tb):
+			(tb as Button).set_pressed_no_signal(str(k) == cat_id)
+	if _build_cat_grid == null or not is_instance_valid(_build_cat_grid):
+		return
+	for ch in _build_cat_grid.get_children():
+		ch.queue_free()
+
+	if cat_id == "hull_defense":
+		var hull_items: Array[Dictionary] = [
+			{ "id": "spiked_armor", "name": "Spiked Armor (6P/5S)", "done": _titan_chassis.has_spiked_armor },
+			{ "id": "steam_vents", "name": "Steam Vents (6P/4S)", "done": _titan_chassis.has_steam_vents },
+			{ "id": "reinforced_legs", "name": "Reinforced Legs (8P/6S)", "done": _titan_chassis.has_reinforced_legs },
+		]
+		for hi in hull_items:
+			var hid: String = str(hi["id"])
+			var done: bool = bool(hi["done"])
+			var btn: Button = _make_modal_action_button(str(hi["name"]) + (" [ON]" if done else ""), 225, 36)
+			btn.disabled = done
+			btn.pressed.connect(func() -> void:
+				var res: Dictionary = _titan_chassis.install_hull_upgrade(hid)
+				if bool(res.get("ok", false)):
+					_show_status_alert("Installed %s!" % str(res.get("name", "Hull Upgrade")))
+					_select_build_category("hull_defense")
+				else:
+					_show_status_alert(str(res.get("reason", "Cannot install")))
+			)
+			_build_cat_grid.add_child(btn)
+		return
+
+	if cat_id == "titan_actions":
+		var acts: Array[Dictionary] = [
+			{ "label": "Stomp & Shake (8C)", "cb": Callable(self, "_on_stomp_and_shake_pressed") },
+			{ "label": "Heart Surge (>=80% C)", "cb": Callable(self, "_on_heart_surge_pressed") },
+			{ "label": "Ram Charge (12C)", "cb": Callable(self, "_on_ram_charge_pressed") },
+			{ "label": "Harpoon Yank (7C)", "cb": Callable(self, "_on_harpoon_yank_pressed") },
+		]
+		for a in acts:
+			var abtn: Button = _make_modal_action_button(str(a["label"]), 225, 36)
+			abtn.pressed.connect(a["cb"] as Callable)
+			_build_cat_grid.add_child(abtn)
+		return
+
+	var bldg_ids: Array[String] = []
+	if cat_id == "attack":
+		bldg_ids = ["chain_cannons", "ballistae", "broadside_cannon", "autocannon"]
+	elif cat_id == "deck_defense":
+		bldg_ids = ["obsidian_wall", "armored_gate", "flak_battery", "flamethrower", "boiling_oil", "spike_trap", "heavy_armory"]
+	elif cat_id == "utility":
+		bldg_ids = ["searchlight", "radar_upgrade", "repair_drone_bay", "medic_station"]
+	else:
+		bldg_ids = ["sawmill", "smeltery", "mint", "granary_stockpile", "poultry_coop", "deck_marketplace", "mess_kitchen", "crew_quarters"]
+
+	for bid in bldg_ids:
+		var cap_id: String = bid
+		var lbl: String = _format_build_button_label(cap_id)
+		var b_btn: Button = _make_modal_action_button(lbl, 225, 36)
+		b_btn.pressed.connect(func() -> void:
+			AudioManager.play_sfx("ui_click")
+			_demolish_mode = false
+			_supply_post_place_mode = false
+			_selected_build_id = "" if _selected_build_id == cap_id else cap_id
+			_build_rotation = 0
+			_rotate_shape_button.visible = not _selected_build_id.is_empty()
+			_update_build_button_labels()
+			if not _selected_build_id.is_empty():
+				_show_status_alert("Tap deck/sponson to place %s" % _titan_chassis.get_building_display_name(cap_id))
+		)
+		_build_cat_grid.add_child(b_btn)
+
+	if cat_id == "utility":
+		var sp_btn: Button = _make_modal_action_button("Field Supply Post (16L/2P)", 225, 36)
+		sp_btn.pressed.connect(_on_supply_post_pressed)
+		_build_cat_grid.add_child(sp_btn)
+
+
+func _on_stomp_and_shake_pressed() -> void:
+	if _pause_overlay.visible or _battle_result_overlay.visible or _sector_gateway_overlay.visible:
+		return
+	var res: Dictionary = _titan_chassis.trigger_stomp()
+	if not bool(res.get("ok", false)):
+		_show_status_alert(str(res.get("reason", "Stomp unavailable")))
+		return
+	var cleared: int = _siege_assault_mgr.clear_all_climbers(_titan_chassis, _combat_vfx, "STOMP & SHAKE!") if _siege_assault_mgr != null else 0
+	var dmg: int = int(res.get("damage", 28))
+	var rad: float = float(res.get("radius", 540.0))
+	var hit_cnt: int = 0
+	for eu in _enemy_units:
+		if is_instance_valid(eu) and not eu.is_dead and eu.global_position.distance_to(_titan_chassis.global_position) <= rad:
+			eu.take_damage(dmg, _combat_vfx)
+			hit_cnt += 1
+	_camera.add_shake(float(res.get("shake", 16.0)))
+	_combat_vfx.spawn_debris_burst(_titan_chassis.global_position, 12, Color("#C88A6B"), Color("#F4EFE6"))
+	_show_status_alert("STOMP & SHAKE! Threw off %d ladders & shocked %d boarders!" % [cleared, hit_cnt])
+	_update_step3_hud_buttons()
+
+
+func _on_heart_surge_pressed() -> void:
+	if _pause_overlay.visible or _battle_result_overlay.visible or _sector_gateway_overlay.visible:
+		return
+	var res: Dictionary = _titan_chassis.trigger_heart_surge()
+	if not bool(res.get("ok", false)):
+		_show_status_alert(str(res.get("reason", "Heart Surge unavailable")))
+		return
+	_camera.add_shake(12.0)
+	_combat_vfx.spawn_banner_callout(_titan_chassis.global_position + Vector2(0.0, -90.0), "HEART SURGE OVERDRIVE!", Color("#E87A3E"))
+	_show_status_alert("HEART SURGE IGNITED! +55% Cannon Power & +45% Leg Speed for %.0fs!" % float(res.get("duration", 8.0)))
+	_update_step3_hud_buttons()
+
+
+func _on_deploy_sky_drifter_pressed() -> void:
+	if _pause_overlay.visible or _battle_result_overlay.visible or _sector_gateway_overlay.visible:
+		return
+	if _player_units.size() >= _titan_chassis.max_squad_cap:
+		_show_status_alert("Squad cap reached (%d/%d)! Build Crew Quarters." % [_player_units.size(), _titan_chassis.max_squad_cap])
+		return
+	if not _titan_chassis.can_afford(14, 4):
+		_show_status_alert("Need 14 Lumber & 4 Planks to launch a Sky-Drifter!")
+		return
+	_titan_chassis.spend_resources(14, 4)
+
+	var target_pos: Vector2 = _titan_chassis.global_position + Vector2(540.0, 0.0)
+	if _has_rally_point:
+		target_pos = _rally_world_pos
+	elif _enemy_titan != null and is_instance_valid(_enemy_titan):
+		target_pos = _enemy_titan.global_position
+	else:
+		var active_fort: EnemyFortress = _forest_ground.get_active_fortress()
+		if active_fort != null and not active_fort.is_destroyed:
+			target_pos = active_fort.get_keep_world_pos()
+	if _siege_assault_mgr != null:
+		_siege_assault_mgr.launch_player_sky_drifter(_titan_chassis.global_position + Vector2(0.0, -64.0), target_pos, true)
+	_show_status_alert("Sky-Drifter airborne! Dive Ambush & Flare Blind inbound!")
+
+
+func _on_quick_extract_pressed() -> void:
+	if _pause_overlay.visible or _battle_result_overlay.visible or _sector_gateway_overlay.visible:
+		return
+	var extracted: int = 0
+	for pu in _player_units:
+		if is_instance_valid(pu) and not pu.is_dead and pu.unit_type == "sky_drifter":
+			pu.global_position = _titan_chassis.global_position + Vector2(randf_range(-60.0, 60.0), -34.0)
+			pu.current_hp = mini(pu.max_hp, pu.current_hp + 25)
+			pu.queue_redraw()
+			extracted += 1
+	if extracted > 0:
+		AudioManager.play_sfx("harpoon_launch")
+		_combat_vfx.spawn_banner_callout(_titan_chassis.global_position + Vector2(0.0, -75.0), "QUICK EXTRACT!", Color("#5CCCE8"))
+		_show_status_alert("Extracted %d Sky-Drifter(s) safely back to the Titan deck!" % extracted)
+	else:
+		_show_status_alert("No deployed Sky-Drifters in the field to extract.")
+
+
+func _on_siege_boarder_spawn(unit_type: String, world_pos: Vector2, _source_tag: String) -> void:
+	var cfg_raw: Variant = _combat_units_cfg.get(unit_type, {})
+	var cfg: Dictionary = cfg_raw if cfg_raw is Dictionary else {}
+	var unit := CombatUnit.new()
+	unit.global_position = world_pos
+	_combat_layer.add_child(unit)
+	unit.setup(unit_type, CombatUnit.Team.ENEMY, cfg, _combat_colors)
+	unit.is_sally_raider = true
+	unit.died.connect(_on_combat_unit_died)
+	_enemy_units.append(unit)
+	_radar_minimap.refresh_now()
+
+
+func _on_player_sky_drifter_landed(world_pos: Vector2, flare_blind: bool) -> void:
+	_spawn_player_unit_free("sky_drifter")
+	if not _player_units.is_empty():
+		var sd: CombatUnit = _player_units[_player_units.size() - 1]
+		if is_instance_valid(sd):
+			sd.global_position = world_pos
+	if flare_blind:
+		_show_status_alert("Sky-Drifter landed! Flare Blind suppressed nearby enemy weapons!")
+	_update_squad_dock_labels()
+
+
+func _on_fortress_siege_engine_launched(engine_type: String, origin_world: Vector2) -> void:
+	if _siege_assault_mgr == null:
+		return
+	if engine_type == "ladder":
+		_siege_assault_mgr.spawn_scaling_ladder(_titan_chassis)
+	elif engine_type == "siege_tower":
+		_siege_assault_mgr.spawn_siege_tower(origin_world)
+	elif engine_type == "battering_ram":
+		_siege_assault_mgr.spawn_battering_ram(origin_world)
+	elif engine_type == "ground_cannon":
+		_siege_assault_mgr.spawn_ground_cannon(origin_world + Vector2(randf_range(-100.0, 100.0), randf_range(-70.0, 70.0)))
+
+
+func _update_step3_hud_buttons() -> void:
+	if _stomp_button != null and is_instance_valid(_stomp_button):
+		if _titan_chassis.stomp_cooldown > 0.0:
+			_stomp_button.text = "Stomp (%.0fs)" % _titan_chassis.stomp_cooldown
+			_stomp_button.disabled = true
+		else:
+			var ladder_cnt: int = _siege_assault_mgr.ladders.size() if _siege_assault_mgr != null else 0
+			_stomp_button.text = "STOMP! (%d)" % ladder_cnt if ladder_cnt > 0 else "Stomp (8C)"
+			_stomp_button.disabled = not _titan_chassis.can_trigger_stomp()
+
+	if _heart_surge_button != null and is_instance_valid(_heart_surge_button):
+		if _titan_chassis.heart_surge_active:
+			_heart_surge_button.text = "SURGE %.0fs!" % _titan_chassis.heart_surge_timer
+			_heart_surge_button.disabled = true
+		elif _titan_chassis.heart_overheat_timer > 0.0:
+			_heart_surge_button.text = "COOL %.0fs" % _titan_chassis.heart_overheat_timer
+			_heart_surge_button.disabled = true
+		elif _titan_chassis.heart_surge_cooldown > 0.0:
+			_heart_surge_button.text = "Surge (%.0fs)" % _titan_chassis.heart_surge_cooldown
+			_heart_surge_button.disabled = true
+		else:
+			_heart_surge_button.text = "Heart Surge"
+			_heart_surge_button.disabled = not _titan_chassis.can_trigger_heart_surge()
+
 
 
 

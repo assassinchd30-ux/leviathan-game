@@ -25,6 +25,15 @@ var boilers_max_hp: int = 340
 var boilers_hp: int = 340
 var visible_army_count: int = 0
 var is_stealthed: bool = false
+var archetype_id: String = "fast_hunter"
+var archetype_name: String = "Fast Hunter"
+var preferred_attacks: Array[String] = ["ram", "harpoon_lock", "ladders"]
+var cloak_detect_range: float = 620.0
+var ambush_damage_mult: float = 1.0
+var carries_siege_towers: bool = false
+var archetype_turret_count: int = 2
+var _special_attack_timer: float = 5.0
+var _stealth_announced: bool = false
 var armor_reduction: float = 0.0
 var expedition_day: int = 1
 var doctrine_id: String = "dreadnought_vanguard"
@@ -145,6 +154,118 @@ func apply_director_profile(
 	building_repair_sec = maxf(4.0, repair_sec)
 	_counterfire_timer = minf(2.0, counterfire_cooldown)
 	queue_redraw()
+
+
+func configure_archetype(p_arch_id: String, enemies_cfg: Dictionary) -> void:
+	var types_raw: Variant = enemies_cfg.get("titan_types", {})
+	var types_dict: Dictionary = types_raw if types_raw is Dictionary else {}
+	var chosen: String = p_arch_id if types_dict.has(p_arch_id) else "fast_hunter"
+	var cfg_raw: Variant = types_dict.get(chosen, {})
+	var cfg: Dictionary = cfg_raw if cfg_raw is Dictionary else {}
+
+	archetype_id = chosen
+	archetype_name = str(cfg.get("name", chosen.capitalize()))
+	max_hp = maxi(400, int(cfg.get("hp", max_hp)))
+	current_hp = max_hp
+	armor_reduction = clampf(float(cfg.get("armor_reduction", armor_reduction)), 0.0, 0.55)
+	approach_speed = maxf(65.0, float(cfg.get("speed", approach_speed)))
+	hull_half_width = maxf(360.0, float(cfg.get("hull_half_width", hull_half_width)))
+	hull_half_height = maxf(180.0, float(cfg.get("hull_half_height", hull_half_height)))
+	carries_siege_towers = bool(cfg.get("carries_siege_towers", false))
+	archetype_turret_count = maxi(1, int(cfg.get("turret_count", 2)))
+	cloak_detect_range = maxf(320.0, float(cfg.get("cloak_detect_range", 620.0)))
+	ambush_damage_mult = maxf(1.0, float(cfg.get("ambush_damage_mult", 1.0)))
+
+	preferred_attacks.clear()
+	var pref_raw: Variant = cfg.get("preferred_attacks", [])
+	if pref_raw is Array:
+		for item in pref_raw as Array:
+			preferred_attacks.append(str(item))
+	if preferred_attacks.is_empty():
+		preferred_attacks = ["ladders", "harpoon_lock"]
+
+	# Distinct standoff, stealth cloak, and palette accent per archetype
+	is_stealthed = (archetype_id == "stealth_ambusher")
+	_stealth_announced = false
+	modulate = Color(1.0, 1.0, 1.0, 0.24) if is_stealthed else Color(1.0, 1.0, 1.0, 1.0)
+	if archetype_id == "long_range_artillery":
+		standoff_gap = maxf(980.0, float(cfg.get("standoff_range", 1350.0)) - 220.0)
+		counterfire_range = maxf(1850.0, float(cfg.get("standoff_range", 1350.0)) + 450.0)
+		counterfire_damage = maxi(26, int(cfg.get("shell_damage", 34)))
+		counterfire_cooldown = maxf(2.2, float(cfg.get("shell_cooldown_sec", 3.8)))
+		_hull_outline = Color("#E87A3E")
+	elif archetype_id == "armored_fortress":
+		standoff_gap = 460.0
+		_hull_outline = Color("#C88A6B")
+	elif archetype_id == "stealth_ambusher":
+		standoff_gap = 380.0
+		_hull_outline = Color("#5CCCE8")
+	else:
+		standoff_gap = 340.0
+		_hull_outline = Color("#D64B3A")
+	_special_attack_timer = 4.5
+	queue_redraw()
+
+
+func tick_archetype_behavior(
+	delta: float,
+	player_titan: TitanChassis,
+	siege_mgr: SiegeAssaultManager,
+	vfx: CombatVfxLayer
+) -> String:
+	if player_titan == null or not is_instance_valid(player_titan) or siege_mgr == null:
+		return ""
+	var dist: float = global_position.distance_to(player_titan.global_position)
+
+	# Stealth Ambusher reveal logic: Searchlight Tower, Radar Array, or close range breaks cloak!
+	if is_stealthed:
+		var detect_r: float = cloak_detect_range
+		if player_titan.get_placed_building_count("searchlight") > 0:
+			detect_r = maxf(detect_r, 1180.0)
+		if player_titan.get_placed_building_count("radar_upgrade") > 0:
+			detect_r += 340.0
+		if dist <= detect_r:
+			is_stealthed = false
+			modulate = Color(1.0, 1.0, 1.0, 1.0)
+			if vfx != null:
+				vfx.spawn_banner_callout(global_position + Vector2(0.0, -90.0), "STEALTH REVEALED!", Color("#5CCCE8"))
+			queue_redraw()
+			return "LYRA WARNING: Stealth Ambusher spotted on your flank!"
+		elif not _stealth_announced and dist <= detect_r + 380.0:
+			_stealth_announced = true
+			return "LYRA SENSOR: Faint engine distortion nearby — build Searchlight or Radar Array!"
+
+	# Archetype-driven Section 6.2 special siege & boarding assaults
+	if siege_mgr.is_world_pos_flare_blinded(global_position):
+		return ""
+	_special_attack_timer -= delta
+	if _special_attack_timer > 0.0:
+		return ""
+
+	_special_attack_timer = 9.5 if archetype_id == "armored_fortress" else 8.0
+	var chosen_atk: String = preferred_attacks[randi() % maxi(1, preferred_attacks.size())]
+	var spawn_origin: Vector2 = global_position.lerp(player_titan.global_position, 0.25)
+
+	if chosen_atk == "ladders" and dist <= 1150.0:
+		siege_mgr.spawn_scaling_ladder(player_titan)
+	elif chosen_atk == "siege_towers" and dist <= 1650.0:
+		siege_mgr.spawn_siege_tower(spawn_origin)
+	elif chosen_atk == "battering_rams" and dist <= 1550.0:
+		siege_mgr.spawn_battering_ram(spawn_origin)
+	elif chosen_atk == "gliders" and dist <= 1900.0:
+		siege_mgr.spawn_enemy_glider(global_position, player_titan.global_position)
+	elif chosen_atk == "ground_cannons" and dist <= 1750.0:
+		siege_mgr.spawn_ground_cannon(spawn_origin + Vector2(randf_range(-120.0, 120.0), randf_range(-90.0, 90.0)))
+	elif chosen_atk == "harpoon_lock" and dist <= 1100.0 and state != EnemyState.GRAPPLED:
+		siege_mgr.trigger_enemy_harpoon_pull(global_position)
+	elif chosen_atk == "ram" and dist <= 980.0 and state != EnemyState.GRAPPLED:
+		# Fast Hunter aggressive leg-ram dash
+		var dash_dir: Vector2 = (player_titan.global_position - global_position).normalized()
+		apply_knockback(dash_dir * 340.0)
+		player_titan.damage_titan_part("legs", 45)
+		if vfx != null:
+			vfx.spawn_banner_callout(global_position + Vector2(0.0, -70.0), "HUNTER RAM!", Color("#D64B3A"))
+	return ""
 
 
 func get_hull_half_extents() -> Vector2:
@@ -284,6 +405,9 @@ func serialize_state() -> Dictionary:
 		"doctrine_name": doctrine_name,
 		"counterfire_damage": counterfire_damage,
 		"counterfire_cooldown": counterfire_cooldown,
+		"archetype_id": archetype_id,
+		"archetype_name": archetype_name,
+		"is_stealthed": is_stealthed,
 		"state": int(state),
 	}
 
@@ -301,6 +425,10 @@ func restore_state(data: Dictionary) -> void:
 	doctrine_name = str(data.get("doctrine_name", doctrine_name))
 	counterfire_damage = maxi(6, int(data.get("counterfire_damage", counterfire_damage)))
 	counterfire_cooldown = maxf(1.2, float(data.get("counterfire_cooldown", counterfire_cooldown)))
+	archetype_id = str(data.get("archetype_id", archetype_id))
+	archetype_name = str(data.get("archetype_name", archetype_name))
+	is_stealthed = bool(data.get("is_stealthed", false))
+	modulate = Color(1.0, 1.0, 1.0, 0.24) if is_stealthed else Color(1.0, 1.0, 1.0, 1.0)
 	state = int(data.get("state", int(EnemyState.APPROACHING))) as EnemyState
 	_walk_blend = 0.0
 	_knockback_vel = Vector2.ZERO
@@ -495,14 +623,14 @@ func _draw_heart_furnace(center: Vector2) -> void:
 		var font: Font = ThemeDB.fallback_font
 		if font != null:
 			var pwr: int = get_strength_power()
-			var banner_txt: String = "PWR %d • %d TROOPS" % [pwr, visible_army_count]
+			var banner_txt: String = "%s • PWR %d • %d" % [archetype_name.to_upper(), pwr, visible_army_count]
 			var leg_pct: int = int(round((float(legs_hp) / float(maxi(1, legs_max_hp))) * 100.0))
 			if leg_pct < 90:
-				banner_txt += " • LEGS %d%%" % leg_pct
-			var b_rect := Rect2(core_center.x - 104.0, bar_pos.y - 28.0, 208.0, 22.0)
-			draw_rect(b_rect, Color("#141518", 0.88))
-			draw_rect(b_rect, Color("#D64B3A", 0.9), false, 1.5)
-			draw_string(font, b_rect.position + Vector2(6.0, 15.0), banner_txt, HORIZONTAL_ALIGNMENT_CENTER, b_rect.size.x - 12.0, 11, Color("#F4EFE6"))
+				banner_txt += " • L:%d%%" % leg_pct
+			var b_rect := Rect2(core_center.x - 122.0, bar_pos.y - 28.0, 244.0, 22.0)
+			draw_rect(b_rect, Color("#141518", 0.90))
+			draw_rect(b_rect, _hull_outline, false, 1.6)
+			draw_string(font, b_rect.position + Vector2(6.0, 15.0), banner_txt, HORIZONTAL_ALIGNMENT_CENTER, b_rect.size.x - 12.0, 10, Color("#F4EFE6"))
 
 
 func _draw_leg(hip: Vector2, side_dir: float, is_front: bool, phase: float) -> void:

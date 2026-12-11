@@ -86,6 +86,18 @@
       "max_civilians": 8,
       "repair_hp_per_sec": 12.0,
       "move_speed": 92.0
+    },
+    "sky_drifter": {
+      "display_name": "Sky-Drifter",
+      "role": "ranged",
+      "max_hp": 115,
+      "attack_damage": 26,
+      "furnace_damage_multiplier": 1.35,
+      "attack_range": 155.0,
+      "attack_cooldown_sec": 0.9,
+      "move_speed": 225.0,
+      "lumber_cost": 14,
+      "planks_cost": 4
     }
   },
   "colors": {

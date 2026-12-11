@@ -3,8 +3,11 @@ extends Node2D
 
 signal fortress_destroyed(fortress: EnemyFortress)
 signal tower_destroyed(fortress: EnemyFortress, tower_index: int)
+signal siege_engine_launched(engine_type: String, origin_world: Vector2)
 
 var fortress_id: String = "timber_keep"
+var _siege_engine_timer: float = 9.0
+var _siege_engine_cycle: int = 0
 var display_name: String = "Timber Keep"
 var subtitle: String = "Stone Gatehouse"
 var sector_index: int = 0
@@ -358,6 +361,16 @@ func tick_fortress(
 	# Always subtly animate banners & rings when player is nearby
 	if dist_to_titan <= tower_range_px + 320.0:
 		needs_redraw = true
+
+	# Section 6.7: Reactive Castles & Cities dispatch their own ladders, siege towers, battering rams & ground cannons!
+	if dist_to_titan <= 1380.0:
+		_siege_engine_timer -= delta
+		if _siege_engine_timer <= 0.0:
+			_siege_engine_timer = 13.5 if sector_index == 0 else (11.5 if sector_index == 1 else 9.5)
+			var cycle_pool: Array[String] = ["ladder", "battering_ram", "siege_tower", "ground_cannon"]
+			var eng_type: String = cycle_pool[_siege_engine_cycle % cycle_pool.size()]
+			_siege_engine_cycle += 1
+			siege_engine_launched.emit(eng_type, get_gate_world_pos() + Vector2(-42.0, 32.0))
 
 	# Tick each defensive tower according to the fortress's architectural weapon system
 	for t in _towers:
