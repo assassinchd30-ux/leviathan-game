@@ -328,6 +328,49 @@ var _quick_extract_button: Button = null
 var _stomp_button: Button = null
 var _heart_surge_button: Button = null
 
+# Step 4 (leviathan2.md): 6-Biome Campaign, AI 1-10, Weather/Set Pieces, Heroes/Lyra Bond, Multi-Part Bosses & Arena
+var _missions_master_cfg: Dictionary = {}
+var _regions_master_cfg: Dictionary = {}
+var _ai_master_cfg: Dictionary = {}
+var _weather_master_cfg: Dictionary = {}
+var _maps_master_cfg: Dictionary = {}
+var _world_hazards: WorldHazardsController = null
+var _weather_overlay: WeatherScreenOverlay = null
+var _active_boss: BossWarlordTitan = null
+var _boss_damage_tick: float = 0.0
+
+var _campaign_mission_index: int = 1
+var _current_ai_level: int = 1
+var _current_stage_id: String = "easy"
+var _active_template: String = "mystery"
+var _active_twist: String = "none"
+var _active_biome_id: String = "timber_forest"
+var _active_faction_name: String = "Timber Wardens"
+var _beaten_bosses: Dictionary = {}
+var _unlocked_regions: Dictionary = { "timber_forest": true }
+var _unlocked_regional_units: Array[String] = []
+var _lyra_bond: int = 15
+var _lyra_ability_cooldown: float = 0.0
+var _sandbox_mode: bool = false
+var _arena_difficulty_mult: float = 1.0
+var _ruins_discovered_count: int = 0
+var _pending_boss_mission: Dictionary = {}
+var _pending_arena_boss_id: String = ""
+
+var _step4_campaign_btn: Button = null
+var _step4_weather_label: Label = null
+var _step4_modal_overlay: ColorRect = null
+var _step4_tab_body: VBoxContainer = null
+var _step4_tab_buttons: Dictionary = {}
+var _debrief_overlay: ColorRect = null
+var _debrief_body_label: Label = null
+var _boss_prompt_overlay: ColorRect = null
+var _boss_prompt_label: Label = null
+var _ruin_overlay: ColorRect = null
+var _ruin_title_label: Label = null
+var _ruin_text_label: Label = null
+var _ruin_choices_box: VBoxContainer = null
+
 
 func _ready() -> void:
 	_load_enemy_config()
@@ -342,6 +385,11 @@ func _ready() -> void:
 	_structures_master_cfg = _read_json_dict("res://data/structures.json")
 	_difficulty_master_cfg = _read_json_dict("res://data/difficulty.json")
 	_enemies_master_cfg = _read_json_dict("res://data/enemies.json")
+	_missions_master_cfg = _read_json_dict("res://data/missions.json")
+	_regions_master_cfg = _read_json_dict("res://data/regions.json")
+	_ai_master_cfg = _read_json_dict("res://data/ai.json")
+	_weather_master_cfg = _read_json_dict("res://data/weather.json")
+	_maps_master_cfg = _read_json_dict("res://data/maps.json")
 
 	_background.color = _deck_grid.background_color
 	_tile_coord_label.add_theme_color_override("font_color", _deck_grid.label_text_color)
@@ -547,6 +595,7 @@ func _ready() -> void:
 	_evaluate_mission_progress(true)
 	_setup_step2_living_world()
 	_setup_step3_sieges_and_drawer()
+	_setup_step4_campaign_and_bosses()
 
 
 func _exit_tree() -> void:
@@ -2716,9 +2765,11 @@ func _process(delta: float) -> void:
 		_player_units,
 		active_enemy_workers
 	)
-	_titan_chassis.tick_step3_defenses_and_utilities(delta, _player_units, _enemy_units, _siege_assault_mgr, _combat_vfx)
+	if _titan_chassis != null:
+		_titan_chassis.tick_step3_defenses_and_utilities(delta, _player_units, _enemy_units, _siege_assault_mgr, _combat_vfx)
 	if _siege_assault_mgr != null and is_instance_valid(_siege_assault_mgr):
 		_siege_assault_mgr.tick_siege_engines(delta, _titan_chassis, _enemy_titan, active_fortress, _player_units, _combat_vfx)
+	_tick_step4_world_and_boss(delta)
 	_tick_step2_living_world(delta)
 	_tick_combat(delta)
 	AudioManager.set_combat_music_intensity(_battle_active or _fortress_siege_active or not _enemy_units.is_empty())
@@ -3032,6 +3083,7 @@ func _serialize_game_state() -> Dictionary:
 			"supply_posts": _serialize_supply_posts(),
 			"enemy_lord": _enemy_lord.serialize_state() if (_enemy_lord != null and is_instance_valid(_enemy_lord)) else {},
 		},
+		"campaign_v2": _serialize_step4_state(),
 		"combat": {
 			"rival_spawned": _rival_spawned,
 			"auto_spawn_timer": _auto_spawn_timer,
@@ -3321,6 +3373,7 @@ func _restore_game_state(data: Dictionary) -> void:
 	_sim_speed = 2 if saved_speed >= 2 else 1
 	_close_turret_control_pill()
 	_restore_living_world_state(data.get("living_world", {}))
+	_restore_step4_state(data.get("campaign_v2", {}))
 	_apply_sim_speed()
 	_radar_drawer_panel.visible = radar_open
 	_radar_toggle_button.set_pressed_no_signal(radar_open)
@@ -3816,6 +3869,8 @@ func _spawn_enemy_unit(unit_type: String, slot_index: int) -> void:
 
 func _on_combat_unit_died(unit: CombatUnit) -> void:
 	var was_enemy: bool = (unit != null and is_instance_valid(unit) and unit.team == CombatUnit.Team.ENEMY)
+	var was_hero: bool = (unit != null and is_instance_valid(unit) and not was_enemy and unit.is_hero)
+	var h_name: String = unit.hero_name if was_hero else ""
 	var death_pos: Vector2 = unit.global_position if (unit != null and is_instance_valid(unit)) else Vector2.ZERO
 	_player_units.erase(unit)
 	_enemy_units.erase(unit)
@@ -3823,6 +3878,8 @@ func _on_combat_unit_died(unit: CombatUnit) -> void:
 		unit.queue_free()
 	if was_enemy:
 		_on_enemy_unit_slain(death_pos)
+	elif was_hero and not h_name.is_empty():
+		_handle_named_hero_fallen(h_name)
 	_update_logistics_hud()
 
 
@@ -3925,10 +3982,16 @@ func _on_player_furnace_destroyed() -> void:
 	_pending_advance_chapter_from_result = false
 	AudioManager.play_sfx("defeat_chord")
 
-	_result_title_label.text = "DEFEAT"
+	var stage_cfg: Dictionary = _get_current_difficulty_stage()
+	var has_auto_cp: bool = bool(stage_cfg.get("auto_checkpoint_enabled", false))
+	_result_title_label.text = "HEART FURNACE DESTROYED"
 	_result_title_label.add_theme_color_override("font_color", Color("#C95A5A"))
-	_result_body_label.text = "Your Heart Furnace was destroyed.\nReload your pre-battle checkpoint to try again."
-	_result_action_button.text = "Restart from Checkpoint"
+	if has_auto_cp:
+		_result_body_label.text = "Your Heart Furnace fell (Easy Stage — Auto-Checkpoint active).\nReload your checkpoint or load a Save Slot from Pause."
+		_result_action_button.text = "Restart from Checkpoint"
+	else:
+		_result_body_label.text = "Your Heart Furnace fell (%s — No Auto-Checkpoint).\nMission restarts from start unless you load a Manual or Quick Save." % str(stage_cfg.get("label", "Fair+"))
+		_result_action_button.text = "Restart Mission"
 	_battle_result_overlay.visible = true
 
 
@@ -4283,6 +4346,14 @@ func _on_camera_short_tap(screen_pos: Vector2) -> void:
 	if _siege_assault_mgr != null and _siege_assault_mgr.try_cut_ladder_near(world_pos, _titan_chassis, _combat_vfx):
 		_show_status_alert("Cut enemy scaling ladder — climbers dropped!")
 		return
+
+	# Step 4: Tap any physical part on an active Boss Warlord Titan to focus fire onto that part!
+	if _active_boss != null and is_instance_valid(_active_boss) and not _active_boss.is_dead:
+		var sel_part: String = _active_boss.try_select_part_at_world(world_pos)
+		if not sel_part.is_empty():
+			AudioManager.play_sfx("ui_click")
+			_show_status_alert("Focusing Boss %s: %s!" % [_active_boss.boss_name, sel_part.replace("_", " ").to_upper()])
+			return
 
 	# Step 2: Place forward Supply Post on open ground to shorten roaming worker haul trips
 	if _supply_post_place_mode:
@@ -5781,21 +5852,10 @@ func _setup_step2_living_world() -> void:
 
 
 func _is_free_repair_mission() -> bool:
-	var m_num: int = 1
-	if _active_mission_id.begins_with("m"):
-		var parts: PackedStringArray = _active_mission_id.split("_")
-		if not parts.is_empty():
-			var num_str: String = parts[0].substr(1)
-			if num_str.is_valid_int():
-				m_num = int(num_str)
-	var stages_raw: Variant = _difficulty_master_cfg.get("stages", {})
-	if stages_raw is Dictionary:
-		var easy_raw: Variant = (stages_raw as Dictionary).get("easy", {})
-		if easy_raw is Dictionary:
-			var max_easy: int = int((easy_raw as Dictionary).get("max_mission", 3))
-			if m_num <= max_easy:
-				return bool((easy_raw as Dictionary).get("free_repairs", true))
-	return m_num <= 3
+	if _sandbox_mode:
+		return true
+	var st: Dictionary = _get_current_difficulty_stage()
+	return bool(st.get("free_repairs", _campaign_mission_index <= 3))
 
 
 func _get_worker_dropoff_world(worker_pos: Vector2) -> Vector2:
@@ -6451,6 +6511,953 @@ func _update_step3_hud_buttons() -> void:
 		else:
 			_heart_surge_button.text = "Heart Surge"
 			_heart_surge_button.disabled = not _titan_chassis.can_trigger_heart_surge()
+
+
+# ============================================================================
+# STEP 4 (leviathan2.md): 6-Biome Campaign (24 Missions), Progressive Difficulty,
+# AI Lv 1-10, Heroes & Regional Units, Lyra Bond, Weather/Set Pieces,
+# Multi-Part Bosses, Boss Arena & Sandbox Mode
+# ============================================================================
+
+func _setup_step4_campaign_and_bosses() -> void:
+	# 1. Create WorldHazardsController (Y-sorted world set pieces) & WeatherScreenOverlay (HUD screen tint/streaks)
+	_world_hazards = WorldHazardsController.new()
+	_world_hazards.name = "WorldHazardsController"
+	_world_hazards.z_index = 14
+	_ysort_layer.add_child(_world_hazards)
+	_world_hazards.configure(_weather_master_cfg)
+	_world_hazards.ruin_discovered.connect(_open_ruin_log_modal)
+	_world_hazards.convoy_reached_gateway.connect(func() -> void:
+		_complete_current_campaign_mission("Convoy reached the Sector Gateway safely!")
+	)
+	_world_hazards.convoy_destroyed.connect(func() -> void:
+		_show_status_alert("ESCORT FAILED! Allied Supply Convoy was destroyed.")
+		_on_player_furnace_destroyed()
+	)
+	_world_hazards.superweapon_detonated.connect(func() -> void:
+		_show_status_alert("DOOMSDAY BLAST! Enemy Superweapon fired across the sector!")
+		_camera.add_shake(22.0)
+	)
+	_world_hazards.superweapon_destroyed.connect(func() -> void:
+		_titan_chassis.award_fortress_loot(50.0, 20, 10, 12, 2)
+		_show_status_alert("Superweapon Obelisk shattered! +50 Coal, +12 Steel, +2 Relics!")
+	)
+	_world_hazards.wild_beast_slain.connect(func(_pos: Vector2) -> void:
+		_titan_chassis.award_fortress_loot(65.0, 25, 10, 14, 2)
+		_show_status_alert("Giant Wild Beast slain! Salvaged +65 Coal, +14 Steel, +2 Relics!")
+		if _active_template == "hunt":
+			_complete_current_campaign_mission("Giant Wild Beast hunted down!")
+	)
+	_world_hazards.traitor_spawn_requested.connect(func(wpos: Vector2) -> void:
+		_on_siege_boarder_spawn("vanguard", wpos, "traitor")
+	)
+	_world_hazards.status_alert_requested.connect(_show_status_alert)
+
+	var hud_layer: Node = get_node_or_null("HudLayer")
+	if hud_layer != null:
+		_weather_overlay = WeatherScreenOverlay.new()
+		_weather_overlay.name = "WeatherScreenOverlay"
+		hud_layer.add_child(_weather_overlay)
+		hud_layer.move_child(_weather_overlay, 0)
+
+	# 2. Compact Top-Right Campaign/Boss Arena Button & Live AI Lv / Weather Pill
+	var top_right_hud: Node = get_node_or_null("HudLayer/SafeAreaMargin/TopRightHud")
+	if top_right_hud is VBoxContainer:
+		var s4_row := HBoxContainer.new()
+		s4_row.name = "Step4CampaignRow"
+		s4_row.size_flags_horizontal = Control.SIZE_SHRINK_END
+		s4_row.add_theme_constant_override("separation", 6)
+
+		var weather_panel := _make_step1_badge_panel(Color("#5CCCE8", 0.78))
+		_step4_weather_label = Label.new()
+		_step4_weather_label.text = "AI 1 • DAY • CLEAR"
+		_step4_weather_label.add_theme_font_size_override("font_size", 12)
+		_step4_weather_label.add_theme_color_override("font_color", Color("#F4EFE6"))
+		weather_panel.add_child(_step4_weather_label)
+		s4_row.add_child(weather_panel)
+
+		_step4_campaign_btn = _make_modal_action_button("Campaign & Bosses", 154, 34)
+		_step4_campaign_btn.pressed.connect(func() -> void:
+			AudioManager.play_sfx("ui_click")
+			_open_step4_hub_modal("campaign")
+		)
+		s4_row.add_child(_step4_campaign_btn)
+		_camera.register_ui_blocker(_step4_campaign_btn)
+
+		top_right_hud.add_child(s4_row)
+		top_right_hud.move_child(s4_row, 1)
+
+	# 3. Build Step 4 Hub Modal (Campaign / Boss Arena / Heroes & Lyra / Sandbox)
+	_build_step4_modals()
+	_sync_ai_and_stage_from_mission(_campaign_mission_index)
+
+
+func _build_step4_modals() -> void:
+	var hud_layer: Node = get_node_or_null("HudLayer")
+	if hud_layer == null:
+		return
+
+	# A. Main 4-Tab Campaign / Boss Arena / Heroes & Lyra / Sandbox Modal
+	_step4_modal_overlay = ColorRect.new()
+	_step4_modal_overlay.name = "Step4HubOverlay"
+	_step4_modal_overlay.color = Color(0.05, 0.06, 0.08, 0.78)
+	_step4_modal_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_step4_modal_overlay.visible = false
+	hud_layer.add_child(_step4_modal_overlay)
+
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_step4_modal_overlay.add_child(center)
+
+	var card := _make_step1_badge_panel(Color("#C88A6B", 0.95))
+	card.custom_minimum_size = Vector2(920, 560)
+	center.add_child(card)
+
+	var root_v := VBoxContainer.new()
+	root_v.add_theme_constant_override("separation", 8)
+	card.add_child(root_v)
+
+	var header := HBoxContainer.new()
+	header.add_theme_constant_override("separation", 8)
+	root_v.add_child(header)
+
+	var title := Label.new()
+	title.text = "LEVIATHAN COMMAND — CAMPAIGN, BOSS ARENA & SANDBOX"
+	title.add_theme_font_size_override("font_size", 17)
+	title.add_theme_color_override("font_color", Color("#C88A6B"))
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	header.add_child(title)
+
+	var close_hub: Button = _make_modal_action_button("Close", 84, 34)
+	close_hub.pressed.connect(func() -> void:
+		AudioManager.play_sfx("ui_click")
+		_step4_modal_overlay.visible = false
+	)
+	header.add_child(close_hub)
+
+	var tabs_row := HBoxContainer.new()
+	tabs_row.add_theme_constant_override("separation", 6)
+	root_v.add_child(tabs_row)
+	_step4_tab_buttons.clear()
+	for t_info in [
+		{ "id": "campaign", "label": "6-Chapter Campaign" },
+		{ "id": "arena", "label": "Boss Arena" },
+		{ "id": "heroes", "label": "Heroes, Regions & Lyra" },
+		{ "id": "sandbox", "label": "Sandbox & Weather" },
+	]:
+		var tid: String = str(t_info["id"])
+		var tbtn: Button = _make_modal_action_button(str(t_info["label"]), 196, 36)
+		tbtn.toggle_mode = true
+		tbtn.pressed.connect(func() -> void:
+			AudioManager.play_sfx("ui_click")
+			_populate_step4_hub_tab(tid)
+		)
+		_step4_tab_buttons[tid] = tbtn
+		tabs_row.add_child(tbtn)
+
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	root_v.add_child(scroll)
+
+	_step4_tab_body = VBoxContainer.new()
+	_step4_tab_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_step4_tab_body.add_theme_constant_override("separation", 8)
+	scroll.add_child(_step4_tab_body)
+
+	# B. "Save before this fight?" Boss Confirmation Prompt (Section 4)
+	_boss_prompt_overlay = ColorRect.new()
+	_boss_prompt_overlay.name = "BossSavePromptOverlay"
+	_boss_prompt_overlay.color = Color(0.05, 0.06, 0.08, 0.80)
+	_boss_prompt_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_boss_prompt_overlay.visible = false
+	hud_layer.add_child(_boss_prompt_overlay)
+
+	var bp_center := CenterContainer.new()
+	bp_center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_boss_prompt_overlay.add_child(bp_center)
+
+	var bp_card := _make_step1_badge_panel(Color("#D64B3A", 0.95))
+	bp_card.custom_minimum_size = Vector2(540, 220)
+	bp_center.add_child(bp_card)
+
+	var bp_v := VBoxContainer.new()
+	bp_v.add_theme_constant_override("separation", 12)
+	bp_card.add_child(bp_v)
+
+	var bp_t := Label.new()
+	bp_t.text = "BOSS ENCOUNTER — SAVE BEFORE THIS FIGHT?"
+	bp_t.add_theme_font_size_override("font_size", 17)
+	bp_t.add_theme_color_override("font_color", Color("#E87A3E"))
+	bp_v.add_child(bp_t)
+
+	_boss_prompt_label = Label.new()
+	_boss_prompt_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_boss_prompt_label.add_theme_font_size_override("font_size", 14)
+	_boss_prompt_label.add_theme_color_override("font_color", Color("#F4EFE6"))
+	bp_v.add_child(_boss_prompt_label)
+
+	var bp_row := HBoxContainer.new()
+	bp_row.add_theme_constant_override("separation", 10)
+	bp_v.add_child(bp_row)
+
+	var save_go_btn: Button = _make_modal_action_button("Quick Save & Fight", 180, 42)
+	save_go_btn.pressed.connect(func() -> void:
+		SaveManager.save_slot(SaveManager.quick_save_id, _serialize_game_state())
+		_boss_prompt_overlay.visible = false
+		_confirm_pending_boss_launch()
+	)
+	bp_row.add_child(save_go_btn)
+
+	var just_go_btn: Button = _make_modal_action_button("Fight Now", 132, 42)
+	just_go_btn.pressed.connect(func() -> void:
+		_boss_prompt_overlay.visible = false
+		_confirm_pending_boss_launch()
+	)
+	bp_row.add_child(just_go_btn)
+
+	var cancel_go_btn: Button = _make_modal_action_button("Cancel", 110, 42)
+	cancel_go_btn.pressed.connect(func() -> void:
+		_boss_prompt_overlay.visible = false
+		_pending_boss_mission.clear()
+		_pending_arena_boss_id = ""
+	)
+	bp_row.add_child(cancel_go_btn)
+
+	# C. Ruin Log / Memory Fragment Story Modal (Section 12)
+	_ruin_overlay = ColorRect.new()
+	_ruin_overlay.name = "RuinLogOverlay"
+	_ruin_overlay.color = Color(0.05, 0.06, 0.08, 0.78)
+	_ruin_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_ruin_overlay.visible = false
+	hud_layer.add_child(_ruin_overlay)
+
+	var r_center := CenterContainer.new()
+	r_center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_ruin_overlay.add_child(r_center)
+
+	var r_card := _make_step1_badge_panel(Color("#5CCCE8", 0.95))
+	r_card.custom_minimum_size = Vector2(580, 270)
+	r_center.add_child(r_card)
+
+	var r_v := VBoxContainer.new()
+	r_v.add_theme_constant_override("separation", 10)
+	r_card.add_child(r_v)
+
+	_ruin_title_label = Label.new()
+	_ruin_title_label.add_theme_font_size_override("font_size", 17)
+	_ruin_title_label.add_theme_color_override("font_color", Color("#5CCCE8"))
+	r_v.add_child(_ruin_title_label)
+
+	_ruin_text_label = Label.new()
+	_ruin_text_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_ruin_text_label.add_theme_font_size_override("font_size", 14)
+	_ruin_text_label.add_theme_color_override("font_color", Color("#F4EFE6"))
+	r_v.add_child(_ruin_text_label)
+
+	_ruin_choices_box = VBoxContainer.new()
+	_ruin_choices_box.add_theme_constant_override("separation", 8)
+	r_v.add_child(_ruin_choices_box)
+
+	# D. Post-Mission Debrief & Next Mission Modal (Section 3)
+	_debrief_overlay = ColorRect.new()
+	_debrief_overlay.name = "PostMissionDebriefOverlay"
+	_debrief_overlay.color = Color(0.05, 0.06, 0.08, 0.82)
+	_debrief_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_debrief_overlay.visible = false
+	hud_layer.add_child(_debrief_overlay)
+
+	var d_center := CenterContainer.new()
+	d_center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_debrief_overlay.add_child(d_center)
+
+	var d_card := _make_step1_badge_panel(Color("#C88A6B", 0.98))
+	d_card.custom_minimum_size = Vector2(620, 340)
+	d_center.add_child(d_card)
+
+	var d_v := VBoxContainer.new()
+	d_v.add_theme_constant_override("separation", 12)
+	d_card.add_child(d_v)
+
+	var d_title := Label.new()
+	d_title.text = "MISSION DEBRIEF — CAMPAIGN CARRY-OVER SAVED"
+	d_title.add_theme_font_size_override("font_size", 18)
+	d_title.add_theme_color_override("font_color", Color("#C88A6B"))
+	d_v.add_child(d_title)
+
+	_debrief_body_label = Label.new()
+	_debrief_body_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_debrief_body_label.add_theme_font_size_override("font_size", 14)
+	_debrief_body_label.add_theme_color_override("font_color", Color("#F4EFE6"))
+	_debrief_body_label.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	d_v.add_child(_debrief_body_label)
+
+	var d_row := HBoxContainer.new()
+	d_row.add_theme_constant_override("separation", 10)
+	d_v.add_child(d_row)
+
+	var next_m_btn: Button = _make_modal_action_button("Next Mission ->", 190, 44)
+	next_m_btn.pressed.connect(func() -> void:
+		AudioManager.play_sfx("ui_click")
+		_debrief_overlay.visible = false
+		var nxt: Dictionary = _find_campaign_mission_by_index(_campaign_mission_index + 1)
+		if not nxt.is_empty():
+			_request_start_campaign_mission(nxt)
+		else:
+			_open_step4_hub_modal("arena")
+	)
+	d_row.add_child(next_m_btn)
+
+	var hub_btn: Button = _make_modal_action_button("Campaign Menu", 160, 44)
+	hub_btn.pressed.connect(func() -> void:
+		AudioManager.play_sfx("ui_click")
+		_debrief_overlay.visible = false
+		_open_step4_hub_modal("campaign")
+	)
+	d_row.add_child(hub_btn)
+
+
+func _get_current_difficulty_stage() -> Dictionary:
+	var stages_raw: Variant = _difficulty_master_cfg.get("stages", [])
+	if stages_raw is Array:
+		for s in stages_raw as Array:
+			if s is Dictionary:
+				var sd: Dictionary = s as Dictionary
+				if _campaign_mission_index >= int(sd.get("min_mission", 1)) and _campaign_mission_index <= int(sd.get("max_mission", 99)):
+					return sd
+	return { "id": "easy", "label": "Easy & Teaching", "free_repairs": true, "auto_checkpoint_enabled": true, "hero_can_be_wounded": false, "hero_permadeath": false }
+
+
+func _get_ai_level_cfg(level_num: int) -> Dictionary:
+	var lv: int = clampi(level_num, 1, 10)
+	var levels_raw: Variant = _ai_master_cfg.get("levels", [])
+	if levels_raw is Array:
+		for item in levels_raw as Array:
+			if item is Dictionary and int((item as Dictionary).get("level", 1)) == lv:
+				return item as Dictionary
+	return { "level": lv, "targets_weakest_side": lv >= 3, "counter_weapons": lv >= 4, "feint_chance": 0.1 }
+
+
+func _get_region_cfg(biome_id: String) -> Dictionary:
+	var regs_raw: Variant = _regions_master_cfg.get("regions", [])
+	if regs_raw is Array:
+		for r in regs_raw as Array:
+			if r is Dictionary and str((r as Dictionary).get("id", "")) == biome_id:
+				return r as Dictionary
+	return { "id": biome_id, "name": biome_id.capitalize(), "faction": "Frontier", "unlock_unit": "forest_ranger", "unlock_reward": "Titan Salvage" }
+
+
+func _sync_ai_and_stage_from_mission(m_idx: int) -> void:
+	_campaign_mission_index = clampi(m_idx, 1, 24)
+	_current_ai_level = clampi(_campaign_mission_index, 1, 10)
+	var st: Dictionary = _get_current_difficulty_stage()
+	_current_stage_id = str(st.get("id", "easy"))
+	var reg: Dictionary = _get_region_cfg(_active_biome_id)
+	_active_faction_name = str(reg.get("faction", "Timber Wardens"))
+
+
+func _find_campaign_mission_by_index(target_idx: int) -> Dictionary:
+	var chs_raw: Variant = _missions_master_cfg.get("chapters", [])
+	if chs_raw is Array:
+		for ch in chs_raw as Array:
+			if not (ch is Dictionary):
+				continue
+			var ch_d: Dictionary = ch as Dictionary
+			var ms_raw: Variant = ch_d.get("missions", [])
+			if ms_raw is Array:
+				for m in ms_raw as Array:
+					if m is Dictionary and int((m as Dictionary).get("index", 0)) == target_idx:
+						var copy: Dictionary = (m as Dictionary).duplicate(true)
+						copy["chapter"] = int(ch_d.get("chapter", 1))
+						copy["biome"] = str(ch_d.get("biome", "timber_forest"))
+						copy["sector_index"] = int(ch_d.get("sector_index", 0))
+						copy["chapter_title"] = str(ch_d.get("title", "Chapter"))
+						copy["chapter_story"] = str(ch_d.get("chapters_story", ""))
+						return copy
+	return {}
+
+
+func _open_step4_hub_modal(default_tab: String = "campaign") -> void:
+	if _step4_modal_overlay == null:
+		return
+	_step4_modal_overlay.visible = true
+	_populate_step4_hub_tab(default_tab)
+
+
+func _populate_step4_hub_tab(tab_id: String) -> void:
+	for k in _step4_tab_buttons.keys():
+		var b: Variant = _step4_tab_buttons[k]
+		if b is Button and is_instance_valid(b):
+			(b as Button).set_pressed_no_signal(str(k) == tab_id)
+	if _step4_tab_body == null:
+		return
+	for ch in _step4_tab_body.get_children():
+		ch.queue_free()
+
+	if tab_id == "campaign":
+		var stage_info: Dictionary = _get_current_difficulty_stage()
+		var hdr := Label.new()
+		hdr.text = "Active: Mission %d • %s • AI Lv %d • Faction: %s • Full Carry-Over Active" % [
+			_campaign_mission_index,
+			str(stage_info.get("label", "Easy")),
+			_current_ai_level,
+			_active_faction_name,
+		]
+		hdr.add_theme_font_size_override("font_size", 14)
+		hdr.add_theme_color_override("font_color", Color("#F4EFE6"))
+		_step4_tab_body.add_child(hdr)
+
+		var chs_raw: Variant = _missions_master_cfg.get("chapters", [])
+		if chs_raw is Array:
+			for ch in chs_raw as Array:
+				if not (ch is Dictionary):
+					continue
+				var ch_d: Dictionary = ch as Dictionary
+				var ch_lbl := Label.new()
+				ch_lbl.text = "%s — %s" % [str(ch_d.get("title", "")), str(ch_d.get("chapters_story", ""))]
+				ch_lbl.add_theme_font_size_override("font_size", 14)
+				ch_lbl.add_theme_color_override("font_color", Color("#C88A6B"))
+				ch_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+				_step4_tab_body.add_child(ch_lbl)
+
+				var m_grid := GridContainer.new()
+				m_grid.columns = 2
+				m_grid.add_theme_constant_override("h_separation", 8)
+				m_grid.add_theme_constant_override("v_separation", 6)
+				_step4_tab_body.add_child(m_grid)
+
+				var ms_raw: Variant = ch_d.get("missions", [])
+				if ms_raw is Array:
+					for m in ms_raw as Array:
+						if not (m is Dictionary):
+							continue
+						var m_copy: Dictionary = (m as Dictionary).duplicate(true)
+						m_copy["chapter"] = int(ch_d.get("chapter", 1))
+						m_copy["biome"] = str(ch_d.get("biome", "timber_forest"))
+						m_copy["sector_index"] = int(ch_d.get("sector_index", 0))
+						m_copy["chapter_title"] = str(ch_d.get("title", ""))
+						m_copy["chapter_story"] = str(ch_d.get("chapters_story", ""))
+						var m_idx: int = int(m_copy.get("index", 1))
+						var done_tag: String = " ✓" if _completed_missions.has(str(m_copy.get("id", ""))) else ""
+						var boss_tag: String = " [BOSS]" if bool(m_copy.get("boss", false)) else ""
+						var btn_txt: String = "M%d: %s%s%s\n%s • Twist: %s" % [
+							m_idx,
+							str(m_copy.get("title", "")),
+							boss_tag,
+							done_tag,
+							str(m_copy.get("template", "siege")).to_upper(),
+							str(m_copy.get("twist", "none")).replace("_", " ").capitalize(),
+						]
+						var m_btn: Button = _make_modal_action_button(btn_txt, 415, 54)
+						m_btn.add_theme_font_size_override("font_size", 12)
+						m_btn.pressed.connect(func() -> void:
+							_step4_modal_overlay.visible = false
+							_request_start_campaign_mission(m_copy)
+						)
+						m_grid.add_child(m_btn)
+
+	elif tab_id == "arena":
+		var diff_row := HBoxContainer.new()
+		diff_row.add_theme_constant_override("separation", 10)
+		_step4_tab_body.add_child(diff_row)
+
+		var d_lbl := Label.new()
+		d_lbl.text = "Boss Arena Difficulty Multiplier: %.2fx" % _arena_difficulty_mult
+		d_lbl.add_theme_font_size_override("font_size", 15)
+		d_lbl.add_theme_color_override("font_color", Color("#F4EFE6"))
+		diff_row.add_child(d_lbl)
+
+		var slider := HSlider.new()
+		slider.min_value = 0.75
+		slider.max_value = 2.50
+		slider.step = 0.25
+		slider.value = _arena_difficulty_mult
+		slider.custom_minimum_size = Vector2(260, 28)
+		slider.value_changed.connect(func(v: float) -> void:
+			_arena_difficulty_mult = v
+			d_lbl.text = "Boss Arena Difficulty Multiplier: %.2fx" % _arena_difficulty_mult
+		)
+		diff_row.add_child(slider)
+
+		var b_defs_raw: Variant = _missions_master_cfg.get("boss_definitions", {})
+		if b_defs_raw is Dictionary:
+			for bk in (b_defs_raw as Dictionary).keys():
+				var bd: Dictionary = (b_defs_raw as Dictionary)[bk] as Dictionary
+				var beaten_tag: String = " [BEATEN]" if _beaten_bosses.has(str(bk)) else " [CHALLENGE]"
+				var b_row := HBoxContainer.new()
+				b_row.add_theme_constant_override("separation", 10)
+				_step4_tab_body.add_child(b_row)
+
+				var info := Label.new()
+				info.text = "%s%s — Move: %s\nCounter: %s" % [
+					str(bd.get("name", bk)),
+					beaten_tag,
+					str(bd.get("signature_move", "")),
+					str(bd.get("counter_hint", "")),
+				]
+				info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+				info.add_theme_font_size_override("font_size", 13)
+				info.add_theme_color_override("font_color", Color("#F4EFE6"))
+				b_row.add_child(info)
+
+				var cap_bk: String = str(bk)
+				var f_btn: Button = _make_modal_action_button("Fight Boss", 132, 44)
+				f_btn.pressed.connect(func() -> void:
+					_step4_modal_overlay.visible = false
+					_pending_boss_mission.clear()
+					_pending_arena_boss_id = cap_bk
+					_show_boss_save_prompt("Boss Arena: %s (%.2fx Difficulty)" % [str(bd.get("name", cap_bk)), _arena_difficulty_mult])
+				)
+				b_row.add_child(f_btn)
+
+	elif tab_id == "heroes":
+		# Lyra Bond Meter & Bonus Ability (Section 9)
+		var lyra_hdr := Label.new()
+		lyra_hdr.text = "LYRA BOND METER: %d / 100  (Ability unlocks at 60 Bond)" % _lyra_bond
+		lyra_hdr.add_theme_font_size_override("font_size", 15)
+		lyra_hdr.add_theme_color_override("font_color", Color("#5CCCE8"))
+		_step4_tab_body.add_child(lyra_hdr)
+
+		var lyra_row := HBoxContainer.new()
+		lyra_row.add_theme_constant_override("separation", 8)
+		_step4_tab_body.add_child(lyra_row)
+
+		var talk_btn: Button = _make_modal_action_button("Consult Lyra (+8 Bond)", 196, 36)
+		talk_btn.pressed.connect(func() -> void:
+			_lyra_bond = mini(100, _lyra_bond + 8)
+			_show_status_alert("Lyra Bond rose to %d/100!" % _lyra_bond)
+			_populate_step4_hub_tab("heroes")
+		)
+		lyra_row.add_child(talk_btn)
+
+		var ability_btn: Button = _make_modal_action_button("Lyra Tactical Overdrive (60+ Bond)", 260, 36)
+		ability_btn.disabled = (_lyra_bond < 60 or _lyra_ability_cooldown > 0.0)
+		ability_btn.pressed.connect(func() -> void:
+			_lyra_ability_cooldown = 40.0
+			_titan_chassis.repair_titan_parts(true)
+			_titan_chassis.morale = minf(_titan_chassis.max_morale, _titan_chassis.morale + 18.0)
+			_titan_chassis.award_salvage(25.0, 0, 0)
+			_combat_vfx.spawn_banner_callout(_titan_chassis.global_position + Vector2(0.0, -90.0), "LYRA OVERDRIVE!", Color("#5CCCE8"))
+			_show_status_alert("Lyra's Tactical Overdrive: Hull Repaired, +25 Coal & +18 Morale!")
+			_step4_modal_overlay.visible = false
+		)
+		lyra_row.add_child(ability_btn)
+
+		var scenes_raw: Variant = _missions_master_cfg.get("lyra_bond_scenes", [])
+		if scenes_raw is Array:
+			for sc in scenes_raw as Array:
+				if sc is Dictionary and _lyra_bond >= int((sc as Dictionary).get("threshold", 25)):
+					var sc_lbl := Label.new()
+					sc_lbl.text = "• %s: %s" % [str((sc as Dictionary).get("title", "")), str((sc as Dictionary).get("text", ""))]
+					sc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+					sc_lbl.add_theme_font_size_override("font_size", 12)
+					sc_lbl.add_theme_color_override("font_color", Color("#F4EFE6", 0.9))
+					_step4_tab_body.add_child(sc_lbl)
+
+		# Regional Soldiers Unlock & One-Tap Recruit
+		var reg_hdr := Label.new()
+		reg_hdr.text = "REGIONAL SOLDIERS (Unlocked by Conquering Biomes)"
+		reg_hdr.add_theme_font_size_override("font_size", 15)
+		reg_hdr.add_theme_color_override("font_color", Color("#C88A6B"))
+		_step4_tab_body.add_child(reg_hdr)
+
+		var reg_grid := GridContainer.new()
+		reg_grid.columns = 2
+		reg_grid.add_theme_constant_override("h_separation", 8)
+		reg_grid.add_theme_constant_override("v_separation", 6)
+		_step4_tab_body.add_child(reg_grid)
+
+		var regs_raw: Variant = _regions_master_cfg.get("regions", [])
+		if regs_raw is Array:
+			for r in regs_raw as Array:
+				if not (r is Dictionary):
+					continue
+				var rd: Dictionary = r as Dictionary
+				var rid: String = str(rd.get("id", ""))
+				var u_id: String = str(rd.get("unlock_unit", "forest_ranger"))
+				var unlocked: bool = _unlocked_regions.has(rid) or _sandbox_mode
+				var rbtn: Button = _make_modal_action_button(
+					"%s (%s)%s" % [u_id.replace("_", " ").capitalize(), str(rd.get("name", "")), "" if unlocked else " [LOCKED]"],
+					400,
+					38
+				)
+				rbtn.disabled = not unlocked
+				rbtn.pressed.connect(func() -> void:
+					if _player_units.size() >= _titan_chassis.max_squad_cap:
+						_show_status_alert("Squad cap reached!")
+						return
+					_spawn_player_unit_free(u_id)
+					_show_status_alert("Recruited Regional %s!" % u_id.replace("_", " ").capitalize())
+					_update_squad_dock_labels()
+				)
+				reg_grid.add_child(rbtn)
+
+		# Named Heroes Roster
+		var h_hdr := Label.new()
+		h_hdr.text = "NAMED HEROES (%d Active — Hard: Wounds, Hardcore M15+: Permadeath)" % _named_heroes.size()
+		h_hdr.add_theme_font_size_override("font_size", 15)
+		h_hdr.add_theme_color_override("font_color", Color("#C88A6B"))
+		_step4_tab_body.add_child(h_hdr)
+		if _named_heroes.is_empty():
+			var empty_h := Label.new()
+			empty_h.text = "Get 4 kills with any soldier to promote them into a persistent Named Hero!"
+			empty_h.add_theme_font_size_override("font_size", 13)
+			empty_h.add_theme_color_override("font_color", Color("#F4EFE6", 0.78))
+			_step4_tab_body.add_child(empty_h)
+		else:
+			for h in _named_heroes:
+				var w_tag: String = " [WOUNDED]" if bool(h.get("wounded", false)) else " [READY]"
+				var hl := Label.new()
+				hl.text = "• %s (Lv %d %s • Trait: %s • %d Kills)%s" % [
+					str(h.get("name", "Hero")),
+					int(h.get("level", 2)),
+					str(h.get("unit_type", "vanguard")).capitalize(),
+					str(h.get("trait", "iron_nerve")),
+					int(h.get("kills", 0)),
+					w_tag,
+				]
+				hl.add_theme_font_size_override("font_size", 13)
+				hl.add_theme_color_override("font_color", Color("#F4EFE6"))
+				_step4_tab_body.add_child(hl)
+
+	elif tab_id == "sandbox":
+		var sb_lbl := Label.new()
+		sb_lbl.text = "SANDBOX MODE — Free Building, Weather Testing & Set-Piece Spawners"
+		sb_lbl.add_theme_font_size_override("font_size", 15)
+		sb_lbl.add_theme_color_override("font_color", Color("#C88A6B"))
+		_step4_tab_body.add_child(sb_lbl)
+
+		var sb_toggle: Button = _make_modal_action_button("Enable Sandbox Resources & Unlock All Regions" if not _sandbox_mode else "Sandbox Active — Grant Full Stockpiles Again", 420, 42)
+		sb_toggle.pressed.connect(func() -> void:
+			_sandbox_mode = true
+			_titan_chassis.award_fortress_loot(200.0, 100, 50, 40, 10)
+			_lyra_bond = maxi(_lyra_bond, 70)
+			_show_status_alert("SANDBOX MODE: Stockpiles filled, all regions & Lyra Overdrive unlocked!")
+			_populate_step4_hub_tab("sandbox")
+		)
+		_step4_tab_body.add_child(sb_toggle)
+
+		var w_row := HBoxContainer.new()
+		w_row.add_theme_constant_override("separation", 6)
+		_step4_tab_body.add_child(w_row)
+		for w_opt in ["clear", "storm", "sandstorm", "blizzard"]:
+			var cw: String = w_opt
+			var wb: Button = _make_modal_action_button("Weather: %s" % cw.capitalize(), 145, 36)
+			wb.pressed.connect(func() -> void:
+				if _world_hazards != null:
+					_world_hazards.set_weather_override(cw, _world_hazards.is_night)
+				_show_status_alert("Weather switched to %s!" % cw.capitalize())
+			)
+			w_row.add_child(wb)
+		var dn_btn: Button = _make_modal_action_button("Toggle Day/Night", 150, 36)
+		dn_btn.pressed.connect(func() -> void:
+			if _world_hazards != null:
+				_world_hazards.set_weather_override(_world_hazards.current_weather, not _world_hazards.is_night)
+		)
+		w_row.add_child(dn_btn)
+
+		var sp_row := HBoxContainer.new()
+		sp_row.add_theme_constant_override("separation", 8)
+		_step4_tab_body.add_child(sp_row)
+		for sp_item in [
+			{ "tw": "wild_beast", "lbl": "Spawn Wild Beast" },
+			{ "tw": "avalanche", "lbl": "Trigger Avalanche" },
+			{ "tw": "superweapon_countdown", "lbl": "Spawn Superweapon" },
+			{ "tw": "ruin", "lbl": "Open Ruin Log" },
+		]:
+			var sp_tw: String = str(sp_item["tw"])
+			var spb: Button = _make_modal_action_button(str(sp_item["lbl"]), 185, 38)
+			spb.pressed.connect(func() -> void:
+				_step4_modal_overlay.visible = false
+				if sp_tw == "ruin":
+					_open_ruin_log_modal(randi() % 3)
+				elif _world_hazards != null:
+					_world_hazards.setup_mission_environment(_active_biome_id, _active_template, sp_tw, _titan_chassis.global_position, _forest_ground.get_gateway_world_pos())
+			)
+			sp_row.add_child(spb)
+
+
+func _show_boss_save_prompt(label_text: String) -> void:
+	if _boss_prompt_overlay == null:
+		_confirm_pending_boss_launch()
+		return
+	_boss_prompt_label.text = "%s\n\nSave before this fight? Bosses have destructible Legs, Boilers, Armor Plates, Weapon Mounts, Bridge, and Heart Furnace across 3 tactical phases." % label_text
+	_boss_prompt_overlay.visible = true
+
+
+func _request_start_campaign_mission(m_entry: Dictionary) -> void:
+	if bool(m_entry.get("boss", false)):
+		_pending_boss_mission = m_entry
+		_pending_arena_boss_id = ""
+		_show_boss_save_prompt("Mission %d: %s" % [int(m_entry.get("index", 1)), str(m_entry.get("title", "Boss Fight"))])
+	else:
+		_start_campaign_mission_now(m_entry)
+
+
+func _confirm_pending_boss_launch() -> void:
+	if not _pending_arena_boss_id.is_empty():
+		var bid: String = _pending_arena_boss_id
+		_pending_arena_boss_id = ""
+		_spawn_boss_warlord(bid, _arena_difficulty_mult)
+		return
+	if not _pending_boss_mission.is_empty():
+		var m_copy: Dictionary = _pending_boss_mission.duplicate(true)
+		_pending_boss_mission.clear()
+		_start_campaign_mission_now(m_copy)
+
+
+func _start_campaign_mission_now(m_entry: Dictionary) -> void:
+	var carry: Dictionary = _serialize_campaign_carryover()
+	SaveManager.save_campaign_carryover(carry)
+
+	_active_biome_id = str(m_entry.get("biome", "timber_forest"))
+	_active_template = str(m_entry.get("template", "siege"))
+	_active_twist = str(m_entry.get("twist", "none"))
+	_ruins_discovered_count = 0
+	_sync_ai_and_stage_from_mission(int(m_entry.get("index", 1)))
+
+	var sec_idx: int = clampi(int(m_entry.get("sector_index", 0)), 0, 2)
+	var sec_cfg: Dictionary = _forest_ground.load_sector(sec_idx, _ysort_layer)
+	_bind_active_fortress()
+	_apply_sector_config(sec_cfg, false)
+
+	# Full Campaign Carry-Over into the new mission!
+	_titan_chassis.apply_campaign_carryover(carry.get("titan", {}) as Dictionary, { "coal": 55.0 if _active_twist == "low_fuel" else 100.0 }, Vector2(0.0, 0.0))
+	_clear_all_combat_units()
+	_restore_carried_soldiers(carry.get("soldiers", []) as Array)
+
+	# Clear any previous Boss
+	if _active_boss != null and is_instance_valid(_active_boss):
+		_active_boss.queue_free()
+		_active_boss = null
+
+	if _world_hazards != null:
+		_world_hazards.setup_mission_environment(
+			_active_biome_id,
+			_active_template,
+			_active_twist,
+			_titan_chassis.global_position,
+			_forest_ground.get_gateway_world_pos()
+		)
+
+	# Three-way war spawns an extra warring rival skirmisher wave immediately
+	if _active_twist == "three_way_war":
+		_show_status_alert("THREE-WAY TITAN WAR! Rival factions are clashing across %s!" % _active_biome_id.replace("_", " ").capitalize())
+
+	if bool(m_entry.get("boss", false)):
+		var b_id: String = str(m_entry.get("boss_id", "warden_canopy"))
+		var diff_scale: float = 1.0 + float(maxi(0, _campaign_mission_index - 1)) * 0.08
+		_spawn_boss_warlord(b_id, diff_scale)
+	elif _active_template == "hunt":
+		_enemy_archetype_cycle = 3 # Force Stealth Ambusher for Hunt missions!
+		_spawn_enemy_titan(Vector2(1.0, -0.25).normalized())
+	else:
+		_show_status_alert("Mission %d: %s [%s • AI Lv %d]" % [
+			_campaign_mission_index,
+			str(m_entry.get("title", "")),
+			_active_template.to_upper(),
+			_current_ai_level,
+		])
+	_camera.focus_world_position(_titan_chassis.global_position, true)
+
+
+func _spawn_boss_warlord(boss_id: String, diff_mult: float) -> void:
+	if _active_boss != null and is_instance_valid(_active_boss):
+		_active_boss.queue_free()
+		_active_boss = null
+	var defs_raw: Variant = _missions_master_cfg.get("boss_definitions", {})
+	var defs: Dictionary = defs_raw if defs_raw is Dictionary else {}
+	var b_def: Dictionary = defs.get(boss_id, {}) as Dictionary if defs.has(boss_id) else {}
+	_active_boss = BossWarlordTitan.new()
+	_ysort_layer.add_child(_active_boss)
+	_active_boss.setup_boss(b_def, diff_mult, _titan_chassis.global_position + Vector2(1450.0, -120.0))
+	_active_boss.boss_defeated.connect(_on_boss_defeated)
+	_active_boss.part_destroyed.connect(func(pk: String, bname: String) -> void:
+		_show_status_alert("Destroyed %s's %s!" % [bname, pk.replace("_", " ").to_upper()])
+	)
+	_active_boss.phase_changed.connect(func(_ph: int, _bn: String, callout: String) -> void:
+		_show_status_alert(callout)
+		_camera.add_shake(14.0)
+	)
+	_active_boss.signature_move_triggered.connect(func(bn: String, mv: String) -> void:
+		_show_status_alert("BOSS SIGNATURE: %s unleashed %s!" % [bn, mv])
+	)
+	_show_status_alert("BOSS WARLORD ARRIVED: %s — Tap any Boss Part to focus fire!" % _active_boss.boss_name)
+
+
+func _on_boss_defeated(boss_id: String, boss_name: String) -> void:
+	_beaten_bosses[boss_id] = true
+	_complete_current_campaign_mission("Defeated Warlord Boss: %s!" % boss_name)
+
+
+func _complete_current_campaign_mission(summary_line: String) -> void:
+	var m_cfg: Dictionary = _find_campaign_mission_by_index(_campaign_mission_index)
+	var m_id: String = str(m_cfg.get("id", "m%d" % _campaign_mission_index))
+	_completed_missions[m_id] = true
+
+	var c_rew: float = float(m_cfg.get("reward_coal", 60.0))
+	var s_rew: int = int(m_cfg.get("reward_steel", 12))
+	var r_rew: int = int(m_cfg.get("reward_relics", 2))
+	_titan_chassis.award_fortress_loot(c_rew, 20, 8, s_rew, r_rew)
+	_lyra_bond = mini(100, _lyra_bond + 12)
+
+	# Unlock regional unit & biome reward
+	_unlocked_regions[_active_biome_id] = true
+	var reg: Dictionary = _get_region_cfg(_active_biome_id)
+	var unlock_u: String = str(reg.get("unlock_unit", "forest_ranger"))
+	if not _unlocked_regional_units.has(unlock_u):
+		_unlocked_regional_units.append(unlock_u)
+
+	# Heal wounded heroes between missions
+	for h in _named_heroes:
+		h["wounded"] = false
+
+	SaveManager.save_campaign_carryover(_serialize_campaign_carryover())
+	SaveManager.save_slot(SaveManager.autosave_id, _serialize_game_state())
+
+	if _debrief_overlay != null and _debrief_body_label != null:
+		_debrief_body_label.text = "%s\n\n• Loot Earned: +%d Coal, +%d Steel, +%d Relics\n• Region Unlocked: %s (%s recruit unlocked!)\n• Lyra Bond: %d / 100 | Named Heroes: %d carried forward\n• Heart Furnace Beat: %s\n\nAll soldiers, heroes, deck buildings, weapons & upgrades carried forward!" % [
+			summary_line,
+			int(c_rew),
+			s_rew,
+			r_rew,
+			str(reg.get("name", _active_biome_id)),
+			unlock_u.replace("_", " ").capitalize(),
+			_lyra_bond,
+			_named_heroes.size(),
+			str(m_cfg.get("chapter_story", "Your Heart Furnace pulses stronger with every conquered region.")),
+		]
+		_debrief_overlay.visible = true
+	AudioManager.play_sfx("victory_fanfare")
+
+
+func _open_ruin_log_modal(ruin_idx: int) -> void:
+	if _ruin_overlay == null:
+		return
+	var logs_raw: Variant = _missions_master_cfg.get("ruin_logs", [])
+	if not (logs_raw is Array) or (logs_raw as Array).is_empty():
+		return
+	var logs: Array = logs_raw as Array
+	var entry: Dictionary = logs[ruin_idx % logs.size()] as Dictionary
+	_ruin_title_label.text = str(entry.get("title", "Ancient Ruin Log"))
+	_ruin_text_label.text = str(entry.get("text", ""))
+	for ch in _ruin_choices_box.get_children():
+		ch.queue_free()
+	var choices_raw: Variant = entry.get("choices", [])
+	if choices_raw is Array:
+		for c in choices_raw as Array:
+			if not (c is Dictionary):
+				continue
+			var cd: Dictionary = c as Dictionary
+			var btn: Button = _make_modal_action_button(str(cd.get("label", "Inspect")), 520, 40)
+			btn.pressed.connect(func() -> void:
+				_ruin_overlay.visible = false
+				_ruins_discovered_count += 1
+				_titan_chassis.award_fortress_loot(float(cd.get("coal", 20)), 0, 0, int(cd.get("steel", 0)), int(cd.get("relics", 1)))
+				_lyra_bond = mini(100, _lyra_bond + int(cd.get("bond", 8)))
+				_show_status_alert("Ruin Fragment logged! Lyra Bond: %d/100" % _lyra_bond)
+				if _active_template == "mystery" and _ruins_discovered_count >= 2:
+					_complete_current_campaign_mission("Recovered 2 Ancient Memory Fragments!")
+			)
+			_ruin_choices_box.add_child(btn)
+	_ruin_overlay.visible = true
+
+
+func _handle_named_hero_fallen(hero_name: String) -> void:
+	var st: Dictionary = _get_current_difficulty_stage()
+	var permadeath: bool = bool(st.get("hero_permadeath", false))
+	var wounds: bool = bool(st.get("hero_can_be_wounded", false))
+	for i in range(_named_heroes.size() - 1, -1, -1):
+		var h: Dictionary = _named_heroes[i]
+		if str(h.get("name", "")) == hero_name:
+			if permadeath:
+				_named_heroes.remove_at(i)
+				_show_status_alert("HARDCORE LOSS: Hero %s fell permanently in battle!" % hero_name)
+			elif wounds:
+				h["wounded"] = true
+				_show_status_alert("HERO WOUNDED: %s was pulled back to recover!" % hero_name)
+			break
+
+
+func _tick_step4_world_and_boss(delta: float) -> void:
+	if _lyra_ability_cooldown > 0.0:
+		_lyra_ability_cooldown = maxf(0.0, _lyra_ability_cooldown - delta)
+
+	if _world_hazards != null and is_instance_valid(_world_hazards):
+		_world_hazards.tick_hazards(delta, _titan_chassis, _player_units, _enemy_units, _combat_vfx)
+		if _weather_overlay != null and is_instance_valid(_weather_overlay):
+			_weather_overlay.sync_weather(_world_hazards.current_weather, _world_hazards.is_night, _world_hazards._lightning_flash, delta)
+		if _step4_weather_label != null and is_instance_valid(_step4_weather_label):
+			_step4_weather_label.text = "AI %d • %s" % [_current_ai_level, _world_hazards.get_weather_status_text()]
+
+	# Tick Multi-Part Boss Warlord Titan & let player Cannons/Turrets/Squads/Ram damage its targeted part!
+	if _active_boss != null and is_instance_valid(_active_boss) and not _active_boss.is_dead:
+		_active_boss.tick_boss(delta, _titan_chassis, _siege_assault_mgr, _combat_vfx)
+		_boss_damage_tick -= delta
+		if _boss_damage_tick <= 0.0:
+			_boss_damage_tick = 1.0
+			var dist: float = _titan_chassis.global_position.distance_to(_active_boss.global_position)
+			var surge_m: float = _titan_chassis.get_heart_surge_damage_mult()
+			if _titan_chassis.is_main_cannon_manned() and dist <= 1550.0:
+				var c_dmg: int = int(round(56.0 * surge_m * (1.0 + _kill_streak_dmg_bonus)))
+				_active_boss.take_part_damage(c_dmg, "", _combat_vfx)
+				_combat_vfx.spawn_artillery_shell(_titan_chassis.get_main_cannon_world_pos(), _active_boss.get_part_world_pos(_active_boss.targeted_part), Color("#F4EFE6"), 115.0)
+			for bldg in _titan_chassis._placed_buildings:
+				if is_instance_valid(bldg) and bldg.is_turret and not bldg.is_disabled:
+					if bldg.global_position.distance_to(_active_boss.global_position) <= bldg.turret_range_px + 240.0:
+						var mult: float = 1.5 if bldg.building_id == "ballistae" else 1.0
+						_active_boss.take_part_damage(int(round(float(bldg.turret_damage) * mult * surge_m)), "", _combat_vfx)
+			for pu in _player_units:
+				if is_instance_valid(pu) and not pu.is_dead and pu.global_position.distance_to(_active_boss.global_position) <= maxf(pu.attack_range, 280.0):
+					_active_boss.take_part_damage(maxi(14, pu.attack_damage), "", _combat_vfx)
+		if _titan_chassis.is_ram_charging and _titan_chassis.global_position.distance_to(_active_boss.global_position) <= 680.0:
+			_titan_chassis.is_ram_charging = false
+			_active_boss.take_part_damage(180, "legs", _combat_vfx)
+			_camera.add_shake(18.0)
+
+
+func _serialize_step4_state() -> Dictionary:
+	return {
+		"campaign_mission_index": _campaign_mission_index,
+		"active_biome_id": _active_biome_id,
+		"active_template": _active_template,
+		"active_twist": _active_twist,
+		"beaten_bosses": _beaten_bosses.keys(),
+		"unlocked_regions": _unlocked_regions.keys(),
+		"unlocked_regional_units": _unlocked_regional_units.duplicate(),
+		"lyra_bond": _lyra_bond,
+		"sandbox_mode": _sandbox_mode,
+	}
+
+
+func _restore_step4_state(raw: Variant) -> void:
+	if not (raw is Dictionary):
+		return
+	var d: Dictionary = raw as Dictionary
+	_campaign_mission_index = clampi(int(d.get("campaign_mission_index", 1)), 1, 24)
+	_active_biome_id = str(d.get("active_biome_id", "timber_forest"))
+	_active_template = str(d.get("active_template", "mystery"))
+	_active_twist = str(d.get("active_twist", "none"))
+	_lyra_bond = clampi(int(d.get("lyra_bond", 15)), 0, 100)
+	_sandbox_mode = bool(d.get("sandbox_mode", false))
+	_beaten_bosses.clear()
+	var bb_raw: Variant = d.get("beaten_bosses", [])
+	if bb_raw is Array:
+		for bk in bb_raw as Array:
+			_beaten_bosses[str(bk)] = true
+	_unlocked_regions = { "timber_forest": true }
+	var ur_raw: Variant = d.get("unlocked_regions", [])
+	if ur_raw is Array:
+		for rk in ur_raw as Array:
+			_unlocked_regions[str(rk)] = true
+	_unlocked_regional_units.clear()
+	var uu_raw: Variant = d.get("unlocked_regional_units", [])
+	if uu_raw is Array:
+		for uk in uu_raw as Array:
+			_unlocked_regional_units.append(str(uk))
+	_sync_ai_and_stage_from_mission(_campaign_mission_index)
+
 
 
 

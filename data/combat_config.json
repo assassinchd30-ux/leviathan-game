@@ -98,6 +98,66 @@
       "move_speed": 225.0,
       "lumber_cost": 14,
       "planks_cost": 4
+    },
+    "forest_ranger": {
+      "display_name": "Forest Ranger",
+      "role": "ranged",
+      "max_hp": 125,
+      "attack_damage": 22,
+      "furnace_damage_multiplier": 1.1,
+      "attack_range": 290.0,
+      "attack_cooldown_sec": 0.92,
+      "move_speed": 178.0,
+      "lumber_cost": 12,
+      "planks_cost": 2
+    },
+    "canyon_miner": {
+      "display_name": "Canyon Miner",
+      "role": "demolisher",
+      "max_hp": 265,
+      "attack_damage": 32,
+      "furnace_damage_multiplier": 3.4,
+      "attack_range": 62.0,
+      "attack_cooldown_sec": 1.15,
+      "move_speed": 146.0,
+      "lumber_cost": 14,
+      "planks_cost": 3
+    },
+    "peak_stormguard": {
+      "display_name": "Stormguard",
+      "role": "ranged",
+      "max_hp": 145,
+      "attack_damage": 28,
+      "furnace_damage_multiplier": 1.25,
+      "attack_range": 265.0,
+      "attack_cooldown_sec": 0.95,
+      "move_speed": 168.0,
+      "lumber_cost": 14,
+      "planks_cost": 4
+    },
+    "desert_lancer": {
+      "display_name": "Dune Lancer",
+      "role": "melee",
+      "max_hp": 185,
+      "attack_damage": 27,
+      "furnace_damage_multiplier": 1.3,
+      "attack_range": 74.0,
+      "attack_cooldown_sec": 0.80,
+      "move_speed": 218.0,
+      "lumber_cost": 14,
+      "planks_cost": 3
+    },
+    "ice_berserker": {
+      "display_name": "Ice Berserker",
+      "role": "melee",
+      "max_hp": 240,
+      "attack_damage": 33,
+      "furnace_damage_multiplier": 1.45,
+      "attack_range": 58.0,
+      "attack_cooldown_sec": 0.82,
+      "move_speed": 186.0,
+      "lumber_cost": 16,
+      "planks_cost": 4
     }
   },
   "colors": {

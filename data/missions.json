@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "carry_over_enabled": true,
   "carry_over_fields": [
     "soldiers",
@@ -10,7 +10,10 @@
     "titan_tier",
     "furnace_tier",
     "workers",
-    "stockpiles"
+    "stockpiles",
+    "lyra_bond",
+    "unlocked_regions",
+    "beaten_bosses"
   ],
   "templates": ["siege", "survival", "hunt", "race", "escort", "mystery", "boss"],
   "twists": ["none", "storm", "night", "low_fuel", "traitor_on_deck", "three_way_war", "avalanche", "wild_beast", "superweapon_countdown"],
@@ -18,62 +21,176 @@
     {
       "chapter": 1,
       "biome": "timber_forest",
+      "sector_index": 0,
       "title": "Chapter I — Timber Forest",
+      "chapters_story": "The Heart Furnace hums awake beneath the pine canopy as Timber Warden scouts close in.",
       "missions": [
-        { "id": "mission_1", "index": 1, "title": "First Smoke & Timber", "template": "mystery", "twist": "none", "boss": false },
-        { "id": "mission_2", "index": 2, "title": "Walls of Iron", "template": "survival", "twist": "night", "boss": false },
-        { "id": "mission_3", "index": 3, "title": "Siege of Timber Keep", "template": "siege", "twist": "storm", "boss": false },
-        { "id": "ch1_boss", "index": 4, "title": "Warden of the Canopy", "template": "boss", "twist": "none", "boss": true }
+        { "id": "m1_timber", "index": 1, "title": "First Smoke & Timber", "template": "mystery", "twist": "none", "boss": false, "target_goal": "Explore 2 Ruins or breach Keep", "reward_coal": 40, "reward_steel": 6, "reward_relics": 1 },
+        { "id": "m2_walls", "index": 2, "title": "Walls of Iron", "template": "survival", "twist": "night", "boss": false, "target_goal": "Survive night raiders & hold deck", "reward_coal": 45, "reward_steel": 8, "reward_relics": 1 },
+        { "id": "m3_keep", "index": 3, "title": "Siege of Timber Keep", "template": "siege", "twist": "storm", "boss": false, "target_goal": "Breach Timber Keep Gate", "reward_coal": 55, "reward_steel": 10, "reward_relics": 2 },
+        { "id": "m4_boss_canopy", "index": 4, "title": "Warden of the Canopy", "template": "boss", "twist": "none", "boss": true, "boss_id": "warden_canopy", "target_goal": "Destroy Boss Heart Furnace", "reward_coal": 75, "reward_steel": 16, "reward_relics": 3 }
       ]
     },
     {
       "chapter": 2,
       "biome": "cinder_ridge",
+      "sector_index": 1,
       "title": "Chapter II — Cinder Ridge",
+      "chapters_story": "Ash vents hiss across volcanic ridges while the Cinder Guild covets your living core.",
       "missions": [
-        { "id": "mission_4", "index": 5, "title": "Bastion of Ash", "template": "siege", "twist": "low_fuel", "boss": false },
-        { "id": "ch2_m2", "index": 6, "title": "Cinder Convoy", "template": "escort", "twist": "storm", "boss": false },
-        { "id": "ch2_m3", "index": 7, "title": "Stalker in the Smoke", "template": "hunt", "twist": "night", "boss": false },
-        { "id": "ch2_boss", "index": 8, "title": "The Kiln Dreadnought", "template": "boss", "twist": "avalanche", "boss": true }
+        { "id": "m5_bastion", "index": 5, "title": "Bastion of Ash", "template": "siege", "twist": "low_fuel", "boss": false, "target_goal": "Crack Obsidian Bastion", "reward_coal": 65, "reward_steel": 12, "reward_relics": 2 },
+        { "id": "m6_convoy", "index": 6, "title": "Cinder Convoy", "template": "escort", "twist": "storm", "boss": false, "target_goal": "Escort Supply Convoy to Gateway", "reward_coal": 60, "reward_steel": 14, "reward_relics": 2 },
+        { "id": "m7_stalker", "index": 7, "title": "Stalker in the Smoke", "template": "hunt", "twist": "night", "boss": false, "target_goal": "Spot & destroy Stealth Titan", "reward_coal": 70, "reward_steel": 15, "reward_relics": 2 },
+        { "id": "m8_boss_kiln", "index": 8, "title": "The Kiln Dreadnought", "template": "boss", "twist": "avalanche", "boss": true, "boss_id": "kiln_dreadnought", "target_goal": "Defeat The Kiln Dreadnought", "reward_coal": 90, "reward_steel": 20, "reward_relics": 3 }
       ]
     },
     {
       "chapter": 3,
       "biome": "iron_wastes",
+      "sector_index": 2,
       "title": "Chapter III — Iron Wastes",
+      "chapters_story": "Ancient smelter canyons echo with steel war-horns as Ironclad Clans clash in three-way wars.",
       "missions": [
-        { "id": "mission_5", "index": 9, "title": "The Iron Crown", "template": "siege", "twist": "three_way_war", "boss": false },
-        { "id": "ch3_m2", "index": 10, "title": "Canyon Sprint", "template": "race", "twist": "avalanche", "boss": false },
-        { "id": "ch3_m3", "index": 11, "title": "Ten Days of Rust", "template": "survival", "twist": "traitor_on_deck", "boss": false },
-        { "id": "ch3_boss", "index": 12, "title": "Iron Thane Colossus", "template": "boss", "twist": "superweapon_countdown", "boss": true }
+        { "id": "m9_crown", "index": 9, "title": "The Iron Crown", "template": "siege", "twist": "three_way_war", "boss": false, "target_goal": "Topple the Iron Citadel", "reward_coal": 80, "reward_steel": 18, "reward_relics": 2 },
+        { "id": "m10_sprint", "index": 10, "title": "Canyon Sprint", "template": "race", "twist": "avalanche", "boss": false, "target_goal": "Reach Sector Gateway before countdown", "reward_coal": 85, "reward_steel": 18, "reward_relics": 2 },
+        { "id": "m11_rust", "index": 11, "title": "Ten Days of Rust", "template": "survival", "twist": "traitor_on_deck", "boss": false, "target_goal": "Endure waves & purge deck traitor", "reward_coal": 90, "reward_steel": 20, "reward_relics": 3 },
+        { "id": "m12_boss_thane", "index": 12, "title": "Iron Thane Colossus", "template": "boss", "twist": "superweapon_countdown", "boss": true, "boss_id": "iron_colossus", "target_goal": "Destroy Iron Thane Colossus", "reward_coal": 110, "reward_steel": 26, "reward_relics": 4 }
       ]
     },
     {
       "chapter": 4,
       "biome": "silver_peaks",
+      "sector_index": 2,
       "title": "Chapter IV — Silver Peaks",
+      "chapters_story": "Storm-Glass lightning arcs across alpine bridges as Storm-Spire gliders dive from the clouds.",
       "missions": [
-        { "id": "ch4_m1", "index": 13, "title": "High-Altitude Raid", "template": "hunt", "twist": "storm", "boss": false },
-        { "id": "ch4_boss", "index": 14, "title": "Storm-Spire Archon", "template": "boss", "twist": "storm", "boss": true }
+        { "id": "m13_raid", "index": 13, "title": "High-Altitude Raid", "template": "hunt", "twist": "storm", "boss": false, "target_goal": "Hunt the Storm-Spire Stalker", "reward_coal": 95, "reward_steel": 22, "reward_relics": 3 },
+        { "id": "m14_ruins", "index": 14, "title": "Spire Reliquary", "template": "mystery", "twist": "avalanche", "boss": false, "target_goal": "Recover 2 Peak Memory Fragments", "reward_coal": 100, "reward_steel": 24, "reward_relics": 3 },
+        { "id": "m15_escort", "index": 15, "title": "Thunder Ridge Convoy", "template": "escort", "twist": "three_way_war", "boss": false, "target_goal": "Guard Convoy across Silver Peaks", "reward_coal": 105, "reward_steel": 25, "reward_relics": 3 },
+        { "id": "m16_boss_archon", "index": 16, "title": "Storm-Spire Archon", "template": "boss", "twist": "storm", "boss": true, "boss_id": "storm_archon", "target_goal": "Shatter Storm-Spire Archon", "reward_coal": 130, "reward_steel": 30, "reward_relics": 4 }
       ]
     },
     {
       "chapter": 5,
       "biome": "ash_desert",
+      "sector_index": 1,
       "title": "Chapter V — Ash Desert",
+      "chapters_story": "Blinding sandstorms swallow whole Titans while Sun-Dune skiffs circle over buried engines.",
       "missions": [
-        { "id": "ch5_m1", "index": 15, "title": "Dune Mirage", "template": "race", "twist": "low_fuel", "boss": false },
-        { "id": "ch5_boss", "index": 16, "title": "Sun-Dune Sovereign", "template": "boss", "twist": "wild_beast", "boss": true }
+        { "id": "m17_mirage", "index": 17, "title": "Dune Mirage", "template": "race", "twist": "low_fuel", "boss": false, "target_goal": "Cross Ash Desert before storm collapses", "reward_coal": 110, "reward_steel": 26, "reward_relics": 3 },
+        { "id": "m18_beast", "index": 18, "title": "Sand Leviathan", "template": "hunt", "twist": "wild_beast", "boss": false, "target_goal": "Slay the Giant Sand Beast", "reward_coal": 115, "reward_steel": 28, "reward_relics": 4 },
+        { "id": "m19_oasis", "index": 19, "title": "Siege of Sun-Citadel", "template": "siege", "twist": "traitor_on_deck", "boss": false, "target_goal": "Conquer Sun-Dune Fortress", "reward_coal": 120, "reward_steel": 30, "reward_relics": 4 },
+        { "id": "m20_boss_sun", "index": 20, "title": "Sun-Dune Sovereign", "template": "boss", "twist": "wild_beast", "boss": true, "boss_id": "sun_sovereign", "target_goal": "Topple Sun-Dune Sovereign", "reward_coal": 145, "reward_steel": 35, "reward_relics": 5 }
       ]
     },
     {
       "chapter": 6,
       "biome": "glacial_ridge",
+      "sector_index": 2,
       "title": "Chapter VI — Glacial Ridge",
+      "chapters_story": "At the frozen crown of the world, your Heart Furnace remembers its true origin.",
       "missions": [
-        { "id": "ch6_m1", "index": 17, "title": "Whiteout Ambush", "template": "survival", "twist": "night", "boss": false },
-        { "id": "ch6_boss", "index": 18, "title": "Heart of the Frost", "template": "boss", "twist": "superweapon_countdown", "boss": true }
+        { "id": "m21_whiteout", "index": 21, "title": "Whiteout Ambush", "template": "survival", "twist": "night", "boss": false, "target_goal": "Hold deck through blizzard ambush", "reward_coal": 125, "reward_steel": 30, "reward_relics": 4 },
+        { "id": "m22_glacier", "index": 22, "title": "Frozen Vaults", "template": "mystery", "twist": "three_way_war", "boss": false, "target_goal": "Unlock the First Furnace Vault", "reward_coal": 135, "reward_steel": 32, "reward_relics": 4 },
+        { "id": "m23_break", "index": 23, "title": "Icebreaker Advance", "template": "siege", "twist": "avalanche", "boss": false, "target_goal": "Break Frost-Fjord Outer Citadel", "reward_coal": 140, "reward_steel": 36, "reward_relics": 5 },
+        { "id": "m24_boss_frost", "index": 24, "title": "Heart of the Frost", "template": "boss", "twist": "superweapon_countdown", "boss": true, "boss_id": "heart_frost", "target_goal": "Defeat Heart of the Frost", "reward_coal": 200, "reward_steel": 50, "reward_relics": 8 }
       ]
     }
+  ],
+  "boss_definitions": {
+    "warden_canopy": {
+      "id": "warden_canopy",
+      "name": "Warden of the Canopy",
+      "biome": "timber_forest",
+      "signature_move": "Fire-Arrow Barrage",
+      "counter_hint": "Break Weapon Mounts or use Flak/Shields to blunt volleys.",
+      "base_speed": 115.0,
+      "parts": { "legs": 520, "boilers": 460, "armor_plates": 580, "weapon_mounts": 440, "bridge": 400, "heart_furnace": 1150 },
+      "accent": "#6E8B64"
+    },
+    "kiln_dreadnought": {
+      "id": "kiln_dreadnought",
+      "name": "The Kiln Dreadnought",
+      "biome": "cinder_ridge",
+      "signature_move": "Magma Slag Nova",
+      "counter_hint": "Target Boilers first to cut Magma Nova damage nearly in half!",
+      "base_speed": 98.0,
+      "parts": { "legs": 680, "boilers": 620, "armor_plates": 780, "weapon_mounts": 580, "bridge": 520, "heart_furnace": 1550 },
+      "accent": "#E07A48"
+    },
+    "iron_colossus": {
+      "id": "iron_colossus",
+      "name": "Iron Thane Colossus",
+      "biome": "iron_wastes",
+      "signature_move": "Seismic Ram Charge",
+      "counter_hint": "Cripple Legs and install Spiked Armor to stop its Seismic Ram!",
+      "base_speed": 106.0,
+      "parts": { "legs": 860, "boilers": 760, "armor_plates": 980, "weapon_mounts": 720, "bridge": 650, "heart_furnace": 1950 },
+      "accent": "#9BA8B8"
+    },
+    "storm_archon": {
+      "id": "storm_archon",
+      "name": "Storm-Spire Archon",
+      "biome": "silver_peaks",
+      "signature_move": "Storm-Glass Arc Strike",
+      "counter_hint": "Deploy Flak Batteries & smash Bridge to disrupt lightning arcs!",
+      "base_speed": 124.0,
+      "parts": { "legs": 940, "boilers": 880, "armor_plates": 920, "weapon_mounts": 860, "bridge": 760, "heart_furnace": 2250 },
+      "accent": "#5CCCE8"
+    },
+    "sun_sovereign": {
+      "id": "sun_sovereign",
+      "name": "Sun-Dune Sovereign",
+      "biome": "ash_desert",
+      "signature_move": "Solar Beam Sweep",
+      "counter_hint": "Use Sky-Drifter Flare Blind & crack Armor Plates to expose the core!",
+      "base_speed": 118.0,
+      "parts": { "legs": 1080, "boilers": 980, "armor_plates": 1160, "weapon_mounts": 960, "bridge": 840, "heart_furnace": 2600 },
+      "accent": "#D4A36A"
+    },
+    "heart_frost": {
+      "id": "heart_frost",
+      "name": "Heart of the Frost",
+      "biome": "glacial_ridge",
+      "signature_move": "Absolute Zero Surge",
+      "counter_hint": "Ignite Heart Surge during Phase III and shatter its Boilers & Plates!",
+      "base_speed": 112.0,
+      "parts": { "legs": 1300, "boilers": 1200, "armor_plates": 1400, "weapon_mounts": 1150, "bridge": 1020, "heart_furnace": 3200 },
+      "accent": "#9BD5F0"
+    }
+  },
+  "ruin_logs": [
+    {
+      "id": "ruin_01",
+      "title": "Ruin Log I — The First Forge",
+      "text": "Stamped in brass beneath mossy roots: 'The Heart Furnace was never a boiler. It beats faster when its crew refuses to break.'",
+      "choices": [
+        { "label": "Harvest Ancient Coils (+45 Coal, +1 Relic)", "coal": 45, "steel": 0, "relics": 1, "bond": 6 },
+        { "label": "Study with Lyra (+12 Lyra Bond, +10 Morale)", "coal": 15, "steel": 4, "relics": 1, "bond": 12 }
+      ]
+    },
+    {
+      "id": "ruin_02",
+      "title": "Memory Fragment II — Ash Pact",
+      "text": "A cracked Storm-Glass cylinder plays a voice: 'Six nations shattered the Great Leviathan to steal its sparks. One heart survived.'",
+      "choices": [
+        { "label": "Salvage Storm-Glass (+10 Steel, +2 Relics)", "coal": 20, "steel": 10, "relics": 2, "bond": 6 },
+        { "label": "Archive Memory (+14 Lyra Bond, +1 Relic)", "coal": 30, "steel": 4, "relics": 1, "bond": 14 }
+      ]
+    },
+    {
+      "id": "ruin_03",
+      "title": "Memory Fragment III — Living Pulse",
+      "text": "As your Titan nears the vault, your own Heart Furnace pulses in exact rhythm with the ruins — answering an older call.",
+      "choices": [
+        { "label": "Absorb Core Resonance (+60 Coal, +12 Steel)", "coal": 60, "steel": 12, "relics": 2, "bond": 8 },
+        { "label": "Share Vision with Crew (+15 Lyra Bond, +2 Relics)", "coal": 25, "steel": 6, "relics": 2, "bond": 15 }
+      ]
+    }
+  ],
+  "lyra_bond_scenes": [
+    { "threshold": 25, "title": "Lyra Scene I — Goggles & Soot", "text": "Lyra wipes ash from her brass goggles: 'Every captain before you treated the Titan like iron. You listen when it groans.'" },
+    { "threshold": 60, "title": "Lyra Scene II — Resonance Sync (ABILITY UNLOCKED!)", "text": "Lyra locks her compass into the bridge rail: 'Our bond is locked. Call Lyra's Tactical Overdrive anytime for an instant morale, speed & repair surge!'" },
+    { "threshold": 90, "title": "Lyra Scene III — Heart of the Leviathan", "text": "The molten runes glow warm rose-gold across the bridge. Lyra smiles: 'Whatever waits at Glacial Ridge, we face it together.'" }
   ]
 }
