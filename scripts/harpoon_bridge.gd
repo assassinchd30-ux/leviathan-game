@@ -273,21 +273,23 @@ func _draw() -> void:
 		draw_circle(start_pt, 8.0, active_barb_col)
 		draw_arc(start_pt, 8.0, 0.0, TAU, 14, active_cable_col, 1.5, true)
 
-		# Barbed harpoon spearhead
-		var barb_back: Vector2 = tip_pt - launch_dir * 24.0
-		var barb := PackedVector2Array([
-			tip_pt + launch_dir * 6.0,
-			barb_back + perp * 12.0,
-			barb_back + launch_dir * 5.0,
-			barb_back - perp * 12.0,
-		])
-		draw_colored_polygon(barb, active_barb_col)
-		draw_polyline(
-			PackedVector2Array([barb[0], barb[1], barb[2], barb[3], barb[0]]),
-			active_cable_col,
-			1.5,
-			true
-		)
+		# Barbed harpoon spearhead (sprite with vector fallback)
+		var spear_ang: float = launch_dir.angle()
+		if not SpriteAtlasHelper.draw_sprite_rotated(self, "harpoon_spear", tip_pt, spear_ang, 0.85, Color.WHITE):
+			var barb_back: Vector2 = tip_pt - launch_dir * 24.0
+			var barb := PackedVector2Array([
+				tip_pt + launch_dir * 6.0,
+				barb_back + perp * 12.0,
+				barb_back + launch_dir * 5.0,
+				barb_back - perp * 12.0,
+			])
+			draw_colored_polygon(barb, active_barb_col)
+			draw_polyline(
+				PackedVector2Array([barb[0], barb[1], barb[2], barb[3], barb[0]]),
+				active_cable_col,
+				1.5,
+				true
+			)
 
 	# Heavy Steel Boarding Bridge extending between the locked decks
 	if _bridge_progress > 0.01:
@@ -309,24 +311,30 @@ func _draw() -> void:
 			Color("#0B0C0E", 0.42)
 		)
 
-		# Heavy bridge steel deck surface
-		var deck_poly := PackedVector2Array([b_p0, b_p1, b_p2, b_p3])
-		draw_colored_polygon(deck_poly, _bridge_deck)
-
-		# Transverse armored deck treads
+		var bridge_tex: Texture2D = SpriteAtlasHelper.get_sprite_texture("bridge_iron_plank")
 		var cur_len: float = origin_edge.distance_to(bridge_end)
-		var tread_spacing: float = 24.0
-		var d: float = tread_spacing
-		while d < cur_len - 10.0:
-			var center_pt: Vector2 = origin_edge + launch_dir * d
-			draw_line(
-				center_pt - perp * (half_w - 8.0),
-				center_pt + perp * (half_w - 8.0),
-				_bridge_tread,
-				4.5,
-				true
-			)
-			d += tread_spacing
+		if bridge_tex != null and cur_len > 12.0:
+			draw_set_transform(origin_edge, launch_dir.angle(), Vector2.ONE)
+			draw_texture_rect(bridge_tex, Rect2(0.0, -half_w, cur_len, _bridge_width), true)
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		else:
+			# Heavy bridge steel deck surface
+			var deck_poly := PackedVector2Array([b_p0, b_p1, b_p2, b_p3])
+			draw_colored_polygon(deck_poly, _bridge_deck)
+
+			# Transverse armored deck treads
+			var tread_spacing: float = 24.0
+			var d: float = tread_spacing
+			while d < cur_len - 10.0:
+				var center_pt: Vector2 = origin_edge + launch_dir * d
+				draw_line(
+					center_pt - perp * (half_w - 8.0),
+					center_pt + perp * (half_w - 8.0),
+					_bridge_tread,
+					4.5,
+					true
+				)
+				d += tread_spacing
 
 		# Warm ivory deck outline & guide rails (crimson when enemy-initiated)
 		draw_polyline(

@@ -75,29 +75,34 @@ func _draw() -> void:
 
 	if is_destroyed:
 		# Smoldering timber rubble
-		draw_line(Vector2(-18.0, -6.0), Vector2(16.0, 8.0), Color("#3A3530"), 4.0)
-		draw_line(Vector2(-12.0, 10.0), Vector2(18.0, -8.0), Color("#2A2622"), 3.5)
-		var puff_y: float = -12.0 - absf(sin(_pulse)) * 10.0
-		draw_circle(Vector2(0.0, puff_y), 9.0, Color("#242222", 0.55))
-		draw_circle(Vector2(4.0, puff_y - 6.0), 5.0, Color("#E06A3B", 0.65))
+		if not SpriteAtlasHelper.draw_sprite(self, "smoke_plume", Vector2(0.0, -18.0), 0.78, Color(1.0, 1.0, 1.0, 0.72)):
+			draw_line(Vector2(-18.0, -6.0), Vector2(16.0, 8.0), Color("#3A3530"), 4.0)
+			draw_line(Vector2(-12.0, 10.0), Vector2(18.0, -8.0), Color("#2A2622"), 3.5)
+			var puff_y: float = -12.0 - absf(sin(_pulse)) * 10.0
+			draw_circle(Vector2(0.0, puff_y), 9.0, Color("#242222", 0.55))
+			draw_circle(Vector2(4.0, puff_y - 6.0), 5.0, Color("#E06A3B", 0.65))
 		return
 
-	var col_body: Color = Color("#F4EFE6") if _hit_flash > 0.0 else Color("#282D36")
-	# Armored supply depot shed + stacked crates
-	draw_rect(Rect2(-24.0, -32.0, 48.0, 28.0), col_body)
-	draw_rect(Rect2(-24.0, -32.0, 48.0, 28.0), Color("#F4EFE6", 0.85), false, 1.8)
-	# Pitched rose-gold canvas roof
-	var roof := PackedVector2Array([
-		Vector2(-28.0, -32.0),
-		Vector2(0.0, -48.0),
-		Vector2(28.0, -32.0),
-	])
-	draw_colored_polygon(roof, Color("#C88A6B"))
-	draw_polyline(PackedVector2Array([roof[0], roof[1], roof[2], roof[0]]), Color("#F4EFE6"), 1.6, true)
+	var post_tint: Color = Color("#FFE6CC") if _hit_flash > 0.0 else Color.WHITE
+	if not SpriteAtlasHelper.draw_sprite(self, "structure_tent", Vector2(0.0, -12.0), 0.78, post_tint):
+		var col_body: Color = Color("#F4EFE6") if _hit_flash > 0.0 else Color("#282D36")
+		# Armored supply depot shed + stacked crates
+		draw_rect(Rect2(-24.0, -32.0, 48.0, 28.0), col_body)
+		draw_rect(Rect2(-24.0, -32.0, 48.0, 28.0), Color("#F4EFE6", 0.85), false, 1.8)
+		# Pitched rose-gold canvas roof
+		var roof := PackedVector2Array([
+			Vector2(-28.0, -32.0),
+			Vector2(0.0, -48.0),
+			Vector2(28.0, -32.0),
+		])
+		draw_colored_polygon(roof, Color("#C88A6B"))
+		draw_polyline(PackedVector2Array([roof[0], roof[1], roof[2], roof[0]]), Color("#F4EFE6"), 1.6, true)
 
 	# Visible supply crates flanking the post
-	draw_rect(Rect2(-34.0, -10.0, 12.0, 10.0), Color("#9E6C48"))
-	draw_rect(Rect2(22.0, -10.0, 12.0, 10.0), Color("#8D9AAC"))
+	if not SpriteAtlasHelper.draw_sprite(self, "crate_lumber", Vector2(-28.0, -4.0), 0.48, post_tint):
+		draw_rect(Rect2(-34.0, -10.0, 12.0, 10.0), Color("#9E6C48"))
+	if not SpriteAtlasHelper.draw_sprite(self, "supply_crate", Vector2(28.0, -4.0), 0.48, post_tint):
+		draw_rect(Rect2(22.0, -10.0, 12.0, 10.0), Color("#8D9AAC"))
 
 	# Beacon flag
 	draw_line(Vector2(18.0, -38.0), Vector2(18.0, -64.0), Color("#F4EFE6"), 2.0)

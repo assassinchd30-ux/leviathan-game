@@ -904,6 +904,7 @@ func try_place_building(building_id: String, origin: Vector2i, rot_steps: int = 
 	_recalculate_logistics_and_housing()
 	_update_granary_visuals()
 	_kick_idle_buildings()
+	AudioManager.play_sfx("build_place")
 
 	return { "ok": true, "building": bldg }
 
@@ -940,6 +941,7 @@ func try_place_sponson_weapon(building_id: String, sponson_id: String) -> Dictio
 	_placed_buildings.append(bldg)
 	_refresh_building_floor_visuals()
 	_recalculate_balance()
+	AudioManager.play_sfx("build_place")
 
 	return { "ok": true, "building": bldg, "sponson_label": str(sp_cfg.get("label", sponson_id)) }
 
@@ -971,6 +973,7 @@ func _demolish_building_instance(bldg: DeckBuilding) -> Dictionary:
 	_mounted_deck.unregister_building(bldg)
 	_placed_buildings.erase(bldg)
 	bldg.queue_free()
+	AudioManager.play_sfx("build_demolish")
 
 	_recalculate_logistics_and_housing()
 
@@ -1186,7 +1189,8 @@ func upgrade_deck_building(bldg: DeckBuilding) -> Dictionary:
 	planks_changed.emit(planks)
 	steel_changed.emit(steel)
 	bldg.apply_upgrade(next_lv)
-	AudioManager.play_storage_sfx("steel")
+	AudioManager.play_sfx("build_upgrade")
+	AudioManager.play_stockpile_sfx("steel")
 	_update_granary_visuals()
 	return { "ok": true, "level": next_lv, "name": bldg.display_name }
 
@@ -1210,7 +1214,7 @@ func repair_deck_building(bldg: DeckBuilding, free_repair: bool = false) -> Dict
 	bldg.is_disabled = false
 	bldg.repair_timer = 0.0
 	bldg.queue_redraw()
-	AudioManager.play_storage_sfx("steel")
+	AudioManager.play_stockpile_sfx("repair")
 	_kick_idle_buildings()
 	return { "ok": true, "name": bldg.display_name }
 
@@ -1223,6 +1227,7 @@ func damage_titan_part(part_name: String, amount: int) -> void:
 		boilers_hp = maxi(0, boilers_hp - dmg)
 	else:
 		hull_armor_hp = maxi(0, hull_armor_hp - dmg)
+	AudioManager.play_sfx("hull_impact", 0.9)
 	titan_parts_changed.emit()
 	queue_redraw()
 
@@ -1405,6 +1410,7 @@ func trigger_heart_surge() -> Dictionary:
 	heart_surge_active = true
 	heart_surge_timer = maxf(4.0, float(hs.get("duration_sec", 8.0)))
 	heart_surge_cooldown = maxf(12.0, float(hs.get("cooldown_sec", 30.0)))
+	AudioManager.play_sfx("heart_surge")
 	AudioManager.play_sfx("anchor_slam")
 	AudioManager.play_sfx("furnace_pulse")
 	queue_redraw()
@@ -2033,46 +2039,47 @@ func spend_resource_amount(res_type: String, amount: float) -> bool:
 func add_resource_amount(res_type: String, amount: float, play_sfx: bool = true) -> void:
 	if amount <= 0.0:
 		return
+	var amt_i: int = maxi(1, int(round(amount)))
 	match res_type:
 		"coal":
 			coal = minf(max_coal, coal + amount)
 			coal_changed.emit(coal, max_coal)
 			if play_sfx:
-				AudioManager.play_storage_sfx("coal")
+				AudioManager.play_stockpile_sfx("coal", amt_i)
 			_kick_idle_buildings()
 		"lumber":
 			lumber = mini(max_lumber, lumber + int(round(amount)))
 			lumber_changed.emit(lumber)
 			if play_sfx:
-				AudioManager.play_storage_sfx("lumber")
+				AudioManager.play_stockpile_sfx("lumber", amt_i)
 			_kick_idle_buildings()
 		"planks":
 			planks = mini(max_planks, planks + int(round(amount)))
 			planks_changed.emit(planks)
 			if play_sfx:
-				AudioManager.play_storage_sfx("planks")
+				AudioManager.play_stockpile_sfx("planks", amt_i)
 		"ore":
 			ore = mini(max_ore, ore + int(round(amount)))
 			ore_changed.emit(ore)
 			if play_sfx:
-				AudioManager.play_storage_sfx("ore")
+				AudioManager.play_stockpile_sfx("ore", amt_i)
 			_kick_idle_buildings()
 		"steel":
 			steel = mini(max_steel, steel + int(round(amount)))
 			steel_changed.emit(steel)
 			if play_sfx:
-				AudioManager.play_storage_sfx("steel")
+				AudioManager.play_stockpile_sfx("steel", amt_i)
 		"relics":
 			relics += int(round(amount))
 			relics_changed.emit(relics)
 			if play_sfx:
-				AudioManager.play_storage_sfx("relics")
+				AudioManager.play_stockpile_sfx("relics", amt_i)
 		"food":
 			food = minf(max_food, food + amount)
 			_hungry_notified = false
 			_emit_crew_economy()
 			if play_sfx:
-				AudioManager.play_storage_sfx("food")
+				AudioManager.play_stockpile_sfx("food", amt_i)
 	_update_granary_visuals()
 
 
@@ -2307,15 +2314,16 @@ func award_salvage(add_coal: float, add_lumber: int, add_planks: int) -> void:
 	if add_coal > 0.0:
 		coal = minf(max_coal, coal + add_coal)
 		coal_changed.emit(coal, max_coal)
+		AudioManager.play_stockpile_sfx("coal", maxi(1, int(round(add_coal))))
 	if add_lumber > 0:
 		lumber = mini(max_lumber, lumber + add_lumber)
 		lumber_changed.emit(lumber)
-		AudioManager.play_storage_sfx("lumber")
+		AudioManager.play_stockpile_sfx("lumber", add_lumber)
 		_kick_idle_buildings()
 	if add_planks > 0:
 		planks = mini(max_planks, planks + add_planks)
 		planks_changed.emit(planks)
-		AudioManager.play_storage_sfx("planks")
+		AudioManager.play_stockpile_sfx("planks", add_planks)
 	_update_granary_visuals()
 
 
@@ -2330,10 +2338,11 @@ func award_fortress_loot(
 	if add_steel > 0:
 		steel = mini(max_steel, steel + add_steel)
 		steel_changed.emit(steel)
-		AudioManager.play_storage_sfx("steel")
+		AudioManager.play_stockpile_sfx("steel", add_steel)
 	if add_relics > 0:
 		relics += add_relics
 		relics_changed.emit(relics)
+		AudioManager.play_stockpile_sfx("relics", add_relics)
 	_update_granary_visuals()
 
 
@@ -2346,7 +2355,7 @@ func award_terrain_drops(drops: Dictionary) -> void:
 	if add_ore > 0:
 		ore = mini(max_ore, ore + add_ore)
 		ore_changed.emit(ore)
-		AudioManager.play_storage_sfx("ore")
+		AudioManager.play_stockpile_sfx("ore", add_ore)
 		_kick_idle_buildings()
 
 
@@ -2482,6 +2491,51 @@ func prepare_sector_transition(spawn_pos: Vector2) -> void:
 	if _mounted_deck != null:
 		_mounted_deck.position = _deck_base_local_pos
 
+	AudioManager.set_titan_marching(false)
+	movement_halted.emit()
+	anchor_state_changed.emit(anchor_state)
+	queue_redraw()
+
+
+func reset_transient_state() -> void:
+	is_marching = false
+	is_grappled = false
+	is_ram_charging = false
+	_ram_timer = 0.0
+	_ram_cooldown = 0.0
+	_ram_impact_cooldown = 0.0
+	_ram_hit_enemy = false
+	heart_surge_active = false
+	heart_surge_timer = 0.0
+	heart_surge_cooldown = 0.0
+	heart_overheat_timer = 0.0
+	stomp_cooldown = 0.0
+	main_cannon_cooldown = 0.0
+	main_cannon_flash = 0.0
+	main_cannon_recoil = 0.0
+	main_cannon_op_hp = main_cannon_op_max_hp
+	main_cannon_op_alive = true
+	main_cannon_op_replace_timer = 0.0
+	harpoon_op_hp = harpoon_op_max_hp
+	harpoon_op_alive = true
+	harpoon_op_replace_timer = 0.0
+	_ram_hit_fortress = false
+	_terrain_stall_timer = 0.0
+	_terrain_blocked_alert_cd = 0.0
+	_mud_trail_cooldown = 0.0
+	_walk_blend = 0.0
+	_show_harpoon_ring = false
+	target_position = position
+	anchor_state = AnchorState.RAISED
+	_anchor_progress = 0.0
+	_ramp_progress = 0.0
+	_anchor_slam_played = false
+	roaming_workers_active = false
+	for worker in _active_workers:
+		if is_instance_valid(worker):
+			worker.queue_free()
+	_active_workers.clear()
+	_pending_worker_spawns = 0
 	AudioManager.set_titan_marching(false)
 	movement_halted.emit()
 	anchor_state_changed.emit(anchor_state)
@@ -3208,12 +3262,16 @@ func tick_main_cannon(
 		enemy_fortress.take_keep_damage(final_dmg, vfx)
 
 	if vfx != null and is_instance_valid(vfx):
+		if vfx.has_method("spawn_muzzle_flash"):
+			vfx.spawn_muzzle_flash(cannon_world, main_cannon_aim_angle, 1.35)
 		vfx.spawn_artillery_shell(cannon_world, target_pos, Color("#E8864A"), float(mc_cfg.get("arc_height_px", 105.0)))
 		if target_kind == "titan":
 			vfx.spawn_damage_tick(target_pos + Vector2(0.0, -34.0), final_dmg, Color("#F4EFE6"), true)
+			if vfx.has_method("spawn_explosion"):
+				vfx.spawn_explosion(target_pos, 0.9)
 		vfx.spawn_debris_burst(target_pos, 6, Color("#E8864A"), Color("#F4EFE6"))
 
-	AudioManager.play_sfx("breacher_blast")
+	AudioManager.play_sfx("cannon_fire")
 	queue_redraw()
 	result["fired"] = true
 	result["target_pos"] = target_pos
@@ -3364,6 +3422,9 @@ func _process(delta: float) -> void:
 			AudioManager.play_sfx("leg_step")
 			var ram_feet: Array[Vector2] = get_ground_foot_world_positions(global_position, true)
 			footstep_landed.emit(ram_feet[2], ram_feet[3])
+			if _forest_ground != null:
+				_forest_ground.record_ground_decal(ram_feet[2], "foot_crater", 0.72)
+				_forest_ground.record_ground_decal(ram_feet[3], "vfx_tank_tracks", 0.76, _ram_dir.angle())
 		_walk_blend = 1.0
 		needs_redraw = true
 		if _ram_timer <= 0.0:
@@ -3449,6 +3510,11 @@ func _process(delta: float) -> void:
 				_last_step_half = step_half
 				AudioManager.play_sfx("leg_step")
 				footstep_landed.emit(cur_feet[2], cur_feet[3])
+				if _forest_ground != null:
+					var active_foot: Vector2 = cur_feet[2] if (step_half % 2 == 0) else cur_feet[3]
+					_forest_ground.record_ground_decal(active_foot, "foot_crater", 0.65)
+					if current_terrain_type != "stone_road":
+						_forest_ground.record_ground_decal(global_position + Vector2(0.0, 26.0), "vfx_tank_tracks", 0.68, _move_dir.angle())
 			_walk_blend = minf(1.0, _walk_blend + delta * 6.0)
 			needs_redraw = true
 	elif _walk_blend > 0.0:
@@ -3722,6 +3788,7 @@ func _draw() -> void:
 	var ne_hip: Vector2 = top_pt.lerp(right_pt, 0.56) + Vector2(0.0, 24.0)
 	_draw_leg(nw_hip, -1.0, false, _walk_phase)
 	_draw_leg(ne_hip, 1.0, false, _walk_phase + PI)
+	SpriteAtlasHelper.draw_sprite(self, "titan_hull", Vector2(0.0, hull_y + 18.0), 1.0, Color(1.0, 1.0, 1.0, 0.9))
 
 	# Armored hull left & right extruded flanks
 	var left_flank := PackedVector2Array([
@@ -4212,6 +4279,7 @@ func _draw_leg(hip: Vector2, side_dir: float, is_front: bool, phase: float) -> v
 	draw_polyline(PackedVector2Array([pad[0], pad[1], pad[2], pad[3], pad[0]]), _hull_outline, 1.6, true)
 	draw_circle(foot + Vector2(-20.0, 4.0), 2.5, _hull_accent)
 	draw_circle(foot + Vector2(20.0, 4.0), 2.5, _hull_accent)
+	SpriteAtlasHelper.draw_sprite(self, "titan_leg", foot + Vector2(0.0, -22.0), 0.68, Color(1.0, 1.0, 1.0, 0.92))
 
 	# Articulated hydraulic brass piston rod bridging hip to shin
 	var piston_a: Vector2 = hip.lerp(knee, 0.25) + Vector2(side_dir * 12.0, -4.0)

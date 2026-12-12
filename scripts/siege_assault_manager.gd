@@ -414,7 +414,7 @@ func tick_siege_engines(
 						vfx.spawn_banner_callout(pos, "SPIKED ARMOR!", Color("#C88A6B"))
 				var final_dmg: int = maxi(8, int(round(raw_dmg)))
 				titan.damage_titan_part("legs", final_dmg)
-				titan.damage_titan_part("hull", int(final_dmg / 2))
+				titan.damage_titan_part("hull", int(round(float(final_dmg) * 0.5)))
 				if vfx != null:
 					vfx.spawn_damage_tick(pos + Vector2(0.0, -40.0), final_dmg, Color("#D64B3A"), true)
 					vfx.spawn_debris_burst(pos, 6, Color("#E87A3E"), Color("#F4EFE6"))

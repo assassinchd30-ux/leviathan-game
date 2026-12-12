@@ -31,6 +31,20 @@ var _traitor_timer: float = 22.0
 var _anim_t: float = 0.0
 
 
+func reset_all() -> void:
+	active_twist = "none"
+	current_weather = "clear"
+	is_night = false
+	_cycle_timer = 0.0
+	_lightning_flash = 0.0
+	avalanches.clear()
+	wild_beast.clear()
+	superweapon.clear()
+	escort_convoy.clear()
+	ruin_sites.clear()
+	queue_redraw()
+
+
 func configure(weather_cfg: Dictionary) -> void:
 	_weather_cfg = weather_cfg
 	var dn_raw: Variant = weather_cfg.get("day_night", {})
@@ -240,12 +254,14 @@ func tick_hazards(
 			if titan.global_position.distance_to(ap) <= float(av["radius"]):
 				var dmg: int = int(av["damage"])
 				titan.damage_titan_part("legs", dmg)
-				titan.take_furnace_damage(int(dmg / 2))
+				titan.take_furnace_damage(int(round(float(dmg) * 0.5)))
 				if vfx != null:
 					vfx.spawn_damage_tick(ap, dmg, Color("#D64B3A"), true)
 			if vfx != null:
 				vfx.spawn_debris_burst(ap, 14, Color("#C88A6B"), Color("#F4EFE6"))
-			AudioManager.play_sfx("anchor_slam")
+				if vfx.has_method("spawn_explosion"):
+					vfx.spawn_explosion(ap, 1.1)
+			AudioManager.play_sfx("explosion_heavy", 1.0)
 			avalanches.remove_at(i)
 
 	# 4. Traitor on Deck Twist
@@ -292,6 +308,9 @@ func tick_hazards(
 		if float(superweapon["countdown"]) <= 0.0:
 			superweapon["active"] = false
 			titan.take_furnace_damage(int(superweapon["blast_damage"]))
+			if vfx != null and vfx.has_method("spawn_explosion"):
+				vfx.spawn_explosion(swp, 1.8)
+			AudioManager.play_sfx("explosion_heavy", 1.25)
 			superweapon_detonated.emit()
 
 	# 7. Allied Supply Convoy (Escort Template)
@@ -302,6 +321,7 @@ func tick_hazards(
 		var d: float = diff.length()
 		if d <= 120.0:
 			escort_convoy["active"] = false
+			AudioManager.play_sfx("salvage_collect")
 			convoy_reached_gateway.emit()
 		else:
 			escort_convoy["pos"] = cp + (diff / d) * float(escort_convoy["speed"]) * delta
@@ -311,6 +331,7 @@ func tick_hazards(
 					escort_convoy["hp"] = maxi(0, int(escort_convoy["hp"]) - maxi(10, eu.attack_damage))
 					if int(escort_convoy["hp"]) <= 0:
 						escort_convoy["active"] = false
+						AudioManager.play_sfx("explosion_heavy", 1.0)
 						convoy_destroyed.emit()
 						break
 
@@ -320,6 +341,7 @@ func tick_hazards(
 			continue
 		if titan.global_position.distance_to(rs["pos"] as Vector2) <= 380.0:
 			rs["discovered"] = true
+			AudioManager.play_sfx("salvage_collect")
 			ruin_discovered.emit(int(rs["index"]))
 
 	queue_redraw()
@@ -334,6 +356,7 @@ func _draw() -> void:
 		var r: float = float(av["radius"])
 		draw_circle(p, r, Color("#D64B3A", 0.16))
 		draw_arc(p, r, 0.0, TAU, 32, Color("#F4EFE6", 0.9), 2.5, true)
+		SpriteAtlasHelper.draw_sprite(self, "smoke_plume", p + Vector2(0.0, -14.0), 0.72, Color(1.0, 1.0, 1.0, 0.5))
 		if font != null:
 			draw_string(font, p + Vector2(-70.0, 4.0), "AVALANCHE %.1fs!" % float(av["timer"]), HORIZONTAL_ALIGNMENT_CENTER, 140.0, 12, Color("#F4EFE6"))
 
@@ -344,16 +367,20 @@ func _draw() -> void:
 		var col: Color = Color("#5CCCE8", 0.45 if done else 0.92)
 		draw_circle(p, 38.0, Color("#141518", 0.78))
 		draw_arc(p, 38.0, 0.0, TAU, 20, col, 2.5, true)
-		draw_rect(Rect2(p + Vector2(-12.0, -28.0), Vector2(24.0, 34.0)), Color("#2A3038"))
-		draw_rect(Rect2(p + Vector2(-12.0, -28.0), Vector2(24.0, 34.0)), col, false, 1.8)
+		if not SpriteAtlasHelper.draw_sprite(self, "salvage_scrap_pile", p + Vector2(0.0, -6.0), 0.78, Color(1.0, 1.0, 1.0, 0.6 if done else 1.0)):
+			draw_rect(Rect2(p + Vector2(-12.0, -28.0), Vector2(24.0, 34.0)), Color("#2A3038"))
+			draw_rect(Rect2(p + Vector2(-12.0, -28.0), Vector2(24.0, 34.0)), col, false, 1.8)
 		if font != null:
 			draw_string(font, p + Vector2(-56.0, -36.0), "RUIN EXPLORED" if done else "ANCIENT RUIN", HORIZONTAL_ALIGNMENT_CENTER, 112.0, 10, Color("#F4EFE6"))
 
 	# Allied Escort Convoy
 	if bool(escort_convoy.get("active", false)):
 		var cp: Vector2 = to_local(escort_convoy["pos"] as Vector2)
-		draw_rect(Rect2(cp + Vector2(-28.0, -24.0), Vector2(56.0, 26.0)), Color("#2A322D"))
-		draw_rect(Rect2(cp + Vector2(-28.0, -24.0), Vector2(56.0, 26.0)), Color("#7CC49E"), false, 2.2)
+		if not SpriteAtlasHelper.draw_sprite(self, "supply_crate", cp + Vector2(-16.0, -8.0), 0.72):
+			draw_rect(Rect2(cp + Vector2(-28.0, -24.0), Vector2(56.0, 26.0)), Color("#2A322D"))
+			draw_rect(Rect2(cp + Vector2(-28.0, -24.0), Vector2(56.0, 26.0)), Color("#7CC49E"), false, 2.2)
+		SpriteAtlasHelper.draw_sprite(self, "supply_repair_kit", cp + Vector2(18.0, -6.0), 0.58)
+		SpriteAtlasHelper.draw_sprite(self, "supply_ammo_crate", cp + Vector2(0.0, 4.0), 0.56)
 		var c_frac: float = float(escort_convoy["hp"]) / float(maxi(1, int(escort_convoy["max_hp"])))
 		draw_rect(Rect2(cp + Vector2(-26.0, -34.0), Vector2(52.0, 6.0)), Color("#141518", 0.9))
 		draw_rect(Rect2(cp + Vector2(-25.0, -33.0), Vector2(50.0 * c_frac, 4.0)), Color("#7CC49E"))
@@ -380,5 +407,6 @@ func _draw() -> void:
 		draw_colored_polygon(ob, fill)
 		draw_polyline(PackedVector2Array([ob[0], ob[1], ob[2], ob[0]]), Color("#5CCCE8"), 2.5, true)
 		draw_circle(sp + Vector2(0.0, -88.0), 14.0 + sin(_anim_t * 6.0) * 4.0, Color("#5CCCE8", 0.7))
+		SpriteAtlasHelper.draw_sprite(self, "vfx_fire_persistent", sp + Vector2(0.0, -14.0), 0.72, Color(1.0, 1.0, 1.0, 0.75))
 		if font != null:
 			draw_string(font, sp + Vector2(-78.0, -124.0), "DOOM OBELISK %.0fs" % float(superweapon["countdown"]), HORIZONTAL_ALIGNMENT_CENTER, 156.0, 11, Color("#F4EFE6"))

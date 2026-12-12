@@ -25,7 +25,8 @@ func setup(
 	trees: Array[Dictionary],
 	colors: Dictionary,
 	lumber_per_tree: int = 20,
-	harvest_colors: Dictionary = {}
+	harvest_colors: Dictionary = {},
+	tree_sprite_id: String = "pine_tree"
 ) -> void:
 	for old in _trees:
 		var old_prop: Variant = old.get("prop", null)
@@ -57,7 +58,7 @@ func setup(
 			var prop := TerrainProp.new()
 			prop.position = position + offset
 			parent_node.add_child(prop)
-			prop.setup_tree(s, colors, harvest_colors, idx + int(absf(position.x)))
+			prop.setup_tree(s, colors, harvest_colors, idx + int(absf(position.x)), tree_sprite_id)
 			item["prop"] = prop
 		item["obs_id"] = TerrainPhysics.register("tree", global_position + offset, base_rx * s, base_ry * s)
 		_trees.append(item)

@@ -39,11 +39,31 @@ func _ready() -> void:
 	set_process(false)
 
 
-func setup_tree(scale_f: float, colors: Dictionary, harvest_colors: Dictionary, variant_seed: int) -> void:
+var _tree_sprite_id: String = "pine_tree"
+var _custom_sprite_id: String = ""
+var _custom_kind: String = ""
+var _custom_hp: float = 100.0
+var _custom_max_hp: float = 100.0
+
+
+func setup_custom_prop(sprite_id: String, scale_f: float, prop_kind: String, variant_seed: int, hp_val: float = 100.0) -> void:
+	kind = "custom"
+	state = "alive"
+	_scale_f = scale_f
+	_variant_seed = variant_seed
+	_custom_sprite_id = sprite_id
+	_custom_kind = prop_kind
+	_custom_hp = hp_val
+	_custom_max_hp = maxf(1.0, hp_val)
+	queue_redraw()
+
+
+func setup_tree(scale_f: float, colors: Dictionary, harvest_colors: Dictionary, variant_seed: int, tree_sprite_id: String = "pine_tree") -> void:
 	kind = "tree"
 	state = "alive"
 	_scale_f = scale_f
 	_variant_seed = variant_seed
+	_tree_sprite_id = tree_sprite_id if tree_sprite_id != "" else "pine_tree"
 	_shadow_color = Color(str(colors.get("tree_shadow", "#0E1012")), 0.55)
 	_trunk_color = Color(str(colors.get("tree_trunk", "#2B241E")))
 	_canopy_dark = Color(str(colors.get("tree_canopy_dark", "#1D2A22")))
@@ -153,8 +173,26 @@ func _draw() -> void:
 			_draw_tree_prop()
 		"bush":
 			_draw_bush_prop()
+		"custom":
+			_draw_custom_prop()
 		_:
 			_draw_rock_prop()
+
+
+func _draw_custom_prop() -> void:
+	if _custom_sprite_id == "":
+		return
+	var s: float = _scale_f
+	var tint: Color = Color.WHITE
+	if state == "triggered" or state == "rubble" or state == "flat":
+		tint = Color(0.58, 0.58, 0.58, 0.68)
+	if _flash > 0.0:
+		tint = Color("#FFE4C4")
+	var shadow_rx: float = 24.0 * s
+	var shadow_ry: float = 10.0 * s
+	draw_colored_polygon(_ellipse_points(Vector2(2.0, 2.0) * s, shadow_rx, shadow_ry, 10), Color("#0D1014", 0.34))
+	if not SpriteAtlasHelper.draw_sprite(self, _custom_sprite_id, Vector2.ZERO, s, tint, _variant_seed):
+		draw_colored_polygon(_ellipse_points(Vector2.ZERO, 18.0 * s, 9.0 * s, 10), Color("#4E4235", 0.8))
 
 
 # ---------------------------------------------------------------- bushes
@@ -197,7 +235,7 @@ func _draw_tree_prop() -> void:
 	if alive:
 		var sway: float = sin(_shake_time) * 3.0 if _chop_count > 0 else 0.0
 		var t_tint: Color = Color("#FFE9D0") if _flash > 0.0 else Color.WHITE
-		if not SpriteAtlasHelper.draw_sprite(self, "pine_tree", Vector2(sway * 0.4, 0.0), s, t_tint, _variant_seed):
+		if not SpriteAtlasHelper.draw_sprite(self, _tree_sprite_id, Vector2(sway * 0.4, 0.0), s, t_tint, _variant_seed):
 			_draw_conifer(s, sway)
 	else:
 		if not SpriteAtlasHelper.draw_sprite(self, "tree_stump", Vector2.ZERO, s, Color.WHITE, _variant_seed):

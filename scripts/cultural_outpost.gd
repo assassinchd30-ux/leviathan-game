@@ -52,6 +52,9 @@ func _process(delta: float) -> void:
 
 
 func _draw() -> void:
+	SpriteAtlasHelper.draw_sprite(self, "structure_tent", Vector2(-30.0, -14.0), 0.78)
+	SpriteAtlasHelper.draw_sprite(self, "structure_guard_tower", Vector2(44.0, -24.0), 0.74)
+	SpriteAtlasHelper.draw_sprite(self, "structure_silo", Vector2(-46.0, -24.0), 0.7)
 	var base_charcoal := Color("#16181D")
 	var wall_left := Color("#232730")
 	var wall_right := Color("#1B1E25")

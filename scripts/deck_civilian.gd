@@ -55,12 +55,16 @@ func tick_civilian(delta: float, buildings: Array[DeckBuilding], deck_center_loc
 		if _repair_target.is_disabled:
 			# Accelerate rubble rebuild timer visibly with hammer sparks
 			_repair_target._repair_timer = maxf(0.0, _repair_target._repair_timer - delta * 2.2)
+			if randf() < delta * 2.2:
+				AudioManager.play_sfx("civilian_hammer", 0.58)
 			if _repair_target._repair_timer <= 0.0:
 				_repair_target.repair_now()
 				_repair_target = null
 				_is_working = false
 		elif _repair_target.current_hp < _repair_target.max_hp:
 			_work_timer += delta * repair_hp_per_sec
+			if randf() < delta * 1.8:
+				AudioManager.play_sfx("civilian_hammer", 0.52)
 			if _work_timer >= 2.0:
 				var heal: int = int(_work_timer)
 				_work_timer -= float(heal)
@@ -127,7 +131,7 @@ func _draw() -> void:
 	# Optional external PNG sprite override
 	var custom_tex: Texture2D = SpriteAtlasHelper.get_sprite_texture("civilian_" + profession)
 	if custom_tex == null:
-		custom_tex = SpriteAtlasHelper.get_sprite_texture("civilian")
+		custom_tex = SpriteAtlasHelper.get_sprite_texture(SpriteAtlasHelper.resolve_variant_id("civilian", int(absf(position.x + position.y)) + profession.hash()))
 	if custom_tex != null:
 		draw_circle(Vector2(0.0, 2.0), 8.5, Color("#0B0C0E", 0.45))
 		draw_texture_rect(custom_tex, Rect2(-15.0, -32.0 - bob, 30.0, 34.0), false)
@@ -198,11 +202,13 @@ func _draw() -> void:
 		draw_rect(Rect2(tool_tip.x - 3.5, tool_tip.y - 3.0, 7.0, 4.5), accent)
 		draw_rect(Rect2(tool_tip.x - 3.5, tool_tip.y - 3.0, 7.0, 4.5), ink, false, 1.1)
 		if sin(_spark_phase * 2.0) > 0.25:
-			draw_circle(tool_tip + Vector2(_facing * 3.0, -2.0), 3.0, Color("#FFE29A"))
-			draw_circle(tool_tip + Vector2(_facing * 6.0, -5.0), 2.0, Color("#FF7A28"))
+			if not SpriteAtlasHelper.draw_sprite(self, "vfx_sparks", tool_tip + Vector2(_facing * 4.0, -3.0), 0.48):
+				draw_circle(tool_tip + Vector2(_facing * 3.0, -2.0), 3.0, Color("#FFE29A"))
+				draw_circle(tool_tip + Vector2(_facing * 6.0, -5.0), 2.0, Color("#FF7A28"))
 	elif _is_carrying:
 		var cargo_pos := Vector2(_facing * 8.0, -14.0 - bob)
-		var cargo_col: Color = Color("#7C8A9C") if profession == "blacksmith" else (Color("#CFA86E") if profession == "baker" else Color("#B37652"))
-		draw_rect(Rect2(cargo_pos.x - 4.5, cargo_pos.y - 4.0, 9.0, 7.5), cargo_col)
-		draw_rect(Rect2(cargo_pos.x - 4.5, cargo_pos.y - 4.0, 9.0, 7.5), ink, false, 1.3)
+		if not SpriteAtlasHelper.draw_sprite(self, "supply_crate", cargo_pos, 0.36):
+			var cargo_col: Color = Color("#7C8A9C") if profession == "blacksmith" else (Color("#CFA86E") if profession == "baker" else Color("#B37652"))
+			draw_rect(Rect2(cargo_pos.x - 4.5, cargo_pos.y - 4.0, 9.0, 7.5), cargo_col)
+			draw_rect(Rect2(cargo_pos.x - 4.5, cargo_pos.y - 4.0, 9.0, 7.5), ink, false, 1.3)
 

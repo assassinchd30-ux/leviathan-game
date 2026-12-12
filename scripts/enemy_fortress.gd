@@ -271,6 +271,12 @@ func take_keep_damage(amount: int, vfx_layer: CombatVfxLayer = null) -> void:
 		_pending_salvos.clear()
 		for t in _towers:
 			t["hp"] = 0
+		if vfx_layer != null and is_instance_valid(vfx_layer):
+			if vfx_layer.has_method("spawn_explosion"):
+				vfx_layer.spawn_explosion(get_keep_world_pos(), 1.65)
+			if vfx_layer.has_method("spawn_persistent_fire"):
+				vfx_layer.spawn_persistent_fire(get_keep_world_pos(), 8.0, 1.35)
+		AudioManager.play_sfx("explosion_heavy", 1.15)
 		queue_redraw()
 		fortress_destroyed.emit(self)
 
@@ -451,10 +457,12 @@ func _apply_direct_tower_hit(
 
 	if vfx_layer != null and is_instance_valid(vfx_layer):
 		if is_shell:
+			if vfx_layer.has_method("spawn_muzzle_flash"):
+				vfx_layer.spawn_muzzle_flash(tower_world, (impact_world - tower_world).angle(), 0.95)
 			vfx_layer.spawn_artillery_shell(tower_world, impact_world, _shell_col, 130.0)
 		else:
 			vfx_layer.spawn_tracer(tower_world, impact_world, _accent_col)
-	AudioManager.play_sfx("breacher_blast" if is_shell else "rifle_shot")
+	AudioManager.play_sfx("cannon_fire" if is_shell else "rifle_shot")
 
 
 func serialize_state() -> Dictionary:
@@ -624,6 +632,17 @@ func _draw() -> void:
 	draw_colored_polygon(keep_top, k_roof)
 	draw_polyline(PackedVector2Array([keep_top[0], keep_top[1], keep_top[2], keep_top[3], keep_top[0]]), Color(_accent_col if not is_destroyed else _trim_col, 0.85), 2.0, true)
 
+	var castle_sid: String = "enemy_castle_tier1" if arch_style == "timber_palisade" else ("enemy_castle_tier2" if arch_style == "obsidian_volcanic" else "enemy_castle_tier3")
+	if is_destroyed:
+		SpriteAtlasHelper.draw_sprite(self, "vfx_scorch_mark", Vector2(0.0, -12.0), 1.35, Color(1.0, 1.0, 1.0, 0.78))
+		SpriteAtlasHelper.draw_sprite(self, "smoke_plume", Vector2(0.0, -48.0), 1.15, Color(1.0, 1.0, 1.0, 0.82))
+	else:
+		var k_tint: Color = Color("#FFE6CC") if _keep_hit_flash > 0.0 else Color.WHITE
+		SpriteAtlasHelper.draw_sprite(self, castle_sid, Vector2(0.0, -32.0), 1.12, k_tint)
+		if current_keep_hp < int(float(max_keep_hp) * 0.6):
+			SpriteAtlasHelper.draw_sprite(self, "vfx_fire_persistent", Vector2(-18.0, -42.0), 0.78, Color(1.0, 1.0, 1.0, 0.85))
+			SpriteAtlasHelper.draw_sprite(self, "smoke_plume", Vector2(18.0, -64.0), 0.82, Color(1.0, 1.0, 1.0, 0.72))
+
 	# Keep crown architectural accent
 	if not is_destroyed:
 		if arch_style == "timber_palisade":
@@ -664,8 +683,12 @@ func _draw() -> void:
 		var th: float = (42.0 if arch_style == "timber_palisade" else (50.0 if arch_style == "obsidian_volcanic" else 52.0)) if alive else 14.0
 		var body_col: Color = _trim_col if float(t["flash"]) > 0.0 else (_wall_top if alive else _wall_side.darkened(0.45))
 
-		draw_rect(Rect2(off + Vector2(-18.0, -th), Vector2(36.0, th + 8.0)), body_col)
-		draw_rect(Rect2(off + Vector2(-18.0, -th), Vector2(36.0, th + 8.0)), Color(_trim_col, 0.85 if alive else 0.3), false, 1.6)
+		var tw_drawn: bool = false
+		if alive:
+			tw_drawn = SpriteAtlasHelper.draw_sprite(self, "structure_guard_tower", off + Vector2(0.0, -12.0), 0.72, Color("#FFE6CC") if float(t["flash"]) > 0.0 else Color.WHITE)
+		if not tw_drawn:
+			draw_rect(Rect2(off + Vector2(-18.0, -th), Vector2(36.0, th + 8.0)), body_col)
+			draw_rect(Rect2(off + Vector2(-18.0, -th), Vector2(36.0, th + 8.0)), Color(_trim_col, 0.85 if alive else 0.3), false, 1.6)
 		if alive:
 			var muzzle_origin: Vector2 = off + Vector2(0.0, -th - 4.0)
 			var ang: float = float(t["angle"])
@@ -673,7 +696,6 @@ func _draw() -> void:
 			var perp := Vector2(-fwd.y, fwd.x)
 
 			if arch_style == "timber_palisade":
-				# Pitched wooden watchtower roof + twin archer embrasures
 				var roof := PackedVector2Array([
 					off + Vector2(-22.0, -th),
 					off + Vector2(0.0, -th - 18.0),
@@ -683,14 +705,12 @@ func _draw() -> void:
 				draw_polyline(PackedVector2Array([roof[0], roof[1], roof[2], roof[0]]), _accent_col, 1.5, true)
 				draw_line(muzzle_origin, muzzle_origin + fwd * 18.0, _trim_col, 2.2, true)
 			elif arch_style == "obsidian_volcanic":
-				# Thick mortar dome + wide vertical volcanic mortar tube
 				draw_circle(off + Vector2(0.0, -th), 16.0, _wall_side)
 				draw_arc(off + Vector2(0.0, -th), 16.0, 0.0, TAU, 16, _accent_col, 1.8, true)
 				var mortar_tip: Vector2 = muzzle_origin + Vector2(fwd.x * 14.0, -14.0)
 				draw_line(muzzle_origin, mortar_tip, Color("#141518"), 10.0, true)
 				draw_line(muzzle_origin, mortar_tip, _banner_col, 4.0, true)
 			else:
-				# Iron Citadel triple-barrel heavy siege turret
 				for cx in [-16.0, -4.0, 8.0]:
 					draw_rect(Rect2(off + Vector2(cx, -th - 7.0), Vector2(8.0, 7.0)), _accent_col)
 				for b_off in [-4.5, 0.0, 4.5]:
@@ -701,7 +721,6 @@ func _draw() -> void:
 
 			if float(t["flash"]) > 0.0:
 				draw_circle(muzzle_origin + fwd * 22.0, 9.0, _shell_col)
-			# Mini tower HP bar when damaged
 			if t_hp < t_max:
 				var tb := Rect2(off + Vector2(-20.0, -th - 24.0), Vector2(40.0, 5.0))
 				draw_rect(tb, Color("#141518", 0.92))
@@ -712,22 +731,30 @@ func _draw() -> void:
 		var start_local: Vector2 = to_local(_ramp_start_world)
 		var end_local: Vector2 = gate_center
 		var tip_local: Vector2 = start_local.lerp(end_local, _ramp_progress)
-		var r_dir: Vector2 = (tip_local - start_local).normalized()
-		if r_dir.length_squared() > 0.01:
+		var ramp_vec: Vector2 = tip_local - start_local
+		var ramp_len: float = ramp_vec.length()
+		if ramp_len > 6.0:
+			var r_dir: Vector2 = ramp_vec / ramp_len
 			var perp: Vector2 = Vector2(-r_dir.y, r_dir.x) * 24.0
-			var deck_poly := PackedVector2Array([
-				start_local + perp,
-				tip_local + perp,
-				tip_local - perp,
-				start_local - perp,
-			])
-			draw_colored_polygon(deck_poly, _ramp_deck_col)
+			var plank_tex: Texture2D = SpriteAtlasHelper.get_sprite_texture("bridge_iron_plank")
+			if plank_tex != null:
+				draw_set_transform(start_local, r_dir.angle(), Vector2.ONE)
+				draw_texture_rect(plank_tex, Rect2(0.0, -24.0, ramp_len, 48.0), true)
+				draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			else:
+				var deck_poly := PackedVector2Array([
+					start_local + perp,
+					tip_local + perp,
+					tip_local - perp,
+					start_local - perp,
+				])
+				draw_colored_polygon(deck_poly, _ramp_deck_col)
+				for step in range(1, 7):
+					var frac: float = float(step) / 7.0
+					var c: Vector2 = start_local.lerp(tip_local, frac)
+					draw_line(c + perp * 0.85, c - perp * 0.85, Color(_trim_col, 0.35), 1.8)
 			draw_line(start_local + perp, tip_local + perp, _accent_col, 3.2, true)
 			draw_line(start_local - perp, tip_local - perp, _accent_col, 3.2, true)
-			for step in range(1, 7):
-				var frac: float = float(step) / 7.0
-				var c: Vector2 = start_local.lerp(tip_local, frac)
-				draw_line(c + perp * 0.85, c - perp * 0.85, Color(_trim_col, 0.35), 1.8)
 
 	# 8. Overhead Castle Nameplate & Keep HP Bar
 	var font: Font = ThemeDB.fallback_font

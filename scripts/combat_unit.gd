@@ -47,6 +47,7 @@ var _hit_flash_timer: float = 0.0
 var _facing_dir: float = 1.0
 var _is_moving: bool = false
 var _mud_step_cooldown: float = 0.0
+var _footstep_cooldown: float = 0.0
 
 var _body_color: Color = Color("#252932")
 var _trim_color: Color = Color("#F4EFE6")
@@ -142,8 +143,11 @@ func take_damage(amount: int, vfx: CombatVfxLayer = null, allies: Array[CombatUn
 	queue_redraw()
 
 	if current_hp <= 0:
+		AudioManager.play_sfx("unit_death", 0.9)
 		is_dead = true
 		died.emit(self)
+	else:
+		AudioManager.play_sfx("unit_hit", 0.72)
 
 
 func tick_combat(
@@ -350,6 +354,10 @@ func tick_combat(
 				_facing_dir = 1.0 if to_wp.x >= 0.0 else -1.0
 			_step_phase = fmod(_step_phase + delta * 12.0 * terrain_speed_mult, TAU)
 			_is_moving = true
+			_footstep_cooldown -= delta
+			if _footstep_cooldown <= 0.0:
+				_footstep_cooldown = randf_range(0.38, 0.56)
+				AudioManager.play_sfx("unit_footstep", 0.55)
 			needs_redraw = true
 		else:
 			_is_moving = false
@@ -521,9 +529,14 @@ func _draw() -> void:
 	var h_top: float = 24.0 * scale_f
 	var ink := Color("#111317")
 
-	# Optional PNG sprite override from res://assets/sprites/unit_<unit_type>.png
+	# Optional PNG sprite override: enemy units use enemy_soldier_tier1/2, player uses unit_<unit_type>
 	var tint: Color = Color("#B8EAFF") if is_under_titan_hull else (Color("#FFE6CC") if _hit_flash_timer > 0.0 else Color.WHITE)
-	var drew_png: bool = SpriteAtlasHelper.draw_sprite(self, "unit_" + unit_type, Vector2(lunge * 0.4, -bob), scale_f, tint)
+	var sprite_id: String = "unit_" + unit_type
+	if team == Team.ENEMY:
+		var enemy_tier_id: String = "enemy_soldier_tier2" if (unit_type in ["breacher", "bulwark", "sky_drifter"] or max_hp >= 160) else "enemy_soldier_tier1"
+		if SpriteAtlasHelper.has_sprite(enemy_tier_id):
+			sprite_id = enemy_tier_id
+	var drew_png: bool = SpriteAtlasHelper.draw_sprite(self, sprite_id, Vector2(lunge * 0.4, -bob), scale_f, tint)
 	if not drew_png:
 		# Boots with ink rim
 		draw_circle(Vector2(-4.5 + stride, -2.0), 3.1 * scale_f, Color("#1D2026"))

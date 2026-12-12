@@ -208,8 +208,10 @@ func take_building_damage(amount: int, vfx_layer: CombatVfxLayer = null, repair_
 		return false
 	current_hp = maxi(0, current_hp - amount)
 	_hit_flash = 0.16
-	if vfx_layer != null:
+	if vfx_layer != null and is_instance_valid(vfx_layer):
 		vfx_layer.spawn_damage_tick(global_position + Vector2(0.0, -32.0), amount, Color("#E07A48"), amount >= 24)
+		if vfx_layer.has_method("spawn_sparks"):
+			vfx_layer.spawn_sparks(global_position + Vector2(0.0, -24.0), 0.72)
 	if current_hp <= 0:
 		is_disabled = true
 		is_producing = false
@@ -217,9 +219,10 @@ func take_building_damage(amount: int, vfx_layer: CombatVfxLayer = null, repair_
 		repair_duration_sec = maxf(6.0, repair_sec)
 		_repair_timer = repair_duration_sec
 		set_process(false)
-		AudioManager.play_sfx("breacher_blast")
+		AudioManager.play_sfx("explosion_heavy", 0.95)
 		queue_redraw()
 		return true
+	AudioManager.play_sfx("hull_impact", 0.75)
 	queue_redraw()
 	return false
 
@@ -466,9 +469,20 @@ func _fire_turret_round(
 	var barrel_len: float = 34.0 if is_heavy_cannon else 24.0
 	var muzzle_world: Vector2 = origin_world + Vector2(cos(_turret_angle), sin(_turret_angle)) * barrel_len
 	var dmg: int = maxi(1, int(round(float(turret_damage) * maxf(0.5, dmg_multiplier))))
-	AudioManager.play_sfx("breacher_blast" if is_heavy_cannon else "rifle_shot")
+	if building_id == "flak_battery":
+		AudioManager.play_sfx("flak_fire")
+	elif building_id == "flamethrower" or building_id == "boiling_oil":
+		AudioManager.play_sfx("fire_crackle")
+	elif building_id == "ballistae":
+		AudioManager.play_sfx("harpoon_launch")
+	elif is_heavy_cannon:
+		AudioManager.play_sfx("cannon_fire")
+	else:
+		AudioManager.play_sfx("rifle_shot")
 
 	if vfx_layer != null and is_instance_valid(vfx_layer):
+		if vfx_layer.has_method("spawn_muzzle_flash"):
+			vfx_layer.spawn_muzzle_flash(muzzle_world, _turret_angle, 1.15 if is_heavy_cannon else 0.78)
 		if is_heavy_cannon and (fortress_tower_idx >= 0 or fortress_keep):
 			vfx_layer.spawn_artillery_shell(muzzle_world, target_world, _accent_color, 95.0)
 		else:
@@ -594,6 +608,40 @@ func _get_sorted_cell_locals() -> Array[Vector2]:
 	return locals
 
 
+func _get_building_sprite_id() -> String:
+	match building_id:
+		"sawmill":
+			return "salvage_crane"
+		"smeltery", "steam_vents", "repair_drone_bay":
+			return "structure_generator"
+		"mint", "granary_stockpile":
+			return "structure_silo"
+		"crew_quarters", "heavy_armory":
+			return "deck_barracks"
+		"mess_kitchen", "poultry_coop", "deck_marketplace":
+			return "deck_workshop"
+		"medic_station", "boiling_oil":
+			return "structure_water_pump"
+		"obsidian_wall":
+			return "structure_barricade"
+		"armored_gate", "spiked_armor", "reinforced_legs":
+			return "deck_bunker"
+		"autocannon", "deck_autocannon", "broadside_cannon", "chain_cannons":
+			return "deck_cannon"
+		"flak_battery":
+			return "deck_flak"
+		"ballistae", "flamethrower":
+			return "deck_harpoon"
+		"spike_trap":
+			return "spike_trap"
+		"radar_upgrade":
+			return "radar_tower"
+		"searchlight":
+			return "searchlight_tower"
+		_:
+			return "deck_workshop"
+
+
 func _draw() -> void:
 	var cell_locals: Array[Vector2] = _get_sorted_cell_locals()
 	if is_turret:
@@ -658,10 +706,23 @@ func _draw() -> void:
 				if p_t < 0.35:
 					draw_circle(c + Vector2(float(puff_i - 1) * 8.0, -12.0), 3.0, Color("#E06844", 0.75))
 
-	# 3. Bespoke architectural roof details keyed to the building type (hidden while wrecked into smoking rubble)
+	# 3. Bespoke architectural roof details + PNG sprite artwork keyed to building_id
 	var anchor_c: Vector2 = cell_locals[0]
 	var front_c: Vector2 = cell_locals[cell_locals.size() - 1]
-	if not is_disabled:
+	var center_c: Vector2 = (anchor_c + front_c) * 0.5
+	if is_disabled:
+		SpriteAtlasHelper.draw_sprite(self, "vfx_fire_persistent", center_c + Vector2(0.0, -14.0), 0.72, Color(1.0, 1.0, 1.0, 0.85))
+		SpriteAtlasHelper.draw_sprite(self, "smoke_plume", center_c + Vector2(0.0, -32.0), 0.85, Color(1.0, 1.0, 1.0, 0.75))
+	else:
+		var b_sid: String = _get_building_sprite_id()
+		var b_tint: Color = Color("#FFE6CC") if _hit_flash > 0.0 else Color.WHITE
+		var b_scale: float = 0.72 if is_wall else (0.94 if cell_locals.size() >= 4 else 0.84)
+		SpriteAtlasHelper.draw_sprite(self, b_sid, center_c + Vector2(0.0, -wall_h * 0.42), b_scale, b_tint)
+		if building_id == "heavy_armory":
+			SpriteAtlasHelper.draw_sprite(self, "crate_ammo_stack", front_c + Vector2(18.0, -12.0), 0.52)
+			SpriteAtlasHelper.draw_sprite(self, "supply_ammo_crate", anchor_c + Vector2(-18.0, -12.0), 0.46)
+		elif building_id == "repair_drone_bay":
+			SpriteAtlasHelper.draw_sprite(self, "supply_repair_kit", front_c + Vector2(16.0, -12.0), 0.5)
 		if building_id == "obsidian_wall":
 			_draw_obsidian_wall_details(anchor_c, wall_h)
 		elif building_id == "sawmill":
@@ -781,6 +842,9 @@ func _draw_sponson_weapon(cell_locals: Array[Vector2]) -> void:
 
 	# Turret cupola & barrels centered across the 1x2 sponson deck
 	var pivot := Vector2(0.0, -wall_h - 6.0)
+	var turret_sid: String = _get_building_sprite_id()
+	var turret_tint: Color = Color("#FFE6CC") if _hit_flash > 0.0 else (Color(0.55, 0.55, 0.55, 0.85) if is_disabled else Color.WHITE)
+	SpriteAtlasHelper.draw_sprite(self, turret_sid, pivot + Vector2(0.0, -2.0), 0.78, turret_tint)
 	var cupola_r: float = 21.0 if is_heavy_cannon else 16.0
 	draw_circle(pivot, cupola_r, _wall_left)
 	draw_arc(pivot, cupola_r, 0.0, TAU, 20, Color("#C95A5A") if is_disabled else _accent_color, 2.6 if is_heavy_cannon else 2.2, true)
@@ -804,8 +868,9 @@ func _draw_sponson_weapon(cell_locals: Array[Vector2]) -> void:
 
 	if _muzzle_flash > 0.0 and not is_disabled:
 		var tip: Vector2 = pivot + dir * (barrel_len + 4.0)
-		draw_circle(tip, 15.0 if is_heavy_cannon else 10.0, Color(_accent_color, 0.72))
-		draw_circle(tip, 8.0 if is_heavy_cannon else 5.5, _outline_color)
+		if not SpriteAtlasHelper.draw_sprite_rotated(self, "muzzle_flash", tip, _turret_angle, 0.85 if is_heavy_cannon else 0.6):
+			draw_circle(tip, 15.0 if is_heavy_cannon else 10.0, Color(_accent_color, 0.72))
+			draw_circle(tip, 8.0 if is_heavy_cannon else 5.5, _outline_color)
 
 	# Visible range circle when inspected / selected (Section 8.1)
 	if show_range_circle and not is_disabled:
@@ -960,8 +1025,12 @@ func _draw_granary_details(cell_locals: Array[Vector2], wall_h: float) -> void:
 	# Divide the 3x2 roof bays into visible physical cargo stacks that grow with stockpile levels
 	var count: int = cell_locals.size()
 	var grain_pos: Vector2 = cell_locals[0] + Vector2(0.0, -wall_h + 2.0)
-	var wood_pos: Vector2 = cell_locals[count / 2] + Vector2(0.0, -wall_h + 2.0)
+	var wood_pos: Vector2 = cell_locals[int(count >> 1)] + Vector2(0.0, -wall_h + 2.0)
 	var metal_pos: Vector2 = cell_locals[count - 1] + Vector2(0.0, -wall_h + 2.0)
+
+	SpriteAtlasHelper.draw_sprite(self, "crate_lumber", wood_pos + Vector2(-14.0, 4.0), 0.55)
+	SpriteAtlasHelper.draw_sprite(self, "crate_steel", metal_pos + Vector2(14.0, 4.0), 0.55)
+	SpriteAtlasHelper.draw_sprite(self, "crate_coal", grain_pos + Vector2(-14.0, 4.0), 0.55)
 
 	# 1. Grain & Ration Burlap Sacks (1..4 layers based on food fill)
 	var grain_layers: int = clampi(int(ceil(_granary_food_fill * 4.0)), 0, 4)

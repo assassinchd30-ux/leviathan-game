@@ -173,7 +173,7 @@ func get_strength_power(active_enemy_units: int = 0, fortress_hp: int = 0) -> in
 	var structs_pwr: int = get_living_structure_count() * 65
 	var troops_pwr: int = (trained_army_queue.size() + active_enemy_units) * 45
 	var econ_pwr: int = workers.size() * 20
-	return maxi(0, structs_pwr + troops_pwr + econ_pwr + int(fortress_hp / 4))
+	return maxi(0, structs_pwr + troops_pwr + econ_pwr + int(float(fortress_hp) * 0.25))
 
 
 func get_visible_army_count(active_enemy_units: int = 0) -> int:
@@ -396,10 +396,12 @@ func _draw() -> void:
 			draw_line(off + Vector2(-20.0, -10.0), off + Vector2(20.0, 10.0), Color("#E05A3F", 0.65), 2.5)
 			continue
 
-		var fill_col: Color = Color("#342124") if sid == "barracks" else (Color("#3A2A20") if sid == "forge" else Color("#282B34"))
-		draw_rect(pad, fill_col)
-		draw_rect(pad, Color("#C95A5A", 0.9), false, 2.0)
-		draw_rect(Rect2(off + Vector2(-22.0, -28.0), Vector2(44.0, 12.0)), Color("#23191B"))
+		var s_sid: String = "structure_tent" if sid == "barracks" else ("structure_generator" if sid == "forge" else "structure_guard_tower")
+		if not SpriteAtlasHelper.draw_sprite(self, s_sid, off, 0.72, Color.WHITE):
+			var fill_col: Color = Color("#342124") if sid == "barracks" else (Color("#3A2A20") if sid == "forge" else Color("#282B34"))
+			draw_rect(pad, fill_col)
+			draw_rect(pad, Color("#C95A5A", 0.9), false, 2.0)
+			draw_rect(Rect2(off + Vector2(-22.0, -28.0), Vector2(44.0, 12.0)), Color("#23191B"))
 		if font != null:
 			draw_string(font, off + Vector2(-40.0, -32.0), sid.to_upper(), HORIZONTAL_ALIGNMENT_CENTER, 80.0, 10, Color("#F4EFE6", 0.85))
 		if hp < mhp:
@@ -409,9 +411,21 @@ func _draw() -> void:
 
 	# Visible staged army silhouettes marshaling at the Lord's rally yard (Section 6.4)
 	for i in range(trained_army_queue.size()):
-		var mp := Vector2(-148.0 + float(i % 4) * 18.0, 92.0 + float(i / 4) * 16.0)
+		var mp := Vector2(-148.0 + float(i % 4) * 18.0, 92.0 + float(int(i >> 2)) * 16.0)
 		draw_circle(mp, 5.5, Color("#C95A5A"))
 		draw_arc(mp, 5.5, 0.0, TAU, 10, Color("#F4EFE6", 0.85), 1.2, true)
+
+
+func reset_lord() -> void:
+	_clear_workers()
+	is_defeated = false
+	stockpile = { "wood": 40, "ore": 15, "coal": 30, "food": 50, "stone": 20 }
+	camp_structures.clear()
+	trained_army_queue.clear()
+	_train_timer = 4.0
+	_worker_respawn_timer = 14.0
+	_wave_cooldown = 0.0
+	queue_redraw()
 
 
 func _read_json_dict(path: String) -> Dictionary:

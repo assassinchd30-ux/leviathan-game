@@ -161,6 +161,22 @@ var _harpoon_yank_button: Button = null
 var _quality_buttons: Dictionary = {}
 var _fps_toggle_btn: Button = null
 var _named_heroes: Array[Dictionary] = []
+var _game_modes_cfg: Dictionary = {}
+var _active_game_mode: String = "campaign"
+var _in_main_menu: bool = false
+var _main_menu_overlay: MainMenuOverlay = null
+var _mode_badge_label: Label = null
+var _survival_wave: int = 0
+var _survival_score: int = 0
+var _survival_kills: int = 0
+var _survival_titans_defeated: int = 0
+var _survival_timer: float = 16.0
+var _survival_prep_active: bool = true
+var _audio_master_slider: HSlider = null
+var _audio_sfx_slider: HSlider = null
+var _audio_music_slider: HSlider = null
+var _pause_main_menu_button: Button = null
+var _result_main_menu_button: Button = null
 
 var _alert_tween: Tween = null
 var _sim_speed: int = 1
@@ -559,6 +575,12 @@ func _ready() -> void:
 	_titan_chassis.weapon_operator_changed.connect(_on_weapon_operator_changed)
 	_titan_chassis.terrain_impact.connect(_on_titan_terrain_impact)
 	_titan_chassis.terrain_blocked.connect(_on_titan_terrain_blocked)
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	_game_modes_cfg = _read_json_dict("res://data/game_modes.json")
+	var saved_aud: Dictionary = SaveManager.get_audio_settings()
+	AudioManager.set_master_volume(float(saved_aud.get("master_volume", 1.0)))
+	AudioManager.set_sfx_volume(float(saved_aud.get("sfx_volume", 0.95)))
+	AudioManager.set_music_ambient_volume(float(saved_aud.get("music_ambient_volume", 0.72)))
 	if not SaveManager.quality_changed.is_connected(_on_quality_changed):
 		SaveManager.quality_changed.connect(_on_quality_changed)
 	_setup_step1_hud()
@@ -618,6 +640,8 @@ func _ready() -> void:
 	_setup_step3_sieges_and_drawer()
 	_setup_step4_campaign_and_bosses()
 	_apply_concept_art_hud_overhaul()
+	_setup_main_menu_and_mode_ui()
+	_enter_main_menu()
 
 
 func _exit_tree() -> void:
@@ -627,7 +651,7 @@ func _exit_tree() -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_WM_CLOSE_REQUEST:
 		Engine.time_scale = 1.0
-		if _titan_chassis != null and is_instance_valid(_titan_chassis):
+		if not _in_main_menu and _active_game_mode == "campaign" and _titan_chassis != null and is_instance_valid(_titan_chassis):
 			SaveManager.save_slot(SaveManager.autosave_id, _serialize_game_state())
 	elif what == NOTIFICATION_APPLICATION_RESUMED:
 		_apply_sim_speed()
@@ -1532,11 +1556,23 @@ func _refresh_comms_modal() -> void:
 		header_officer_id = str((_radio_log[_radio_log.size() - 1] as Dictionary).get("officer_id", "bram"))
 
 	var off: Dictionary = _get_officer_info(header_officer_id)
+	var oid: String = str(off.get("id", header_officer_id)).to_lower()
+	var p_sprite: String = str(off.get("sprite_id", ""))
+	if p_sprite.is_empty():
+		if oid == "lyra" or oid == "guide" or oid == "navigator":
+			p_sprite = "portrait_lyra"
+		elif oid == "vane" or oid == "lord_vane" or oid == "player":
+			p_sprite = "portrait_lord_vane"
+		elif oid.contains("enemy") or oid.contains("warden") or oid.contains("rival") or oid.contains("cinder") or oid.contains("iron") or oid.contains("raid"):
+			p_sprite = "enemy_commander_portrait_alt"
 	_comms_officer_portrait.set_officer(
 		str(off.get("monogram", "BR")),
 		Color(str(off.get("accent_color", "#C88A6B"))),
-		str(off.get("role", ""))
+		str(off.get("role", "")),
+		p_sprite
 	)
+	if _comms_overlay != null and is_instance_valid(_comms_overlay) and _comms_overlay.visible:
+		AudioManager.play_sfx("radio_cue", 0.7)
 	_comms_officer_name_label.text = str(off.get("name", "Chief Engineer Bram")).to_upper()
 	_comms_officer_role_label.text = str(off.get("role", "Officer"))
 
@@ -2007,6 +2043,12 @@ func _on_fortress_destroyed(fort: EnemyFortress) -> void:
 	_clear_enemy_units()
 	_siege_ramp_button.visible = false
 	AudioManager.play_sfx("victory_fanfare")
+	AudioManager.play_sfx("explosion_heavy", 1.1)
+	if _combat_vfx != null and is_instance_valid(_combat_vfx):
+		_combat_vfx.spawn_explosion(fort.global_position, 2.2)
+	if _forest_ground != null and is_instance_valid(_forest_ground):
+		_forest_ground.record_ground_decal(fort.global_position, "vfx_scorch_mark", 1.8)
+		_forest_ground.record_ground_decal(fort.global_position + Vector2(36.0, 20.0), "ground_blast_crater", 1.5)
 
 	var ch: Dictionary = _get_current_chapter_cfg()
 	var loot_mult: float = maxf(1.0, float(ch.get("loot_mult", 1.0)))
@@ -2028,6 +2070,34 @@ func _on_fortress_destroyed(fort: EnemyFortress) -> void:
 			_unlocked_blueprints[bp_id] = true
 			_apply_blueprint_bonuses()
 			loot_lines.append("Blueprint Unlocked: %s" % bp_label)
+
+	if _active_game_mode == "survival":
+		var surv_raw: Variant = _game_modes_cfg.get("survival", {})
+		var surv_cfg: Dictionary = surv_raw if surv_raw is Dictionary else {}
+		var bonus_pts: int = int(surv_cfg.get("score_per_titan", 600))
+		_survival_score += bonus_pts
+		_titan_chassis.restore_furnace_hp()
+		_update_mode_badge()
+		if _radar_minimap != null and is_instance_valid(_radar_minimap):
+			_radar_minimap.refresh_now()
+		_show_status_alert("ENEMY KEEP SHATTERED! +%d Survival Score & Full Spoils!" % bonus_pts)
+		return
+
+	if _active_game_mode == "normal":
+		SaveManager.record_normal_result(true)
+		_titan_chassis.restore_furnace_hp()
+		if _radar_minimap != null and is_instance_valid(_radar_minimap):
+			_radar_minimap.refresh_now()
+		_last_result_was_victory = true
+		_pending_advance_chapter_from_result = false
+		_result_title_label.text = "SKIRMISH VICTORY"
+		_result_title_label.add_theme_color_override("font_color", Color("#8AC8A0"))
+		_result_body_label.text = "%s conquered in %s!\n%s" % [fort.display_name, _get_biome_display_name(_active_biome_id), "\n".join(loot_lines)]
+		_result_action_button.text = "Play Skirmish Again"
+		if _result_main_menu_button != null and is_instance_valid(_result_main_menu_button):
+			_result_main_menu_button.visible = true
+		_battle_result_overlay.visible = true
+		return
 
 	var conquered_iron_citadel: bool = (fort.fortress_id == "iron_citadel" or _forest_ground.current_sector_index >= 2)
 	_pending_advance_chapter_from_result = false
@@ -2053,6 +2123,8 @@ func _on_fortress_destroyed(fort: EnemyFortress) -> void:
 		_result_action_button.text = "Advance to %s" % next_ch_name
 	else:
 		_result_action_button.text = "Claim Spoils & Continue"
+	if _result_main_menu_button != null and is_instance_valid(_result_main_menu_button):
+		_result_main_menu_button.visible = true
 	_battle_result_overlay.visible = true
 
 
@@ -2595,6 +2667,8 @@ func _begin_scout_warning() -> void:
 
 func _tick_expedition_day_and_director(delta: float) -> void:
 	_titan_chassis.tick_building_repairs(delta)
+	if _active_game_mode == "survival":
+		return
 
 	# Advance Expedition Day clock continuously while active
 	_day_elapsed_sec += delta
@@ -2651,7 +2725,7 @@ func _process(delta: float) -> void:
 	if time_fx_changed:
 		_apply_sim_speed()
 
-	if get_tree().paused or _pause_overlay.visible or _outpost_overlay.visible or _market_overlay.visible or _mission_select_overlay.visible:
+	if _in_main_menu or get_tree().paused or _pause_overlay.visible or _outpost_overlay.visible or _market_overlay.visible or _mission_select_overlay.visible:
 		return
 
 	if _harpoon_yank_cooldown > 0.0:
@@ -2795,6 +2869,9 @@ func _process(delta: float) -> void:
 		_siege_assault_mgr.tick_siege_engines(delta, _titan_chassis, _enemy_titan, active_fortress, _player_units, _combat_vfx)
 	_tick_step4_world_and_boss(delta)
 	_tick_step2_living_world(delta)
+	_tick_ground_world_hazards(delta)
+	if _active_game_mode == "survival":
+		_tick_survival_mode(delta)
 	_tick_combat(delta)
 	_sync_ysort_depth_bands(false)
 
@@ -2884,6 +2961,14 @@ func _open_pause_menu() -> void:
 	_apply_sim_speed()
 	if _highlight_pulse_layer != null and is_instance_valid(_highlight_pulse_layer):
 		_highlight_pulse_layer.clear_target()
+	if _audio_master_slider != null and is_instance_valid(_audio_master_slider):
+		_audio_master_slider.set_value_no_signal(AudioManager.master_volume)
+	if _audio_sfx_slider != null and is_instance_valid(_audio_sfx_slider):
+		_audio_sfx_slider.set_value_no_signal(AudioManager.sfx_volume)
+	if _audio_music_slider != null and is_instance_valid(_audio_music_slider):
+		_audio_music_slider.set_value_no_signal(AudioManager.music_ambient_volume)
+	if _pause_main_menu_button != null and is_instance_valid(_pause_main_menu_button):
+		_pause_main_menu_button.visible = not _in_main_menu
 	_pause_feedback_label.text = ""
 	_pause_overlay.visible = true
 	_set_pause_tab(_pause_tab_mode)
@@ -2891,7 +2976,12 @@ func _open_pause_menu() -> void:
 
 func _close_pause_menu() -> void:
 	_pause_overlay.visible = false
-	get_tree().paused = false
+	get_tree().paused = _in_main_menu
+	if _in_main_menu:
+		Engine.time_scale = 1.0
+		if _main_menu_overlay != null and is_instance_valid(_main_menu_overlay):
+			_main_menu_overlay.visible = true
+		return
 	_apply_sim_speed()
 	_refresh_highlight_target()
 
@@ -3032,7 +3122,13 @@ func _on_load_slot_pressed(slot_id: String, display_name: String) -> void:
 		_pause_feedback_label.text = "Could not load %s." % display_name
 		return
 
+	_in_main_menu = false
+	_active_game_mode = "campaign"
+	if _main_menu_overlay != null and is_instance_valid(_main_menu_overlay):
+		_main_menu_overlay.visible = false
+	AudioManager.set_menu_mode(false)
 	_restore_game_state(loaded)
+	_update_mode_badge()
 	_close_pause_menu()
 	_show_status_alert("Loaded %s" % display_name)
 
@@ -3411,7 +3507,8 @@ func _restore_game_state(data: Dictionary) -> void:
 		_ysort_layer.add_child(_enemy_titan)
 		_enemy_titan.setup(_enemy_config, _titan_chassis)
 		_enemy_titan.restore_state(e_dict)
-		_enemy_titan.furnace_destroyed.connect(_on_enemy_furnace_destroyed)
+		if not _enemy_titan.furnace_destroyed.is_connected(_on_enemy_furnace_destroyed):
+			_enemy_titan.furnace_destroyed.connect(_on_enemy_furnace_destroyed)
 
 	var bridge_raw: Variant = combat.get("harpoon_bridge", {})
 	if bridge_raw is Dictionary and _enemy_titan != null:
@@ -3799,7 +3896,8 @@ func _spawn_rival_titan(doctrine_override_id: String = "", spawn_dir_override: V
 	var arch_id: String = arch_pool[_enemy_archetype_cycle % arch_pool.size()]
 	_enemy_archetype_cycle += 1
 	_enemy_titan.configure_archetype(arch_id, _enemies_master_cfg)
-	_enemy_titan.furnace_destroyed.connect(_on_enemy_furnace_destroyed)
+	if not _enemy_titan.furnace_destroyed.is_connected(_on_enemy_furnace_destroyed):
+		_enemy_titan.furnace_destroyed.connect(_on_enemy_furnace_destroyed)
 
 	_update_day_badge()
 	_show_status_alert("Day %d %s [%s] crossed the %s border (%d HP)!" % [
@@ -4035,13 +4133,24 @@ func _format_recruit_label(unit_type: String, fallback_name: String) -> String:
 func _on_enemy_furnace_destroyed() -> void:
 	if _enemy_titan == null or _battle_result_overlay.visible:
 		return
+	var e_pos: Vector2 = _enemy_titan.global_position
 	_battle_active = false
 	_last_result_was_victory = true
 	_pending_advance_chapter_from_result = false
 	AudioManager.play_sfx("victory_fanfare")
+	AudioManager.play_sfx("explosion_heavy", 1.1)
 
-	_clear_all_combat_units()
-	_combat_vfx.clear_all()
+	if _active_game_mode == "survival":
+		_clear_enemy_units()
+	else:
+		_clear_all_combat_units()
+		_combat_vfx.clear_all()
+	if _combat_vfx != null and is_instance_valid(_combat_vfx):
+		_combat_vfx.spawn_explosion(e_pos, 2.0)
+	if _forest_ground != null and is_instance_valid(_forest_ground):
+		_forest_ground.record_ground_decal(e_pos, "vfx_scorch_mark", 1.6)
+		_forest_ground.record_ground_decal(e_pos + Vector2(-28.0, 14.0), "ground_blast_crater", 1.4)
+
 	_harpoon_bridge.reset_grapple()
 	_titan_chassis.set_grappled(false)
 	_titan_chassis.restore_furnace_hp()
@@ -4054,6 +4163,35 @@ func _on_enemy_furnace_destroyed() -> void:
 
 	_titan_chassis.award_salvage(_salvage_coal, _salvage_lumber, _salvage_planks)
 	_mission_enemies_defeated += 1
+
+	if _active_game_mode == "survival":
+		var surv_raw: Variant = _game_modes_cfg.get("survival", {})
+		var surv_cfg: Dictionary = surv_raw if surv_raw is Dictionary else {}
+		var t_pts: int = int(surv_cfg.get("score_per_titan", 600))
+		_survival_titans_defeated += 1
+		_survival_score += t_pts
+		_update_mode_badge()
+		if _radar_minimap != null and is_instance_valid(_radar_minimap):
+			_radar_minimap.refresh_now()
+		_show_status_alert("RIVAL TITAN DESTROYED! +%d Score" % t_pts)
+		return
+
+	if _active_game_mode == "normal":
+		SaveManager.record_normal_result(true)
+		_result_title_label.text = "SKIRMISH VICTORY"
+		_result_title_label.add_theme_color_override("font_color", Color("#8AC8A0"))
+		_result_body_label.text = "Enemy Rival Titan destroyed! Victory achieved in %s.\nSalvage: +%d Coal   |   +%d Lumber   |   +%d Planks" % [
+			_get_biome_display_name(_active_biome_id),
+			int(round(_salvage_coal)),
+			_salvage_lumber,
+			_salvage_planks,
+		]
+		_result_action_button.text = "Play Skirmish Again"
+		if _result_main_menu_button != null and is_instance_valid(_result_main_menu_button):
+			_result_main_menu_button.visible = true
+		_battle_result_overlay.visible = true
+		return
+
 	_evaluate_mission_progress(false)
 	_save_checkpoint()
 	if _forest_ground.current_sector_index >= 2:
@@ -4067,6 +4205,8 @@ func _on_enemy_furnace_destroyed() -> void:
 		_salvage_planks,
 	]
 	_result_action_button.text = "Claim Salvage & Continue"
+	if _result_main_menu_button != null and is_instance_valid(_result_main_menu_button):
+		_result_main_menu_button.visible = true
 	_battle_result_overlay.visible = true
 
 
@@ -4078,6 +4218,33 @@ func _on_player_furnace_destroyed() -> void:
 	_last_result_was_victory = false
 	_pending_advance_chapter_from_result = false
 	AudioManager.play_sfx("defeat_chord")
+
+	if _result_main_menu_button != null and is_instance_valid(_result_main_menu_button):
+		_result_main_menu_button.visible = true
+
+	if _active_game_mode == "survival":
+		var rec: Dictionary = SaveManager.record_survival_run(_survival_wave, _survival_score)
+		_result_title_label.text = "SURVIVAL OVER — WAVE %d" % _survival_wave
+		_result_title_label.add_theme_color_override("font_color", Color("#E87A3E"))
+		_result_body_label.text = "Kills: %d  |  Titans Felled: %d  |  Score: %d\nBest Wave: %d  |  High Score: %d" % [
+			_survival_kills,
+			_survival_titans_defeated,
+			_survival_score,
+			int(rec.get("survival_best_wave", _survival_wave)),
+			int(rec.get("survival_high_score", _survival_score)),
+		]
+		_result_action_button.text = "Retry Survival"
+		_battle_result_overlay.visible = true
+		return
+
+	if _active_game_mode == "normal":
+		SaveManager.record_normal_result(false)
+		_result_title_label.text = "SKIRMISH DEFEAT"
+		_result_title_label.add_theme_color_override("font_color", Color("#C95A5A"))
+		_result_body_label.text = "Your Heart Furnace fell in %s." % _get_biome_display_name(_active_biome_id)
+		_result_action_button.text = "Retry Skirmish"
+		_battle_result_overlay.visible = true
+		return
 
 	var stage_cfg: Dictionary = _get_current_difficulty_stage()
 	var has_auto_cp: bool = bool(stage_cfg.get("auto_checkpoint_enabled", false))
@@ -4095,6 +4262,12 @@ func _on_player_furnace_destroyed() -> void:
 func _on_result_action_pressed() -> void:
 	AudioManager.play_sfx("ui_click")
 	_battle_result_overlay.visible = false
+	if _active_game_mode == "survival":
+		_start_survival_mode(_active_biome_id)
+		return
+	if _active_game_mode == "normal":
+		_start_normal_mode(_active_biome_id)
+		return
 	if _last_result_was_victory:
 		if _pending_advance_chapter_from_result:
 			_pending_advance_chapter_from_result = false
@@ -5199,7 +5372,12 @@ func _close_mission_select_modal() -> void:
 		_mission_select_overlay.visible = false
 	var tree: SceneTree = get_tree()
 	if tree != null:
-		tree.paused = false
+		tree.paused = _in_main_menu
+	if _in_main_menu:
+		Engine.time_scale = 1.0
+		if _main_menu_overlay != null and is_instance_valid(_main_menu_overlay):
+			_main_menu_overlay.visible = true
+		return
 	_apply_sim_speed()
 	_refresh_highlight_target()
 
@@ -5322,6 +5500,11 @@ func _launch_mission(mission_id: String) -> void:
 		carry_payload = _serialize_campaign_carryover()
 		SaveManager.save_campaign_carryover(carry_payload)
 
+	_in_main_menu = false
+	_active_game_mode = "campaign"
+	if _main_menu_overlay != null and is_instance_valid(_main_menu_overlay):
+		_main_menu_overlay.visible = false
+	AudioManager.set_menu_mode(false)
 	AudioManager.play_sfx("ui_click")
 	_clear_build_selection()
 	_stop_fortress_siege()
@@ -5359,6 +5542,15 @@ func _launch_mission(mission_id: String) -> void:
 	if _destination_marker != null and is_instance_valid(_destination_marker):
 		_destination_marker.hide_marker()
 
+	var m_biome: String = str(mission.get("biome", ""))
+	if m_biome.is_empty():
+		var sec_biomes: Array[String] = ["timber_forest", "cinder_ridge", "iron_wastes"]
+		m_biome = sec_biomes[clampi(target_sector, 0, 2)]
+	_active_biome_id = m_biome
+	if _forest_ground != null and is_instance_valid(_forest_ground):
+		_forest_ground.set_biome(_active_biome_id)
+	AudioManager.set_biome_ambience(_active_biome_id)
+
 	_apply_current_chapter_scaling()
 	var sec_cfg: Dictionary = _forest_ground.load_sector(target_sector, _ysort_layer)
 	_bind_active_fortress()
@@ -5386,6 +5578,7 @@ func _launch_mission(mission_id: String) -> void:
 	_update_squad_dock_labels()
 	_update_outpost_proximity()
 	_update_fortress_siege_proximity()
+	_update_mode_badge()
 	if _radar_minimap != null and is_instance_valid(_radar_minimap):
 		_radar_minimap.refresh_now()
 
@@ -5494,6 +5687,70 @@ func _setup_step1_hud() -> void:
 		pause_vbox.add_child(q_panel)
 		pause_vbox.move_child(q_panel, 2)
 		_refresh_quality_settings_ui()
+
+		var audio_panel := _make_step1_badge_panel(Color("#5CCCE8", 0.55))
+		var audio_row := HBoxContainer.new()
+		audio_row.add_theme_constant_override("separation", 14)
+		audio_panel.add_child(audio_row)
+
+		var saved_aud: Dictionary = SaveManager.get_audio_settings()
+		var sliders_spec: Array = [
+			{ "id": "master", "title": "Master", "val": float(saved_aud.get("master_volume", 1.0)) },
+			{ "id": "sfx", "title": "SFX", "val": float(saved_aud.get("sfx_volume", 0.95)) },
+			{ "id": "music", "title": "Music/Amb", "val": float(saved_aud.get("music_ambient_volume", 0.72)) },
+		]
+		for spec_raw in sliders_spec:
+			var spec: Dictionary = spec_raw as Dictionary
+			var sid: String = str(spec.get("id", "master"))
+			var stitle: String = str(spec.get("title", "Vol"))
+			var sval: float = clampf(float(spec.get("val", 1.0)), 0.0, 1.0)
+			var col := VBoxContainer.new()
+			col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			col.add_theme_constant_override("separation", 2)
+			audio_row.add_child(col)
+
+			var val_lbl := Label.new()
+			val_lbl.text = "%s: %d%%" % [stitle, int(round(sval * 100.0))]
+			val_lbl.add_theme_font_size_override("font_size", 12)
+			val_lbl.add_theme_color_override("font_color", Color("#F4EFE6"))
+			col.add_child(val_lbl)
+
+			var sl := HSlider.new()
+			sl.min_value = 0.0
+			sl.max_value = 1.0
+			sl.step = 0.05
+			sl.value = sval
+			sl.custom_minimum_size = Vector2(120, 22)
+			sl.focus_mode = Control.FOCUS_NONE
+			col.add_child(sl)
+			if sid == "master":
+				_audio_master_slider = sl
+			elif sid == "sfx":
+				_audio_sfx_slider = sl
+			else:
+				_audio_music_slider = sl
+
+			var cap_id: String = sid
+			var cap_title: String = stitle
+			var cap_lbl: Label = val_lbl
+			sl.value_changed.connect(func(new_val: float) -> void:
+				var nv: float = clampf(new_val, 0.0, 1.0)
+				cap_lbl.text = "%s: %d%%" % [cap_title, int(round(nv * 100.0))]
+				if cap_id == "master":
+					AudioManager.set_master_volume(nv)
+				elif cap_id == "sfx":
+					AudioManager.set_sfx_volume(nv)
+				else:
+					AudioManager.set_music_ambient_volume(nv)
+				SaveManager.set_audio_settings(
+					AudioManager.master_volume,
+					AudioManager.sfx_volume,
+					AudioManager.music_ambient_volume
+				)
+			)
+
+		pause_vbox.add_child(audio_panel)
+		pause_vbox.move_child(audio_panel, 3)
 
 
 func _make_step1_badge_panel(border_col: Color) -> PanelContainer:
@@ -5772,6 +6029,12 @@ func _on_enemy_unit_slain(death_pos: Vector2) -> void:
 
 	_kill_streak_count += 1
 	_kill_streak_timer = window_sec
+	if _active_game_mode == "survival":
+		var surv_raw: Variant = _game_modes_cfg.get("survival", {})
+		var surv_cfg: Dictionary = surv_raw if surv_raw is Dictionary else {}
+		_survival_kills += 1
+		_survival_score += int(surv_cfg.get("score_per_kill", 25))
+		_update_mode_badge()
 	if _combat_vfx != null and is_instance_valid(_combat_vfx):
 		_combat_vfx.spawn_debris_burst(death_pos, 6, Color("#C95A5A"), Color("#C88A6B"))
 
@@ -7397,6 +7660,16 @@ func _confirm_pending_boss_launch() -> void:
 
 
 func _start_campaign_mission_now(m_entry: Dictionary) -> void:
+	_in_main_menu = false
+	_active_game_mode = "campaign"
+	if _main_menu_overlay != null and is_instance_valid(_main_menu_overlay):
+		_main_menu_overlay.visible = false
+	var tree: SceneTree = get_tree()
+	if tree != null:
+		tree.paused = false
+	AudioManager.set_menu_mode(false)
+	_apply_sim_speed()
+
 	var carry: Dictionary = _serialize_campaign_carryover()
 	SaveManager.save_campaign_carryover(carry)
 
@@ -7406,6 +7679,9 @@ func _start_campaign_mission_now(m_entry: Dictionary) -> void:
 	_ruins_discovered_count = 0
 	_sync_ai_and_stage_from_mission(int(m_entry.get("index", 1)))
 
+	if _forest_ground != null and is_instance_valid(_forest_ground):
+		_forest_ground.set_biome(_active_biome_id)
+	AudioManager.set_biome_ambience(_active_biome_id)
 	var sec_idx: int = clampi(int(m_entry.get("sector_index", 0)), 0, 2)
 	var sec_cfg: Dictionary = _forest_ground.load_sector(sec_idx, _ysort_layer)
 	_bind_active_fortress()
@@ -7449,6 +7725,7 @@ func _start_campaign_mission_now(m_entry: Dictionary) -> void:
 			_active_template.to_upper(),
 			_current_ai_level,
 		])
+	_update_mode_badge()
 	_camera.focus_world_position(_titan_chassis.global_position, true)
 
 
@@ -7462,7 +7739,8 @@ func _spawn_boss_warlord(boss_id: String, diff_mult: float) -> void:
 	_active_boss = BossWarlordTitan.new()
 	_ysort_layer.add_child(_active_boss)
 	_active_boss.setup_boss(b_def, diff_mult, _titan_chassis.global_position + Vector2(1450.0, -120.0))
-	_active_boss.boss_defeated.connect(_on_boss_defeated)
+	if not _active_boss.boss_defeated.is_connected(_on_boss_defeated):
+		_active_boss.boss_defeated.connect(_on_boss_defeated)
 	_active_boss.part_destroyed.connect(func(pk: String, bname: String) -> void:
 		_show_status_alert("Destroyed %s's %s!" % [bname, pk.replace("_", " ").to_upper()])
 	)
@@ -7952,14 +8230,21 @@ func _apply_concept_art_hud_overhaul() -> void:
 			_on_comms_toggled(true)
 		)
 		cmd_row.add_child(com_btn)
-		var mis_btn: Button = _make_modal_action_button("Campaign Hub", 160, 38)
+		var mis_btn: Button = _make_modal_action_button("Campaign Hub", 148, 38)
 		mis_btn.pressed.connect(func() -> void:
 			_on_resume_pressed()
 			_open_step4_hub_modal("campaign")
 		)
 		cmd_row.add_child(mis_btn)
+		_pause_main_menu_button = _make_modal_action_button("Main Menu", 136, 38)
+		_pause_main_menu_button.pressed.connect(func() -> void:
+			AudioManager.play_sfx("ui_click")
+			_pause_overlay.visible = false
+			_enter_main_menu()
+		)
+		cmd_row.add_child(_pause_main_menu_button)
 		pause_vbox.add_child(cmd_row)
-		pause_vbox.move_child(cmd_row, 3)
+		pause_vbox.move_child(cmd_row, 4)
 
 	# ------------------------------------------------------------------
 	# 4. BOTTOM-CENTER: Framed BATTLE DEPLOYMENT Tray with 6 Illustrated UnitCardButtons
@@ -8117,16 +8402,29 @@ func _update_concept_art_hud(dt: float) -> void:
 
 	# Top-right red NEXT RAID WAVE live countdown box
 	if _hud_raid_countdown_btn != null:
-		if _enemy_titan != null and is_instance_valid(_enemy_titan):
+		if _active_game_mode == "survival":
+			var w_rem: int = maxi(0, ceili(_survival_timer))
+			var w_m: int = int(floor(float(w_rem) / 60.0))
+			var w_s: int = w_rem % 60
+			if _survival_prep_active:
+				_hud_raid_countdown_btn.text = "PREP PHASE\nWAVE 1 IN %02d:%02d" % [w_m, w_s]
+			elif _enemy_titan != null and is_instance_valid(_enemy_titan):
+				_hud_raid_countdown_btn.text = "WAVE %d BOSS\nNEXT %02d:%02d" % [_survival_wave, w_m, w_s]
+			else:
+				_hud_raid_countdown_btn.text = "SURVIVAL W%d\nNEXT %02d:%02d" % [_survival_wave, w_m, w_s]
+		elif _enemy_titan != null and is_instance_valid(_enemy_titan):
 			_hud_raid_countdown_btn.text = "RAID ACTIVE!\nENGAGE RIVAL"
 		elif _scout_warning_active:
 			var sec_rem: int = maxi(0, ceili(_scout_warning_timer))
 			_hud_raid_countdown_btn.text = "INCOMING RAID!\n00:%02d" % sec_rem
 		else:
 			var rem_day: int = maxi(0, ceili(_day_duration_sec - _day_elapsed_sec))
-			var mins: int = rem_day / 60
+			var mins: int = int(floor(float(rem_day) / 60.0))
 			var secs: int = rem_day % 60
 			_hud_raid_countdown_btn.text = "NEXT RAID WAVE\n%02d:%02d" % [mins, secs]
+
+	if _active_game_mode == "survival":
+		_update_mode_badge()
 
 	# Update live active squad counts on our 6 illustrated UnitCardButtons
 	if not _hud_unit_cards.is_empty():
@@ -8141,7 +8439,464 @@ func _update_concept_art_hud(dt: float) -> void:
 				card.set_active_count(int(counts.get(uid, 0)))
 
 
+# ============================================================================
+# MAIN MENU ARCHITECTURE & DISTINCT GAME MODES (Campaign / Normal / Survival)
+# ============================================================================
+
+func _setup_main_menu_and_mode_ui() -> void:
+	var hud_layer: Node = get_node_or_null("HudLayer")
+	if hud_layer == null:
+		return
+
+	var top_center: Node = get_node_or_null("HudLayer/SafeAreaMargin/TopCenterHud")
+	if top_center is VBoxContainer:
+		var mode_panel := _make_step1_badge_panel(Color("#C88A6B", 0.85))
+		mode_panel.name = "ModeBadgePanel"
+		_mode_badge_label = Label.new()
+		_mode_badge_label.text = "CAMPAIGN  •  TIMBER FOREST"
+		_mode_badge_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_mode_badge_label.add_theme_font_size_override("font_size", 13)
+		_mode_badge_label.add_theme_color_override("font_color", Color("#F4EFE6"))
+		mode_panel.add_child(_mode_badge_label)
+		top_center.add_child(mode_panel)
+		top_center.move_child(mode_panel, 0)
+
+	var result_vbox: Node = get_node_or_null("HudLayer/BattleResultOverlay/ResultCenter/ResultCard/ResultVBox")
+	if result_vbox is VBoxContainer and (_result_main_menu_button == null or not is_instance_valid(_result_main_menu_button)):
+		_result_main_menu_button = _make_modal_action_button("Return to Main Menu", 240, 44)
+		_result_main_menu_button.pressed.connect(func() -> void:
+			AudioManager.play_sfx("ui_click")
+			_battle_result_overlay.visible = false
+			_enter_main_menu()
+		)
+		result_vbox.add_child(_result_main_menu_button)
+
+	if _main_menu_overlay == null or not is_instance_valid(_main_menu_overlay):
+		_main_menu_overlay = MainMenuOverlay.new()
+		_main_menu_overlay.name = "MainMenuOverlay"
+		hud_layer.add_child(_main_menu_overlay)
+		var safe_area: Node = hud_layer.get_node_or_null("SafeAreaMargin")
+		var insert_idx: int = clampi((safe_area.get_index() + 1) if safe_area != null else 1, 0, hud_layer.get_child_count() - 1)
+		hud_layer.move_child(_main_menu_overlay, insert_idx)
+		if _camera != null and is_instance_valid(_camera):
+			_camera.register_ui_blocker(_main_menu_overlay)
+		if not _main_menu_overlay.campaign_continue_requested.is_connected(_on_menu_campaign_continue):
+			_main_menu_overlay.campaign_continue_requested.connect(_on_menu_campaign_continue)
+		if not _main_menu_overlay.campaign_new_requested.is_connected(_on_menu_campaign_new):
+			_main_menu_overlay.campaign_new_requested.connect(_on_menu_campaign_new)
+		if not _main_menu_overlay.campaign_missions_requested.is_connected(_on_menu_campaign_missions):
+			_main_menu_overlay.campaign_missions_requested.connect(_on_menu_campaign_missions)
+		if not _main_menu_overlay.normal_start_requested.is_connected(_start_normal_mode):
+			_main_menu_overlay.normal_start_requested.connect(_start_normal_mode)
+		if not _main_menu_overlay.survival_start_requested.is_connected(_start_survival_mode):
+			_main_menu_overlay.survival_start_requested.connect(_start_survival_mode)
+		if not _main_menu_overlay.open_settings_requested.is_connected(_on_menu_settings_requested):
+			_main_menu_overlay.open_settings_requested.connect(_on_menu_settings_requested)
 
 
+func _teardown_active_battle_state() -> void:
+	Engine.time_scale = 1.0
+	_hit_stop_timer = 0.0
+	_slowmo_timer = 0.0
+	_battle_active = false
+	_fortress_siege_active = false
+	_rival_spawned = false
+	_scout_warning_active = false
+	_scout_warning_timer = 0.0
+	_kill_streak_count = 0
+	_kill_streak_timer = 0.0
+	_kill_streak_dmg_bonus = 0.0
+	_survival_prep_active = false
+	_pending_advance_chapter_from_result = false
+	if _streak_panel != null and is_instance_valid(_streak_panel):
+		_streak_panel.visible = false
+
+	_clear_build_selection()
+	_stop_fortress_siege()
+	_clear_all_combat_units()
+	_clear_supply_posts()
+
+	if _siege_assault_mgr != null and is_instance_valid(_siege_assault_mgr):
+		_siege_assault_mgr.clear_all()
+	if _combat_vfx != null and is_instance_valid(_combat_vfx):
+		_combat_vfx.reset_all()
+	if _speech_bubbles != null and is_instance_valid(_speech_bubbles):
+		_speech_bubbles.clear_all()
+	if _harpoon_bridge != null and is_instance_valid(_harpoon_bridge):
+		_harpoon_bridge.reset_grapple()
+	if _world_hazards != null and is_instance_valid(_world_hazards):
+		_world_hazards.reset_all()
+	if _weather_overlay != null and is_instance_valid(_weather_overlay):
+		_weather_overlay.sync_weather("clear", false, 0.0, 1.0)
+	if _enemy_lord != null and is_instance_valid(_enemy_lord):
+		_enemy_lord.reset_lord()
+	if _enemy_titan != null and is_instance_valid(_enemy_titan):
+		_enemy_titan.queue_free()
+		_enemy_titan = null
+	if _active_boss != null and is_instance_valid(_active_boss):
+		_active_boss.queue_free()
+		_active_boss = null
+	if _titan_chassis != null and is_instance_valid(_titan_chassis):
+		_titan_chassis.reset_transient_state()
+	if _destination_marker != null and is_instance_valid(_destination_marker):
+		_destination_marker.hide_marker()
+	if _fire_harpoons_button != null and is_instance_valid(_fire_harpoons_button):
+		_fire_harpoons_button.visible = false
+	if _siege_ramp_button != null and is_instance_valid(_siege_ramp_button):
+		_siege_ramp_button.visible = false
+	if _scout_alert_panel != null and is_instance_valid(_scout_alert_panel):
+		_scout_alert_panel.visible = false
+	if _highlight_pulse_layer != null and is_instance_valid(_highlight_pulse_layer):
+		_highlight_pulse_layer.clear_target()
+
+	for ov in [
+		_battle_result_overlay,
+		_sector_gateway_overlay,
+		_outpost_overlay,
+		_comms_overlay,
+		_market_overlay,
+		_mission_select_overlay,
+		_pause_overlay,
+		_step4_modal_overlay,
+		_debrief_overlay,
+		_boss_prompt_overlay,
+		_ruin_overlay,
+	]:
+		if ov != null and is_instance_valid(ov):
+			ov.visible = false
 
 
+func _enter_main_menu() -> void:
+	_teardown_active_battle_state()
+	_in_main_menu = true
+	var tree: SceneTree = get_tree()
+	if tree != null:
+		tree.paused = true
+	_apply_sim_speed()
+	AudioManager.set_menu_mode(true)
+
+	var has_save: bool = SaveManager.slot_exists(SaveManager.autosave_id)
+	var active_m: Dictionary = _get_active_mission_cfg()
+	var m_title: String = str(active_m.get("title", "First Smoke & Timber"))
+	if has_save:
+		var slot_sum: Dictionary = SaveManager.get_slot_summary(SaveManager.autosave_id)
+		var s_code: String = str(slot_sum.get("mission_code", ""))
+		if not s_code.is_empty():
+			m_title = "%s (%s)" % [m_title, s_code]
+	var summary: Dictionary = {
+		"has_campaign_save": has_save,
+		"completed_missions": _completed_missions.size(),
+		"active_mission_name": m_title,
+		"mode_records": SaveManager.get_mode_records(),
+	}
+	if _main_menu_overlay != null and is_instance_valid(_main_menu_overlay):
+		_main_menu_overlay.refresh_state(summary)
+		_main_menu_overlay.visible = true
+	_update_mode_badge()
+
+
+func _on_menu_campaign_continue() -> void:
+	AudioManager.play_sfx("ui_click")
+	if SaveManager.slot_exists(SaveManager.autosave_id):
+		var loaded: Dictionary = SaveManager.load_slot(SaveManager.autosave_id)
+		if not loaded.is_empty():
+			_teardown_active_battle_state()
+			_in_main_menu = false
+			_active_game_mode = "campaign"
+			if _main_menu_overlay != null and is_instance_valid(_main_menu_overlay):
+				_main_menu_overlay.visible = false
+			_restore_game_state(loaded)
+			if _forest_ground != null and is_instance_valid(_forest_ground):
+				_forest_ground.set_biome(_active_biome_id)
+			var tree: SceneTree = get_tree()
+			if tree != null:
+				tree.paused = false
+			AudioManager.set_menu_mode(false)
+			AudioManager.set_biome_ambience(_active_biome_id)
+			_apply_sim_speed()
+			_update_mode_badge()
+			_show_status_alert("Resumed Campaign Autosave")
+			return
+	_on_menu_campaign_new()
+
+
+func _on_menu_campaign_new() -> void:
+	_teardown_active_battle_state()
+	_in_main_menu = false
+	_active_game_mode = "campaign"
+	_sandbox_mode = false
+	_completed_missions.clear()
+	_reward_claimed_missions.clear()
+	_beaten_bosses.clear()
+	_unlocked_regions = { "timber_forest": true }
+	_unlocked_regional_units.clear()
+	_named_heroes.clear()
+	_lyra_bond = 15
+	_campaign_mission_index = 1
+	_active_biome_id = "timber_forest"
+	_active_mission_id = "mission_1"
+	_launch_mission("mission_1")
+	var tree: SceneTree = get_tree()
+	if tree != null:
+		tree.paused = false
+	AudioManager.set_menu_mode(false)
+	_apply_sim_speed()
+	_update_mode_badge()
+
+
+func _on_menu_campaign_missions() -> void:
+	AudioManager.play_sfx("ui_click")
+	_open_mission_select_modal()
+
+
+func _on_menu_settings_requested() -> void:
+	AudioManager.play_sfx("ui_click")
+	_open_pause_menu()
+
+
+func _get_biome_sector_index(biome_id: String) -> int:
+	match biome_id:
+		"cinder_ridge", "ash_desert":
+			return 1
+		"iron_wastes", "glacial_ridge":
+			return 2
+		_:
+			return 0
+
+
+func _get_biome_display_name(biome_id: String) -> String:
+	return biome_id.replace("_", " ").capitalize()
+
+
+func _start_normal_mode(biome_id: String) -> void:
+	AudioManager.play_sfx("ui_click")
+	_teardown_active_battle_state()
+	_in_main_menu = false
+	_active_game_mode = "normal"
+	_sandbox_mode = false
+	if _main_menu_overlay != null and is_instance_valid(_main_menu_overlay):
+		_main_menu_overlay.visible = false
+	_active_biome_id = biome_id if not biome_id.is_empty() else "timber_forest"
+
+	var norm_raw: Variant = _game_modes_cfg.get("normal", {})
+	var norm_cfg: Dictionary = norm_raw if norm_raw is Dictionary else {}
+	var start_raw: Variant = norm_cfg.get("starting_state", {})
+	var start_cfg: Dictionary = start_raw if start_raw is Dictionary else {}
+	var sec_idx: int = clampi(_get_biome_sector_index(_active_biome_id), 0, 2)
+	if _forest_ground != null and is_instance_valid(_forest_ground):
+		_forest_ground.set_biome(_active_biome_id)
+	var sec_cfg: Dictionary = _forest_ground.load_sector(sec_idx, _ysort_layer)
+
+	var ai_lv: int = int(norm_cfg.get("ai_level", 3))
+	var diff_m: float = float(norm_cfg.get("difficulty_multiplier", 1.15))
+	_current_ai_level = ai_lv
+	_current_stage_id = "fair"
+	_forest_ground.set_chapter_fortress_scaling(diff_m, ai_lv, float(norm_cfg.get("fortress_scale", 1.0)))
+	_bind_active_fortress()
+	_titan_chassis.apply_mission_start_state(start_cfg, _forest_ground.sector_spawn_pos)
+	_apply_sector_config(sec_cfg, true)
+	_expedition_day = 1
+	_day_elapsed_sec = 0.0
+	_mission_enemies_defeated = 0
+	_rival_spawned = false
+	_last_titan_pos = _titan_chassis.global_position
+	_sync_ysort_depth_bands(true)
+
+	_camera.focus_world_position(_deck_grid.get_grid_center_global(), true)
+	_update_day_badge()
+	_refresh_scout_alert_banner()
+	_update_furnace_tier_badge()
+	_refresh_floor_selector()
+	_update_logistics_hud()
+	_update_squad_dock_labels()
+	_update_outpost_proximity()
+	_update_fortress_siege_proximity()
+	_update_mode_badge()
+	if _radar_minimap != null and is_instance_valid(_radar_minimap):
+		_radar_minimap.refresh_now()
+	if _guide_advisor != null and is_instance_valid(_guide_advisor):
+		_guide_advisor.set_expanded(false)
+
+	var tree: SceneTree = get_tree()
+	if tree != null:
+		tree.paused = false
+	AudioManager.set_menu_mode(false)
+	AudioManager.set_biome_ambience(_active_biome_id)
+	_apply_sim_speed()
+	_save_checkpoint()
+	_show_status_alert("Normal Skirmish (%s): Destroy the Enemy Keep or Rival Titan!" % _get_biome_display_name(_active_biome_id))
+
+
+func _start_survival_mode(biome_id: String) -> void:
+	AudioManager.play_sfx("ui_click")
+	_teardown_active_battle_state()
+	_in_main_menu = false
+	_active_game_mode = "survival"
+	_sandbox_mode = false
+	if _main_menu_overlay != null and is_instance_valid(_main_menu_overlay):
+		_main_menu_overlay.visible = false
+	_active_biome_id = biome_id if not biome_id.is_empty() else "timber_forest"
+
+	var surv_raw: Variant = _game_modes_cfg.get("survival", {})
+	var surv_cfg: Dictionary = surv_raw if surv_raw is Dictionary else {}
+	var start_raw: Variant = surv_cfg.get("starting_state", {})
+	var start_cfg: Dictionary = start_raw if start_raw is Dictionary else {}
+	var sec_idx: int = clampi(_get_biome_sector_index(_active_biome_id), 0, 2)
+	if _forest_ground != null and is_instance_valid(_forest_ground):
+		_forest_ground.set_biome(_active_biome_id)
+	var sec_cfg: Dictionary = _forest_ground.load_sector(sec_idx, _ysort_layer)
+
+	_survival_wave = 0
+	_survival_score = 0
+	_survival_kills = 0
+	_survival_titans_defeated = 0
+	_survival_prep_active = true
+	_survival_timer = maxf(6.0, float(surv_cfg.get("prep_sec", 16.0)))
+	_current_ai_level = 4
+	_current_stage_id = "fair"
+	_forest_ground.set_chapter_fortress_scaling(1.1, _current_ai_level, 1.0)
+	_bind_active_fortress()
+	_titan_chassis.apply_mission_start_state(start_cfg, _forest_ground.sector_spawn_pos)
+	_apply_sector_config(sec_cfg, false)
+	_rival_spawned = true
+	_auto_spawn_timer = 9999.0
+	_expedition_day = 1
+	_day_elapsed_sec = 0.0
+	_last_titan_pos = _titan_chassis.global_position
+	_sync_ysort_depth_bands(true)
+
+	_camera.focus_world_position(_deck_grid.get_grid_center_global(), true)
+	_update_day_badge()
+	_refresh_scout_alert_banner()
+	_update_furnace_tier_badge()
+	_refresh_floor_selector()
+	_update_logistics_hud()
+	_update_squad_dock_labels()
+	_update_outpost_proximity()
+	_update_fortress_siege_proximity()
+	_update_mode_badge()
+	if _radar_minimap != null and is_instance_valid(_radar_minimap):
+		_radar_minimap.refresh_now()
+	if _guide_advisor != null and is_instance_valid(_guide_advisor):
+		_guide_advisor.set_expanded(false)
+
+	var tree: SceneTree = get_tree()
+	if tree != null:
+		tree.paused = false
+	AudioManager.set_menu_mode(false)
+	AudioManager.set_biome_ambience(_active_biome_id)
+	_apply_sim_speed()
+	_save_checkpoint()
+	_show_status_alert("SURVIVAL (%s): Build defenses! Wave 1 arrives in %ds!" % [_get_biome_display_name(_active_biome_id), ceili(_survival_timer)])
+
+
+func _tick_survival_mode(delta: float) -> void:
+	_auto_spawn_timer = 9999.0
+	_survival_timer -= delta
+	if _survival_timer > 0.0:
+		return
+
+	_survival_prep_active = false
+	_survival_wave += 1
+	var surv_raw: Variant = _game_modes_cfg.get("survival", {})
+	var surv_cfg: Dictionary = surv_raw if surv_raw is Dictionary else {}
+	var base_interval: float = maxf(12.0, float(surv_cfg.get("wave_interval_sec", 28.0)))
+	_survival_timer = maxf(14.0, base_interval - float(maxi(0, _survival_wave - 1)) * 0.4)
+
+	if _survival_wave > 1:
+		var wave_pts: int = int(surv_cfg.get("score_per_wave", 250))
+		_survival_score += wave_pts
+		var drop_raw: Variant = surv_cfg.get("wave_supply_drop", {})
+		if drop_raw is Dictionary and _titan_chassis != null and is_instance_valid(_titan_chassis):
+			var drop: Dictionary = drop_raw as Dictionary
+			for rk in drop.keys():
+				_titan_chassis.add_resource_amount(str(rk), float(drop[rk]), false)
+			AudioManager.play_sfx("salvage_collect", 0.85)
+
+	var scale_mult: float = 1.0 + float(maxi(0, _survival_wave - 1)) * float(surv_cfg.get("scale_per_wave", 0.16))
+	var base_n: int = maxi(2, int(surv_cfg.get("base_enemies_per_wave", 4)))
+	var add_n: int = maxi(1, int(surv_cfg.get("enemies_added_per_wave", 2)))
+	var count_n: int = mini(22, base_n + (_survival_wave - 1) * add_n)
+	var boss_every: int = maxi(2, int(surv_cfg.get("boss_every_n_waves", 3)))
+
+	var wave_angle: float = randf_range(0.0, TAU)
+	var wave_dir := Vector2(cos(wave_angle), sin(wave_angle))
+	var raider_pool: Array[String] = ["vanguard", "rifleman", "bulwark", "breacher", "harpooner"]
+	var titan_pos: Vector2 = _titan_chassis.global_position if (_titan_chassis != null and is_instance_valid(_titan_chassis)) else Vector2.ZERO
+	for i in range(count_n):
+		var u_type: String = raider_pool[(i + _survival_wave) % raider_pool.size()]
+		var spread_a: float = wave_angle + randf_range(-0.55, 0.55)
+		var spawn_dist: float = randf_range(760.0, 1020.0)
+		var spawn_pos: Vector2 = titan_pos + Vector2(cos(spread_a) * spawn_dist, sin(spread_a) * spawn_dist * 0.68)
+		_spawn_survival_raider(u_type, spawn_pos, scale_mult)
+
+	if _survival_wave % boss_every == 0 and (_enemy_titan == null or not is_instance_valid(_enemy_titan)):
+		_spawn_rival_titan("", wave_dir)
+
+	AudioManager.play_sfx("wave_horn", 1.0)
+	if _camera != null and is_instance_valid(_camera):
+		_camera.add_shake(7.0)
+	_update_mode_badge()
+	_show_status_alert("SURVIVAL WAVE %d INCOMING! (%d Raiders • x%.2f Power)" % [_survival_wave, count_n, scale_mult])
+
+
+func _spawn_survival_raider(unit_type: String, world_pos: Vector2, scale_mult: float) -> void:
+	if _ysort_layer == null or not is_instance_valid(_ysort_layer):
+		return
+	var cfg_raw: Variant = _combat_units_cfg.get(unit_type, {})
+	var cfg: Dictionary = cfg_raw if cfg_raw is Dictionary else {}
+	var unit := CombatUnit.new()
+	unit.global_position = world_pos
+	_ysort_layer.add_child(unit)
+	unit.setup(unit_type, CombatUnit.Team.ENEMY, cfg, _combat_colors)
+	unit.z_index = 15
+	unit.apply_day_scaling(scale_mult, scale_mult)
+	if not unit.died.is_connected(_on_combat_unit_died):
+		unit.died.connect(_on_combat_unit_died)
+	_enemy_units.append(unit)
+
+
+func _tick_ground_world_hazards(delta: float) -> void:
+	if _forest_ground == null or not is_instance_valid(_forest_ground):
+		return
+	var ground_actors: Array = []
+	for pu in _player_units:
+		if is_instance_valid(pu) and not pu.is_dead:
+			ground_actors.append(pu)
+	for eu in _enemy_units:
+		if is_instance_valid(eu) and not eu.is_dead:
+			ground_actors.append(eu)
+	if _titan_chassis != null and is_instance_valid(_titan_chassis):
+		for pw in _titan_chassis.get_active_workers():
+			if is_instance_valid(pw) and not pw.is_dead:
+				ground_actors.append(pw)
+	if _enemy_lord != null and is_instance_valid(_enemy_lord):
+		for ew_raw in _enemy_lord.get_active_enemy_workers():
+			var ew: EnemyWorker = ew_raw as EnemyWorker
+			if ew != null and is_instance_valid(ew) and not ew.is_dead:
+				ground_actors.append(ew)
+	_forest_ground.tick_world_hazards(delta, ground_actors, _combat_vfx)
+
+
+func _update_mode_badge() -> void:
+	if _mode_badge_label == null or not is_instance_valid(_mode_badge_label):
+		return
+	var b_name: String = _get_biome_display_name(_active_biome_id).to_upper()
+	if _active_game_mode == "survival":
+		var rem_s: int = maxi(0, ceili(_survival_timer))
+		_mode_badge_label.text = "SURVIVAL  •  WAVE %d  •  SCORE %d  •  KILLS %d  •  NEXT %ds  •  %s" % [
+			_survival_wave,
+			_survival_score,
+			_survival_kills,
+			rem_s,
+			b_name,
+		]
+		_mode_badge_label.add_theme_color_override("font_color", Color("#E87A3E"))
+	elif _active_game_mode == "normal":
+		_mode_badge_label.text = "NORMAL SKIRMISH  •  %s  •  STANDARD PACING" % b_name
+		_mode_badge_label.add_theme_color_override("font_color", Color("#8AC8A0"))
+	else:
+		var act_m: Dictionary = _get_active_mission_cfg()
+		var m_code: String = str(act_m.get("code", "M1"))
+		_mode_badge_label.text = "CAMPAIGN  •  %s  •  %s" % [m_code, b_name]
+		_mode_badge_label.add_theme_color_override("font_color", Color("#F4EFE6"))

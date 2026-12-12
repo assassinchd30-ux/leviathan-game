@@ -1,13 +1,19 @@
 extends Node
 
 signal mute_changed(is_muted: bool)
+signal volumes_changed(master_val: float, sfx_val: float, music_amb_val: float)
 
 const CONFIG_PATH: String = "res://data/audio_config.json"
+const FORBIDDEN_MIN_SEC: float = 18.5
+const FORBIDDEN_MAX_SEC: float = 21.5
 
 var is_muted: bool = false
+var master_volume: float = 0.85
+var sfx_volume: float = 0.85
+var music_ambient_volume: float = 0.75
 
 var _sample_rate: int = 22050
-var _sfx_pool_size: int = 14
+var _sfx_pool_size: int = 18
 var _sfx_settings: Dictionary = {}
 var _streams: Dictionary = {}
 var _last_played_ms: Dictionary = {}
@@ -17,7 +23,13 @@ var _sfx_cursor: int = 0
 var _wind_player: AudioStreamPlayer = null
 var _boiler_player: AudioStreamPlayer = null
 var _frontier_music_player: AudioStreamPlayer = null
+var _tense_music_player: AudioStreamPlayer = null
 var _siege_music_player: AudioStreamPlayer = null
+
+var _master_base_db: float = -2.0
+var _ambience_base_db: float = -10.0
+var _music_base_db: float = -8.5
+var _sfx_base_db: float = -3.0
 
 var _wind_volume_db: float = -8.0
 var _boiler_idle_volume_db: float = -13.0
@@ -27,6 +39,7 @@ var _boiler_march_pitch: float = 1.18
 var _boiler_transition_speed: float = 3.5
 
 var _frontier_music_db: float = -6.0
+var _tense_music_db: float = -5.5
 var _siege_music_db: float = -4.0
 var _music_crossfade_speed: float = 2.2
 var _combat_music_active: bool = false
@@ -34,25 +47,8 @@ var _music_combat_blend: float = 0.0
 
 var _is_marching: bool = false
 var _boiler_blend: float = 0.0
+var _menu_mode: bool = true
 var _rng := RandomNumberGenerator.new()
-
-
-func _ready() -> void:
-	process_mode = Node.PROCESS_MODE_ALWAYS
-	_rng.seed = 90125
-	var cfg: Dictionary = _load_config()
-	_setup_buses(cfg)
-	_build_all_streams()
-	_setup_players()
-
-
-func set_muted(muted: bool) -> void:
-	is_muted = muted
-	var master_idx: int = AudioServer.get_bus_index("Master")
-	if master_idx != -1:
-		AudioServer.set_bus_mute(master_idx, is_muted)
-	mute_changed.emit(is_muted)
-
 
 var _visual_audio_pack_cfg: Dictionary = {}
 var _target_wind_pitch: float = 0.95
@@ -61,6 +57,108 @@ var _boiler_burn_intensity: float = 0.0
 var _music_target_blend: float = 0.0
 var _hull_tilt_ratio: float = 0.0
 var _hull_groan_cooldown: float = 0.0
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	_rng.seed = 90125
+	var cfg: Dictionary = _load_config()
+	_sync_initial_volumes_from_save()
+	_setup_buses(cfg)
+	_build_all_streams()
+	_setup_players()
+	apply_bus_volumes()
+
+
+func _sync_initial_volumes_from_save() -> void:
+	if SaveManager != null and SaveManager.has_method("get_audio_settings"):
+		var s: Dictionary = SaveManager.get_audio_settings()
+		master_volume = clampf(float(s.get("master_volume", master_volume)), 0.0, 1.0)
+		sfx_volume = clampf(float(s.get("sfx_volume", sfx_volume)), 0.0, 1.0)
+		music_ambient_volume = clampf(float(s.get("music_ambient_volume", music_ambient_volume)), 0.0, 1.0)
+
+
+func set_muted(muted: bool) -> void:
+	is_muted = muted
+	apply_bus_volumes()
+	mute_changed.emit(is_muted)
+
+
+func set_master_volume(val: float) -> void:
+	master_volume = clampf(val, 0.0, 1.0)
+	if master_volume > 0.01 and is_muted:
+		is_muted = false
+		mute_changed.emit(false)
+	apply_bus_volumes()
+	volumes_changed.emit(master_volume, sfx_volume, music_ambient_volume)
+
+
+func set_sfx_volume(val: float) -> void:
+	sfx_volume = clampf(val, 0.0, 1.0)
+	apply_bus_volumes()
+	volumes_changed.emit(master_volume, sfx_volume, music_ambient_volume)
+
+
+func set_music_ambient_volume(val: float) -> void:
+	music_ambient_volume = clampf(val, 0.0, 1.0)
+	apply_bus_volumes()
+	volumes_changed.emit(master_volume, sfx_volume, music_ambient_volume)
+
+
+func apply_bus_volumes() -> void:
+	var master_idx: int = AudioServer.get_bus_index("Master")
+	if master_idx != -1:
+		var eff_m: float = master_volume / 0.85
+		AudioServer.set_bus_mute(master_idx, is_muted or master_volume <= 0.005)
+		AudioServer.set_bus_volume_db(master_idx, _master_base_db + linear_to_db(maxf(0.0005, eff_m)))
+
+	var sfx_idx: int = AudioServer.get_bus_index("SFX")
+	if sfx_idx != -1:
+		var eff_s: float = sfx_volume / 0.85
+		AudioServer.set_bus_mute(sfx_idx, sfx_volume <= 0.005)
+		AudioServer.set_bus_volume_db(sfx_idx, _sfx_base_db + linear_to_db(maxf(0.0005, eff_s)))
+
+	var eff_ma: float = music_ambient_volume / 0.75
+	var ma_mute: bool = music_ambient_volume <= 0.005
+	var mus_idx: int = AudioServer.get_bus_index("Music")
+	if mus_idx != -1:
+		AudioServer.set_bus_mute(mus_idx, ma_mute)
+		AudioServer.set_bus_volume_db(mus_idx, _music_base_db + linear_to_db(maxf(0.0005, eff_ma)))
+	var amb_idx: int = AudioServer.get_bus_index("Ambience")
+	if amb_idx != -1:
+		AudioServer.set_bus_mute(amb_idx, ma_mute)
+		AudioServer.set_bus_volume_db(amb_idx, _ambience_base_db + linear_to_db(maxf(0.0005, eff_ma)))
+
+
+func set_menu_mode(in_menu: bool) -> void:
+	_menu_mode = in_menu
+	if in_menu:
+		_is_marching = false
+		_boiler_burn_intensity = 0.0
+		_boiler_blend = 0.0
+		_hull_tilt_ratio = 0.0
+		_combat_music_active = false
+		_music_target_blend = 0.0
+		_music_combat_blend = 0.0
+		if _wind_player != null and is_instance_valid(_wind_player) and _wind_player.playing:
+			_wind_player.stop()
+		if _boiler_player != null and is_instance_valid(_boiler_player) and _boiler_player.playing:
+			_boiler_player.stop()
+		if _tense_music_player != null and is_instance_valid(_tense_music_player) and _tense_music_player.playing:
+			_tense_music_player.stop()
+		if _siege_music_player != null and is_instance_valid(_siege_music_player) and _siege_music_player.playing:
+			_siege_music_player.stop()
+		_apply_music_crossfade()
+		if _frontier_music_player != null and is_instance_valid(_frontier_music_player) and _frontier_music_player.stream != null and not _frontier_music_player.playing:
+			_frontier_music_player.play()
+	else:
+		if _wind_player != null and is_instance_valid(_wind_player) and _wind_player.stream != null and not _wind_player.playing:
+			_wind_player.play()
+		if _boiler_player != null and is_instance_valid(_boiler_player) and _boiler_player.stream != null and not _boiler_player.playing:
+			_boiler_player.play()
+		if _frontier_music_player != null and is_instance_valid(_frontier_music_player) and _frontier_music_player.stream != null and not _frontier_music_player.playing:
+			_frontier_music_player.play()
+		_apply_music_crossfade()
 
 
 func set_biome_ambience(biome_id: String) -> void:
@@ -89,7 +187,7 @@ func set_music_state(state_name: String) -> void:
 			_music_target_blend = 1.0
 		"tense":
 			_combat_music_active = false
-			_music_target_blend = 0.42
+			_music_target_blend = 0.48
 		_:
 			_combat_music_active = false
 			_music_target_blend = 0.0
@@ -109,11 +207,30 @@ func set_combat_music_intensity(active: bool) -> void:
 	_music_target_blend = 1.0 if active else 0.0
 
 
-func play_sfx(sfx_name: String) -> void:
-	if is_muted or not _streams.has(sfx_name) or _sfx_players.is_empty():
+func _is_forbidden_duration(stream: AudioStream) -> bool:
+	if stream == null:
+		return true
+	var len_sec: float = stream.get_length()
+	return len_sec >= FORBIDDEN_MIN_SEC and len_sec <= FORBIDDEN_MAX_SEC
+
+
+func _register_stream(key: String, stream: AudioStream) -> void:
+	if stream == null:
+		return
+	if _is_forbidden_duration(stream):
+		push_warning("AudioManager: rejected %s due to forbidden 19s/20s duration (%.2fs)." % [key, stream.get_length()])
+		return
+	_streams[key] = stream
+
+
+func play_sfx(sfx_name: String, intensity: float = 1.0, pitch_bias: float = 0.0) -> void:
+	if is_muted or master_volume <= 0.005 or sfx_volume <= 0.005 or not _streams.has(sfx_name) or _sfx_players.is_empty():
 		return
 	var stream_val: Variant = _streams.get(sfx_name, null)
 	if not (stream_val is AudioStream):
+		return
+	var stream: AudioStream = stream_val as AudioStream
+	if _is_forbidden_duration(stream):
 		return
 
 	var cfg_raw: Variant = _sfx_settings.get(sfx_name, {})
@@ -126,60 +243,84 @@ func play_sfx(sfx_name: String) -> void:
 		return
 	_last_played_ms[sfx_name] = now_ms
 
-	var player: AudioStreamPlayer = _sfx_players[_sfx_cursor]
-	_sfx_cursor = (_sfx_cursor + 1) % _sfx_players.size()
+	# Prefer free voice first to prevent unnecessary voice cutoffs
+	var player: AudioStreamPlayer = null
+	for cand in _sfx_players:
+		if cand != null and is_instance_valid(cand) and not cand.playing:
+			player = cand
+			break
+	if player == null:
+		player = _sfx_players[_sfx_cursor]
+		_sfx_cursor = (_sfx_cursor + 1) % _sfx_players.size()
 	if player == null or not is_instance_valid(player):
 		return
 
-	var vol_db: float = float(cfg.get("volume_db", -5.0))
+	var vol_db: float = float(cfg.get("volume_db", -5.0)) + linear_to_db(clampf(intensity, 0.35, 1.5))
 	var pitch_min: float = float(cfg.get("pitch_min", 0.95))
 	var pitch_max: float = float(cfg.get("pitch_max", 1.05))
+	var p: float = clampf(_rng.randf_range(pitch_min, pitch_max) + clampf(pitch_bias, -0.25, 0.25), 0.55, 1.85)
 
-	player.stream = stream_val as AudioStream
-	player.volume_db = vol_db
-	player.pitch_scale = _rng.randf_range(pitch_min, pitch_max)
+	player.stream = stream
+	player.volume_db = clampf(vol_db, -36.0, 3.0)
+	player.pitch_scale = p
 	player.play()
 
 
-func play_storage_sfx(resource_type: String) -> void:
+func play_stockpile_sfx(resource_type: String, amount: int = 1) -> void:
+	var inten: float = clampf(0.75 + log(float(maxi(1, amount)) + 1.0) * 0.14, 0.75, 1.25)
 	match resource_type.to_lower():
-		"ore", "steel":
-			play_sfx("store_metal")
-		"lumber", "planks":
-			play_sfx("store_timber")
+		"coal", "fuel":
+			play_sfx("stockpile_coal", inten)
+		"ore", "steel", "iron":
+			play_sfx("store_metal", inten)
+		"lumber", "planks", "wood":
+			play_sfx("store_timber", inten)
+		"ammo", "shells":
+			play_sfx("stockpile_ammo", inten)
+		"repair", "kit":
+			play_sfx("stockpile_repair", inten)
 		"food", "rations", "eggs", "forage":
-			play_sfx("store_grain")
+			play_sfx("store_grain", inten)
+		"salvage", "relics", "cores", "scrap":
+			play_sfx("salvage_collect", inten)
+		"crate", "supply":
+			play_sfx("crate_pickup", inten)
 		_:
-			play_sfx("deposit_chime")
+			play_sfx("deposit_chime", inten)
+
+
+func play_storage_sfx(resource_type: String) -> void:
+	play_stockpile_sfx(resource_type, 1)
 
 
 func _process(delta: float) -> void:
 	var unscaled_dt: float = clampf(delta / maxf(0.1, Engine.time_scale), 0.0, 0.1)
 
-	# 6-Biome crossfading wind/atmosphere ambience
-	if _wind_player != null and is_instance_valid(_wind_player):
-		var w_lerp: float = 1.0 - exp(-2.0 * unscaled_dt)
-		_wind_player.pitch_scale = lerpf(_wind_player.pitch_scale, _target_wind_pitch, w_lerp)
-		_wind_player.volume_db = lerpf(_wind_player.volume_db, _target_wind_db, w_lerp)
+	if not _menu_mode:
+		# 6-Biome crossfading wind/atmosphere ambience
+		if _wind_player != null and is_instance_valid(_wind_player):
+			var w_lerp: float = 1.0 - exp(-2.0 * unscaled_dt)
+			_wind_player.pitch_scale = lerpf(_wind_player.pitch_scale, _target_wind_pitch, w_lerp)
+			_wind_player.volume_db = lerpf(_wind_player.volume_db, _target_wind_db, w_lerp)
 
-	# Continuous boiler hum scaling smoothly with Coal burn & Heart Surge
-	if _boiler_player != null and is_instance_valid(_boiler_player):
-		var target: float = maxf(1.0 if _is_marching else 0.0, _boiler_burn_intensity)
-		var weight: float = 1.0 - exp(-_boiler_transition_speed * unscaled_dt)
-		_boiler_blend = lerpf(_boiler_blend, target, weight)
-		_boiler_player.volume_db = lerpf(_boiler_idle_volume_db, _boiler_march_volume_db + 2.0, clampf(_boiler_blend, 0.0, 1.35) / 1.35)
-		_boiler_player.pitch_scale = lerpf(_boiler_idle_pitch, _boiler_march_pitch + 0.18, clampf(_boiler_blend, 0.0, 1.35) / 1.35)
+		# Continuous boiler hum scaling smoothly with Coal burn & Heart Surge
+		if _boiler_player != null and is_instance_valid(_boiler_player):
+			var target: float = maxf(1.0 if _is_marching else 0.0, _boiler_burn_intensity)
+			var weight: float = 1.0 - exp(-_boiler_transition_speed * unscaled_dt)
+			_boiler_blend = lerpf(_boiler_blend, target, weight)
+			_boiler_player.volume_db = lerpf(_boiler_idle_volume_db, _boiler_march_volume_db + 2.0, clampf(_boiler_blend, 0.0, 1.35) / 1.35)
+			_boiler_player.pitch_scale = lerpf(_boiler_idle_pitch, _boiler_march_pitch + 0.18, clampf(_boiler_blend, 0.0, 1.35) / 1.35)
 
-	# Structural hull creaks & groans when Port/Starboard balance tilts heavily
-	if _hull_groan_cooldown > 0.0:
-		_hull_groan_cooldown = maxf(0.0, _hull_groan_cooldown - unscaled_dt)
-	elif _hull_tilt_ratio >= 0.28:
-		_hull_groan_cooldown = 5.5
-		play_sfx("hull_groan")
+		# Structural hull creaks & groans when Port/Starboard balance tilts heavily
+		if _hull_groan_cooldown > 0.0:
+			_hull_groan_cooldown = maxf(0.0, _hull_groan_cooldown - unscaled_dt)
+		elif _hull_tilt_ratio >= 0.28:
+			_hull_groan_cooldown = 5.5
+			play_sfx("hull_groan")
 
-	# 3-State Dynamic Music (calm = 0.0, tense = 0.42, battle = 1.0)
-	if _frontier_music_player != null and is_instance_valid(_frontier_music_player) and _siege_music_player != null and is_instance_valid(_siege_music_player):
-		var m_target: float = _music_target_blend
+	# 3-State Dynamic Music (calm = 0.0, tense = 0.48, battle = 1.0)
+	if _frontier_music_player != null and is_instance_valid(_frontier_music_player):
+		var m_target: float = 0.0 if _menu_mode else _music_target_blend
 		if not is_equal_approx(_music_combat_blend, m_target):
 			var mw: float = 1.0 - exp(-_music_crossfade_speed * unscaled_dt)
 			_music_combat_blend = lerpf(_music_combat_blend, m_target, mw)
@@ -191,24 +332,33 @@ func _process(delta: float) -> void:
 func _apply_music_crossfade() -> void:
 	if _frontier_music_player == null or not is_instance_valid(_frontier_music_player):
 		return
-	if _siege_music_player == null or not is_instance_valid(_siege_music_player):
-		return
-	var f_lin: float = maxf(0.0008, cos(_music_combat_blend * PI * 0.5))
-	var s_lin: float = maxf(0.0008, sin(_music_combat_blend * PI * 0.5))
-	_frontier_music_player.volume_db = _frontier_music_db + linear_to_db(f_lin)
-	_siege_music_player.volume_db = _siege_music_db + linear_to_db(s_lin)
-	if _music_combat_blend > 0.01:
-		if _siege_music_player.stream != null and not _siege_music_player.playing:
-			_siege_music_player.play()
-	else:
-		if _siege_music_player.playing:
+	var b: float = clampf(_music_combat_blend, 0.0, 1.0)
+	var f_w: float = clampf(1.0 - (b / 0.55), 0.0, 1.0)
+	var t_w: float = clampf(1.0 - absf(b - 0.48) / 0.48, 0.0, 1.0)
+	var s_w: float = clampf((b - 0.42) / 0.58, 0.0, 1.0)
+
+	_frontier_music_player.volume_db = _frontier_music_db + linear_to_db(maxf(0.0008, f_w))
+	if _tense_music_player != null and is_instance_valid(_tense_music_player):
+		_tense_music_player.volume_db = _tense_music_db + linear_to_db(maxf(0.0008, t_w))
+		if t_w > 0.02 and not _menu_mode:
+			if _tense_music_player.stream != null and not _tense_music_player.playing:
+				_tense_music_player.play()
+		elif _tense_music_player.playing:
+			_tense_music_player.stop()
+
+	if _siege_music_player != null and is_instance_valid(_siege_music_player):
+		_siege_music_player.volume_db = _siege_music_db + linear_to_db(maxf(0.0008, s_w))
+		if s_w > 0.02 and not _menu_mode:
+			if _siege_music_player.stream != null and not _siege_music_player.playing:
+				_siege_music_player.play()
+		elif _siege_music_player.playing:
 			_siege_music_player.stop()
 
 
 func _load_config() -> Dictionary:
 	var cfg: Dictionary = _read_json_dict(CONFIG_PATH)
 	_sample_rate = clampi(int(cfg.get("sample_rate", _sample_rate)), 11025, 44100)
-	_sfx_pool_size = clampi(int(cfg.get("sfx_pool_size", _sfx_pool_size)), 4, 24)
+	_sfx_pool_size = clampi(int(cfg.get("sfx_pool_size", _sfx_pool_size)), 8, 24)
 
 	var amb_raw: Variant = cfg.get("ambience", {})
 	var amb: Dictionary = amb_raw if amb_raw is Dictionary else {}
@@ -222,6 +372,7 @@ func _load_config() -> Dictionary:
 	var mus_raw: Variant = cfg.get("music", {})
 	var mus: Dictionary = mus_raw if mus_raw is Dictionary else {}
 	_frontier_music_db = float(mus.get("frontier_volume_db", _frontier_music_db))
+	_tense_music_db = float(mus.get("tense_volume_db", _tense_music_db))
 	_siege_music_db = float(mus.get("siege_volume_db", _siege_music_db))
 	_music_crossfade_speed = maxf(0.4, float(mus.get("crossfade_speed", _music_crossfade_speed)))
 
@@ -233,14 +384,27 @@ func _load_config() -> Dictionary:
 func _setup_buses(cfg: Dictionary) -> void:
 	var buses_raw: Variant = cfg.get("buses", {})
 	var buses: Dictionary = buses_raw if buses_raw is Dictionary else {}
+	_master_base_db = float(buses.get("master_db", -2.0))
+	_ambience_base_db = float(buses.get("ambience_db", -10.0))
+	_music_base_db = float(buses.get("music_db", -8.5))
+	_sfx_base_db = float(buses.get("sfx_db", -3.0))
 
 	var master_idx: int = AudioServer.get_bus_index("Master")
 	if master_idx != -1:
-		AudioServer.set_bus_volume_db(master_idx, float(buses.get("master_db", -2.0)))
+		var has_limiter: bool = false
+		for e_i in range(AudioServer.get_bus_effect_count(master_idx)):
+			if AudioServer.get_bus_effect(master_idx, e_i) is AudioEffectLimiter:
+				has_limiter = true
+				break
+		if not has_limiter:
+			var limiter := AudioEffectLimiter.new()
+			limiter.ceiling_db = -1.0
+			limiter.threshold_db = -4.0
+			AudioServer.add_bus_effect(master_idx, limiter)
 
-	_ensure_bus("Ambience", "Master", float(buses.get("ambience_db", -10.0)))
-	_ensure_bus("Music", "Master", float(buses.get("music_db", -8.5)))
-	_ensure_bus("SFX", "Master", float(buses.get("sfx_db", -3.0)))
+	_ensure_bus("Ambience", "Master", _ambience_base_db)
+	_ensure_bus("Music", "Master", _music_base_db)
+	_ensure_bus("SFX", "Master", _sfx_base_db)
 
 
 func _ensure_bus(bus_name: String, send_to: String, volume_db: float) -> void:
@@ -263,25 +427,25 @@ func _setup_players() -> void:
 	_wind_player = AudioStreamPlayer.new()
 	_wind_player.bus = amb_bus
 	if _streams.get("wind") != null:
-		_wind_player.stream = _streams["wind"]
+		_wind_player.stream = _streams["wind"] as AudioStream
 	_wind_player.volume_db = _wind_volume_db
 	add_child(_wind_player)
-	if _wind_player.stream != null:
-		_wind_player.play()
 
 	_boiler_player = AudioStreamPlayer.new()
 	_boiler_player.bus = amb_bus
 	if _streams.get("boiler") != null:
-		_boiler_player.stream = _streams["boiler"]
+		_boiler_player.stream = _streams["boiler"] as AudioStream
 	_boiler_player.volume_db = _boiler_idle_volume_db
 	_boiler_player.pitch_scale = _boiler_idle_pitch
 	add_child(_boiler_player)
-	if _boiler_player.stream != null:
-		_boiler_player.play()
 
 	_frontier_music_player = AudioStreamPlayer.new()
 	_frontier_music_player.bus = mus_bus
 	add_child(_frontier_music_player)
+
+	_tense_music_player = AudioStreamPlayer.new()
+	_tense_music_player.bus = mus_bus
+	add_child(_tense_music_player)
 
 	_siege_music_player = AudioStreamPlayer.new()
 	_siege_music_player.bus = mus_bus
@@ -294,16 +458,21 @@ func _setup_players() -> void:
 		add_child(p)
 		_sfx_players.append(p)
 
-	# Defer heavy procedural music loop synthesis so Android finishes its first frame without stalling
+	if not _menu_mode:
+		if _wind_player.stream != null:
+			_wind_player.play()
+		if _boiler_player.stream != null:
+			_boiler_player.play()
+
 	call_deferred("_init_music_stage_1")
 
 
 func _init_music_stage_1() -> void:
 	if not is_inside_tree():
 		return
-	var frontier_wav: AudioStreamWAV = _synth_frontier_music_loop(4.8)
-	if frontier_wav != null:
-		_streams["music_frontier"] = frontier_wav
+	var frontier_wav: AudioStreamWAV = _synth_frontier_music_loop(6.4)
+	if frontier_wav != null and not _is_forbidden_duration(frontier_wav):
+		_register_stream("music_frontier", frontier_wav)
 		if _frontier_music_player != null and is_instance_valid(_frontier_music_player):
 			_frontier_music_player.stream = frontier_wav
 			_apply_music_crossfade()
@@ -314,37 +483,91 @@ func _init_music_stage_1() -> void:
 func _init_music_stage_2() -> void:
 	if not is_inside_tree():
 		return
-	var siege_wav: AudioStreamWAV = _synth_siege_music_loop(2.4)
-	if siege_wav != null:
-		_streams["music_siege"] = siege_wav
+	var tense_wav: AudioStreamWAV = _synth_tense_music_loop(4.8)
+	if tense_wav != null and not _is_forbidden_duration(tense_wav):
+		_register_stream("music_tense", tense_wav)
+		if _tense_music_player != null and is_instance_valid(_tense_music_player):
+			_tense_music_player.stream = tense_wav
+	call_deferred("_init_music_stage_3")
+
+
+func _init_music_stage_3() -> void:
+	if not is_inside_tree():
+		return
+	var siege_wav: AudioStreamWAV = _synth_siege_music_loop(3.2)
+	if siege_wav != null and not _is_forbidden_duration(siege_wav):
+		_register_stream("music_siege", siege_wav)
 		if _siege_music_player != null and is_instance_valid(_siege_music_player):
 			_siege_music_player.stream = siege_wav
 			_apply_music_crossfade()
 
 
 func _build_all_streams() -> void:
-	_streams["wind"] = _synth_wind_loop(1.8)
-	_streams["boiler"] = _synth_boiler_loop(1.2)
-	_streams["leg_step"] = _synth_leg_step()
-	_streams["anchor_slam"] = _synth_anchor_slam()
-	_streams["ramp_clank"] = _synth_ramp_clank()
-	_streams["axe_chop"] = _synth_axe_chop()
-	_streams["sawmill_buzz"] = _synth_sawmill_buzz()
-	_streams["deposit_chime"] = _synth_deposit_chime()
-	_streams["harpoon_launch"] = _synth_harpoon_launch()
-	_streams["harpoon_lock"] = _synth_harpoon_lock()
-	_streams["bridge_drop"] = _synth_bridge_drop()
-	_streams["sword_slash"] = _synth_sword_slash()
-	_streams["rifle_shot"] = _synth_rifle_shot()
-	_streams["breacher_blast"] = _synth_breacher_blast()
-	_streams["furnace_pulse"] = _synth_furnace_pulse()
-	_streams["victory_fanfare"] = _synth_victory_fanfare()
-	_streams["defeat_chord"] = _synth_defeat_chord()
-	_streams["ui_click"] = _synth_ui_click()
-	_streams["store_metal"] = _synth_store_metal()
-	_streams["store_timber"] = _synth_store_timber()
-	_streams["store_grain"] = _synth_store_grain()
-	_streams["hull_groan"] = _synth_hull_groan()
+	# Ambience loops (short procedural seamless loops; strictly outside 18.5-21.5s)
+	_register_stream("wind", _synth_wind_loop(2.2))
+	_register_stream("boiler", _synth_boiler_loop(1.4))
+
+	# Units & characters
+	_register_stream("unit_footstep", _synth_unit_footstep())
+	_register_stream("unit_hit", _synth_unit_hit())
+	_register_stream("unit_death", _synth_unit_death())
+	_register_stream("radio_cue", _synth_radio_cue())
+	_register_stream("sword_slash", _synth_sword_slash())
+	_register_stream("rifle_shot", _synth_rifle_shot())
+	_register_stream("breacher_blast", _synth_breacher_blast())
+	_register_stream("axe_chop", _synth_axe_chop())
+	_register_stream("worker_mine", _synth_worker_mine())
+	_register_stream("civilian_hammer", _synth_civilian_hammer())
+
+	# Titan & heavy mechanics
+	_register_stream("leg_step", _synth_leg_step())
+	_register_stream("terrain_crush", _synth_terrain_crush())
+	_register_stream("hull_impact", _synth_hull_impact())
+	_register_stream("hull_groan", _synth_hull_groan())
+	_register_stream("cannon_fire", _synth_cannon_fire())
+	_register_stream("flak_fire", _synth_flak_fire())
+	_register_stream("harpoon_launch", _synth_harpoon_launch())
+	_register_stream("harpoon_lock", _synth_harpoon_lock())
+	_register_stream("bridge_drop", _synth_bridge_drop())
+	_register_stream("rocket_launch", _synth_rocket_launch())
+	_register_stream("heart_surge", _synth_heart_surge())
+	_register_stream("anchor_slam", _synth_anchor_slam())
+	_register_stream("ramp_clank", _synth_ramp_clank())
+	_register_stream("furnace_pulse", _synth_furnace_pulse())
+	_register_stream("sawmill_buzz", _synth_sawmill_buzz())
+
+	# Objects, hazards & environment
+	_register_stream("tree_fall", _synth_tree_fall())
+	_register_stream("bush_rustle", _synth_bush_rustle())
+	_register_stream("rock_hit", _synth_rock_hit())
+	_register_stream("rock_shatter", _synth_rock_shatter())
+	_register_stream("cliff_thud", _synth_cliff_thud())
+	_register_stream("hazard_mine_blast", _synth_explosion_heavy(0.46))
+	_register_stream("hazard_spike_hit", _synth_hazard_spike_hit())
+	_register_stream("hazard_acid_sizzle", _synth_hazard_acid_sizzle())
+	_register_stream("explosion_heavy", _synth_explosion_heavy(0.58))
+	_register_stream("spark_crackle", _synth_spark_crackle())
+	_register_stream("fire_crackle", _synth_fire_crackle())
+
+	# Stockpiling, logistics & building
+	_register_stream("crate_pickup", _synth_crate_pickup())
+	_register_stream("stockpile_coal", _synth_stockpile_coal())
+	_register_stream("store_timber", _synth_store_timber())
+	_register_stream("store_metal", _synth_store_metal())
+	_register_stream("stockpile_ammo", _synth_stockpile_ammo())
+	_register_stream("stockpile_repair", _synth_stockpile_repair())
+	_register_stream("store_grain", _synth_store_grain())
+	_register_stream("salvage_collect", _synth_salvage_collect())
+	_register_stream("deposit_chime", _synth_deposit_chime())
+	_register_stream("build_place", _synth_build_place())
+	_register_stream("build_upgrade", _synth_build_upgrade())
+	_register_stream("build_demolish", _synth_build_demolish())
+
+	# UI & mode events
+	_register_stream("victory_fanfare", _synth_victory_fanfare())
+	_register_stream("defeat_chord", _synth_defeat_chord())
+	_register_stream("wave_horn", _synth_wave_horn())
+	_register_stream("ui_click", _synth_ui_click())
 
 
 func _make_wav(samples: PackedFloat32Array, loop: bool = false, rate_override: int = -1) -> AudioStreamWAV:
@@ -385,11 +608,10 @@ func _synth_wind_loop(duration: float) -> AudioStreamWAV:
 		var gust: float = 0.65 + 0.35 * sin(TAU * t / duration)
 		raw[i] = lp2 * gust * 1.45
 
-	# Seamless wrap crossfade at loop seam
-	var fade: int = mini(1100, n / 6)
+	var fade: int = mini(1100, int(floor(float(n) / 6.0)))
 	var out := PackedFloat32Array(raw)
 	for i in range(fade):
-		var w: float = float(i) / float(fade)
+		var w: float = float(i) / float(maxi(1, fade))
 		out[i] = lerpf(raw[n - fade + i], raw[i], w)
 	return _make_wav(out, true, rate)
 
@@ -416,9 +638,90 @@ func _synth_boiler_loop(duration: float) -> AudioStreamWAV:
 	return _make_wav(samples, true, rate)
 
 
+func _synth_unit_footstep() -> AudioStreamWAV:
+	var duration: float = 0.07
+	var n: int = int(duration * float(_sample_rate))
+	var samples := PackedFloat32Array()
+	samples.resize(n)
+	var lp: float = 0.0
+	for i in range(n):
+		var t: float = float(i) / float(_sample_rate)
+		var env: float = minf(1.0, t / 0.004) * exp(-t * 48.0)
+		lp = lerpf(lp, _rng.randf_range(-1.0, 1.0), 0.35)
+		samples[i] = (sin(TAU * 95.0 * t) * 0.45 + lp * 0.55) * env * 0.65
+	return _make_wav(samples)
+
+
+func _synth_unit_hit() -> AudioStreamWAV:
+	var duration: float = 0.12
+	var n: int = int(duration * float(_sample_rate))
+	var samples := PackedFloat32Array()
+	samples.resize(n)
+	var phase: float = 0.0
+	for i in range(n):
+		var t: float = float(i) / float(_sample_rate)
+		var env: float = minf(1.0, t / 0.002) * exp(-t * 32.0)
+		phase += TAU * (140.0 + 180.0 * exp(-t * 28.0)) / float(_sample_rate)
+		samples[i] = (sin(phase) * 0.6 + _rng.randf_range(-0.4, 0.4) * exp(-t * 45.0)) * env * 0.78
+	return _make_wav(samples)
+
+
+func _synth_unit_death() -> AudioStreamWAV:
+	var duration: float = 0.28
+	var n: int = int(duration * float(_sample_rate))
+	var samples := PackedFloat32Array()
+	samples.resize(n)
+	var phase: float = 0.0
+	for i in range(n):
+		var t: float = float(i) / float(_sample_rate)
+		var env: float = minf(1.0, t / 0.01) * exp(-t * 10.5)
+		phase += TAU * lerpf(210.0, 82.0, t / duration) / float(_sample_rate)
+		samples[i] = (sin(phase) * 0.65 + sin(phase * 1.5) * 0.2 + _rng.randf_range(-0.25, 0.25) * exp(-t * 18.0)) * env * 0.72
+	return _make_wav(samples)
+
+
+func _synth_radio_cue() -> AudioStreamWAV:
+	var duration: float = 0.22
+	var n: int = int(duration * float(_sample_rate))
+	var samples := PackedFloat32Array()
+	samples.resize(n)
+	for i in range(n):
+		var t: float = float(i) / float(_sample_rate)
+		var chirp: float = sin(TAU * (1180.0 if t < 0.08 else 1560.0) * t) * 0.35
+		var squelch: float = _rng.randf_range(-1.0, 1.0) * exp(-t * 22.0) * 0.16
+		var env: float = minf(1.0, t / 0.005) * exp(-maxf(0.0, t - 0.12) * 28.0)
+		samples[i] = (chirp + squelch) * env * 0.7
+	return _make_wav(samples)
+
+
+func _synth_worker_mine() -> AudioStreamWAV:
+	var duration: float = 0.16
+	var n: int = int(duration * float(_sample_rate))
+	var samples := PackedFloat32Array()
+	samples.resize(n)
+	for i in range(n):
+		var t: float = float(i) / float(_sample_rate)
+		var ping: float = (sin(TAU * 980.0 * t) * 0.45 + sin(TAU * 1640.0 * t) * 0.3) * exp(-t * 26.0)
+		var chip: float = _rng.randf_range(-0.4, 0.4) * exp(-t * 50.0)
+		samples[i] = (ping + chip) * minf(1.0, t / 0.002) * 0.78
+	return _make_wav(samples)
+
+
+func _synth_civilian_hammer() -> AudioStreamWAV:
+	var duration: float = 0.13
+	var n: int = int(duration * float(_sample_rate))
+	var samples := PackedFloat32Array()
+	samples.resize(n)
+	for i in range(n):
+		var t: float = float(i) / float(_sample_rate)
+		var clang: float = (sin(TAU * 620.0 * t) * 0.5 + sin(TAU * 1240.0 * t) * 0.25) * exp(-t * 30.0)
+		samples[i] = clang * minf(1.0, t / 0.002) * 0.65
+	return _make_wav(samples)
+
+
 func _synth_leg_step() -> AudioStreamWAV:
 	var duration: float = 0.28
-	var n: int = int(duration * _sample_rate)
+	var n: int = int(duration * float(_sample_rate))
 	var samples := PackedFloat32Array()
 	samples.resize(n)
 	var phase: float = 0.0
@@ -434,9 +737,370 @@ func _synth_leg_step() -> AudioStreamWAV:
 	return _make_wav(samples)
 
 
+func _synth_terrain_crush() -> AudioStreamWAV:
+	var duration: float = 0.22
+	var n: int = int(duration * float(_sample_rate))
+	var samples := PackedFloat32Array()
+	samples.resize(n)
+	var lp: float = 0.0
+	for i in range(n):
+		var t: float = float(i) / float(_sample_rate)
+		lp = lerpf(lp, _rng.randf_range(-1.0, 1.0), 0.42)
+		var thud: float = sin(TAU * (78.0 + 48.0 * exp(-t * 25.0)) * t) * exp(-t * 18.0) * 0.55
+		var snap: float = lp * (exp(-t * 24.0) + 0.55 * exp(-maxf(0.0, t - 0.06) * 30.0)) * 0.6
+		samples[i] = clampf((thud + snap) * minf(1.0, t / 0.003), -0.95, 0.95)
+	return _make_wav(samples)
+
+
+func _synth_hull_impact() -> AudioStreamWAV:
+	var duration: float = 0.26
+	var n: int = int(duration * float(_sample_rate))
+	var samples := PackedFloat32Array()
+	samples.resize(n)
+	var phase: float = 0.0
+	for i in range(n):
+		var t: float = float(i) / float(_sample_rate)
+		phase += TAU * (48.0 + 95.0 * exp(-t * 22.0)) / float(_sample_rate)
+		var metal: float = (sin(TAU * 235.0 * t) * 0.32 + sin(TAU * 412.0 * t) * 0.22) * exp(-t * 15.0)
+		var punch: float = sin(phase) * exp(-t * 14.0) * 0.75
+		samples[i] = (punch + metal) * minf(1.0, t / 0.003) * 0.85
+	return _make_wav(samples)
+
+
+func _synth_cannon_fire() -> AudioStreamWAV:
+	var duration: float = 0.36
+	var n: int = int(duration * float(_sample_rate))
+	var samples := PackedFloat32Array()
+	samples.resize(n)
+	var phase: float = 0.0
+	var lp: float = 0.0
+	for i in range(n):
+		var t: float = float(i) / float(_sample_rate)
+		phase += TAU * (34.0 + 135.0 * exp(-t * 18.0)) / float(_sample_rate)
+		lp = lerpf(lp, _rng.randf_range(-1.0, 1.0), 0.34)
+		var boom: float = sin(phase) * exp(-t * 8.5) * 0.82
+		var blast: float = lp * exp(-t * 14.0) * 0.62
+		samples[i] = clampf((boom + blast) * minf(1.0, t / 0.002), -0.95, 0.95)
+	return _make_wav(samples)
+
+
+func _synth_flak_fire() -> AudioStreamWAV:
+	var duration: float = 0.16
+	var n: int = int(duration * float(_sample_rate))
+	var samples := PackedFloat32Array()
+	samples.resize(n)
+	var prev: float = 0.0
+	for i in range(n):
+		var t: float = float(i) / float(_sample_rate)
+		var w: float = _rng.randf_range(-1.0, 1.0)
+		var punch: float = sin(TAU * (150.0 + 210.0 * exp(-t * 32.0)) * t) * exp(-t * 22.0) * 0.65
+		var snap: float = (w - prev * 0.4) * exp(-t * 26.0) * 0.55
+		prev = w
+		samples[i] = clampf((punch + snap) * minf(1.0, t / 0.002), -0.95, 0.95)
+	return _make_wav(samples)
+
+
+func _synth_rocket_launch() -> AudioStreamWAV:
+	var duration: float = 0.34
+	var n: int = int(duration * float(_sample_rate))
+	var samples := PackedFloat32Array()
+	samples.resize(n)
+	var lp: float = 0.0
+	for i in range(n):
+		var t: float = float(i) / float(_sample_rate)
+		lp = lerpf(lp, _rng.randf_range(-1.0, 1.0), 0.45)
+		var env: float = minf(1.0, t / 0.03) * exp(-t * 6.8)
+		var whistle: float = sin(TAU * lerpf(160.0, 420.0, t / duration) * t) * 0.25
+		samples[i] = (lp * 0.72 + whistle) * env * 0.85
+	return _make_wav(samples)
+
+
+func _synth_heart_surge() -> AudioStreamWAV:
+	var duration: float = 0.68
+	var n: int = int(duration * float(_sample_rate))
+	var samples := PackedFloat32Array()
+	samples.resize(n)
+	var phase: float = 0.0
+	var lp: float = 0.0
+	for i in range(n):
+		var t: float = float(i) / float(_sample_rate)
+		var f: float = lerpf(55.0, 145.0, minf(1.0, t * 2.2))
+		phase += TAU * f / float(_sample_rate)
+		lp = lerpf(lp, _rng.randf_range(-1.0, 1.0), 0.25)
+		var env: float = minf(1.0, t / 0.04) * exp(-t * 3.4)
+		var roar: float = (sin(phase) * 0.58 + sin(phase * 1.5) * 0.24 + lp * 0.42) * env
+		samples[i] = clampf(roar * 0.9, -0.95, 0.95)
+	return _make_wav(samples)
+
+
+func _synth_tree_fall() -> AudioStreamWAV:
+	var duration: float = 0.34
+	var n: int = int(duration * float(_sample_rate))
+	var samples := PackedFloat32Array()
+	samples.resize(n)
+	var lp: float = 0.0
+	for i in range(n):
+		var t: float = float(i) / float(_sample_rate)
+		lp = lerpf(lp, _rng.randf_range(-1.0, 1.0), 0.3)
+		var crack: float = _rng.randf_range(-0.6, 0.6) * exp(-t * 32.0)
+		var thump_t: float = maxf(0.0, t - 0.14)
+		var thud: float = (sin(TAU * 62.0 * thump_t) * 0.6 + lp * 0.35) * (exp(-thump_t * 16.0) if t >= 0.14 else 0.0)
+		samples[i] = clampf((crack + thud) * 0.85, -0.95, 0.95)
+	return _make_wav(samples)
+
+
+func _synth_bush_rustle() -> AudioStreamWAV:
+	var duration: float = 0.18
+	var n: int = int(duration * float(_sample_rate))
+	var samples := PackedFloat32Array()
+	samples.resize(n)
+	var prev: float = 0.0
+	for i in range(n):
+		var t: float = float(i) / float(_sample_rate)
+		var w: float = _rng.randf_range(-1.0, 1.0)
+		var hp: float = (w - prev * 0.78) * 0.6
+		prev = w
+		var env: float = sin(PI * clampf(t / duration, 0.0, 1.0))
+		samples[i] = hp * env * 0.55
+	return _make_wav(samples)
+
+
+func _synth_rock_hit() -> AudioStreamWAV:
+	var duration: float = 0.20
+	var n: int = int(duration * float(_sample_rate))
+	var samples := PackedFloat32Array()
+	samples.resize(n)
+	for i in range(n):
+		var t: float = float(i) / float(_sample_rate)
+		var impact: float = (sin(TAU * 135.0 * t) * 0.6 + sin(TAU * 280.0 * t) * 0.25 + _rng.randf_range(-0.4, 0.4)) * exp(-t * 24.0)
+		samples[i] = impact * minf(1.0, t / 0.002) * 0.8
+	return _make_wav(samples)
+
+
+func _synth_rock_shatter() -> AudioStreamWAV:
+	var duration: float = 0.42
+	var n: int = int(duration * float(_sample_rate))
+	var samples := PackedFloat32Array()
+	samples.resize(n)
+	var lp: float = 0.0
+	for i in range(n):
+		var t: float = float(i) / float(_sample_rate)
+		lp = lerpf(lp, _rng.randf_range(-1.0, 1.0), 0.4)
+		var main_c: float = (sin(TAU * 68.0 * t) * 0.55 + lp * 0.6) * exp(-t * 9.5)
+		var crumble: float = _rng.randf_range(-0.35, 0.35) * (0.5 + 0.5 * sin(t * 95.0)) * exp(-maxf(0.0, t - 0.1) * 12.0)
+		samples[i] = clampf((main_c + crumble) * 0.85, -0.95, 0.95)
+	return _make_wav(samples)
+
+
+func _synth_cliff_thud() -> AudioStreamWAV:
+	var duration: float = 0.30
+	var n: int = int(duration * float(_sample_rate))
+	var samples := PackedFloat32Array()
+	samples.resize(n)
+	for i in range(n):
+		var t: float = float(i) / float(_sample_rate)
+		samples[i] = (sin(TAU * 42.0 * t) * 0.82 + sin(TAU * 84.0 * t) * 0.25) * minf(1.0, t / 0.004) * exp(-t * 10.5)
+	return _make_wav(samples)
+
+
+func _synth_hazard_spike_hit() -> AudioStreamWAV:
+	var duration: float = 0.15
+	var n: int = int(duration * float(_sample_rate))
+	var samples := PackedFloat32Array()
+	samples.resize(n)
+	for i in range(n):
+		var t: float = float(i) / float(_sample_rate)
+		samples[i] = (sin(TAU * 520.0 * t) * 0.45 + _rng.randf_range(-0.45, 0.45)) * minf(1.0, t / 0.002) * exp(-t * 32.0)
+	return _make_wav(samples)
+
+
+func _synth_hazard_acid_sizzle() -> AudioStreamWAV:
+	var duration: float = 0.24
+	var n: int = int(duration * float(_sample_rate))
+	var samples := PackedFloat32Array()
+	samples.resize(n)
+	var prev: float = 0.0
+	for i in range(n):
+		var t: float = float(i) / float(_sample_rate)
+		var w: float = _rng.randf_range(-1.0, 1.0)
+		var hiss: float = (w - prev * 0.85) * 0.55
+		prev = w
+		var env: float = minf(1.0, t / 0.02) * exp(-t * 9.5)
+		samples[i] = hiss * env * 0.72
+	return _make_wav(samples)
+
+
+func _synth_explosion_heavy(duration: float = 0.55) -> AudioStreamWAV:
+	var n: int = int(duration * float(_sample_rate))
+	var samples := PackedFloat32Array()
+	samples.resize(n)
+	var phase: float = 0.0
+	var lp: float = 0.0
+	for i in range(n):
+		var t: float = float(i) / float(_sample_rate)
+		phase += TAU * (26.0 + 98.0 * exp(-t * 14.0)) / float(_sample_rate)
+		lp = lerpf(lp, _rng.randf_range(-1.0, 1.0), 0.36)
+		var env: float = minf(1.0, t / 0.003) * exp(-t * 5.8)
+		samples[i] = clampf((sin(phase) * 0.72 + lp * 0.65) * env, -0.95, 0.95)
+	return _make_wav(samples)
+
+
+func _synth_spark_crackle() -> AudioStreamWAV:
+	var duration: float = 0.14
+	var n: int = int(duration * float(_sample_rate))
+	var samples := PackedFloat32Array()
+	samples.resize(n)
+	var prev: float = 0.0
+	for i in range(n):
+		var t: float = float(i) / float(_sample_rate)
+		var w: float = _rng.randf_range(-1.0, 1.0)
+		var pop: float = (w - prev * 0.8) * (1.0 if absf(w) > 0.62 else 0.25)
+		prev = w
+		samples[i] = pop * exp(-t * 18.0) * 0.75
+	return _make_wav(samples)
+
+
+func _synth_fire_crackle() -> AudioStreamWAV:
+	var duration: float = 0.22
+	var n: int = int(duration * float(_sample_rate))
+	var samples := PackedFloat32Array()
+	samples.resize(n)
+	var lp: float = 0.0
+	for i in range(n):
+		var t: float = float(i) / float(_sample_rate)
+		var w: float = _rng.randf_range(-1.0, 1.0)
+		lp = lerpf(lp, w, 0.25)
+		var snap: float = w * 0.45 if absf(w) > 0.82 else 0.0
+		samples[i] = (lp * 0.55 + snap) * sin(PI * clampf(t / duration, 0.0, 1.0)) * 0.75
+	return _make_wav(samples)
+
+
+func _synth_crate_pickup() -> AudioStreamWAV:
+	var duration: float = 0.15
+	var n: int = int(duration * float(_sample_rate))
+	var samples := PackedFloat32Array()
+	samples.resize(n)
+	for i in range(n):
+		var t: float = float(i) / float(_sample_rate)
+		var thud: float = sin(TAU * 130.0 * t) * exp(-t * 28.0) * 0.45
+		var click: float = sin(TAU * 480.0 * maxf(0.0, t - 0.04)) * exp(-maxf(0.0, t - 0.04) * 34.0) * 0.35
+		samples[i] = (thud + click) * minf(1.0, t / 0.002)
+	return _make_wav(samples)
+
+
+func _synth_stockpile_coal() -> AudioStreamWAV:
+	var duration: float = 0.24
+	var n: int = int(duration * float(_sample_rate))
+	var samples := PackedFloat32Array()
+	samples.resize(n)
+	var lp: float = 0.0
+	for i in range(n):
+		var t: float = float(i) / float(_sample_rate)
+		lp = lerpf(lp, _rng.randf_range(-1.0, 1.0), 0.48)
+		var burst: float = (sin(TAU * 165.0 * t) * 0.35 + lp * 0.65) * (exp(-t * 22.0) + 0.6 * exp(-maxf(0.0, t - 0.06) * 26.0))
+		samples[i] = clampf(burst * minf(1.0, t / 0.003) * 0.78, -0.95, 0.95)
+	return _make_wav(samples)
+
+
+func _synth_stockpile_ammo() -> AudioStreamWAV:
+	var duration: float = 0.22
+	var n: int = int(duration * float(_sample_rate))
+	var samples := PackedFloat32Array()
+	samples.resize(n)
+	for i in range(n):
+		var t: float = float(i) / float(_sample_rate)
+		var c1: float = (sin(TAU * 760.0 * t) * 0.4 + sin(TAU * 1340.0 * t) * 0.28) * exp(-t * 26.0)
+		var t2: float = maxf(0.0, t - 0.055)
+		var c2: float = ((sin(TAU * 840.0 * t2) * 0.4 + sin(TAU * 1490.0 * t2) * 0.28) * exp(-t2 * 26.0)) if t >= 0.055 else 0.0
+		samples[i] = (c1 + c2) * minf(1.0, t / 0.002) * 0.75
+	return _make_wav(samples)
+
+
+func _synth_stockpile_repair() -> AudioStreamWAV:
+	var duration: float = 0.26
+	var n: int = int(duration * float(_sample_rate))
+	var samples := PackedFloat32Array()
+	samples.resize(n)
+	for i in range(n):
+		var t: float = float(i) / float(_sample_rate)
+		var ratchet: float = sin(TAU * 360.0 * t) * (0.5 + 0.5 * sin(TAU * 28.0 * t)) * exp(-t * 14.0) * 0.55
+		var chime: float = sin(TAU * 880.0 * maxf(0.0, t - 0.09)) * (exp(-maxf(0.0, t - 0.09) * 18.0) if t >= 0.09 else 0.0) * 0.4
+		samples[i] = (ratchet + chime) * minf(1.0, t / 0.004)
+	return _make_wav(samples)
+
+
+func _synth_salvage_collect() -> AudioStreamWAV:
+	var duration: float = 0.30
+	var n: int = int(duration * float(_sample_rate))
+	var samples := PackedFloat32Array()
+	samples.resize(n)
+	for i in range(n):
+		var t: float = float(i) / float(_sample_rate)
+		var clank: float = (sin(TAU * 285.0 * t) * 0.4 + sin(TAU * 520.0 * t) * 0.25) * exp(-t * 20.0)
+		var shimmer: float = sin(TAU * 784.0 * maxf(0.0, t - 0.07)) * (exp(-maxf(0.0, t - 0.07) * 12.0) if t >= 0.07 else 0.0) * 0.52
+		samples[i] = (clank + shimmer) * minf(1.0, t / 0.003) * 0.8
+	return _make_wav(samples)
+
+
+func _synth_build_place() -> AudioStreamWAV:
+	var duration: float = 0.24
+	var n: int = int(duration * float(_sample_rate))
+	var samples := PackedFloat32Array()
+	samples.resize(n)
+	for i in range(n):
+		var t: float = float(i) / float(_sample_rate)
+		var thump: float = sin(TAU * 88.0 * t) * exp(-t * 20.0) * 0.65
+		var rivet: float = (sin(TAU * 440.0 * maxf(0.0, t - 0.06)) * 0.38) * (exp(-maxf(0.0, t - 0.06) * 24.0) if t >= 0.06 else 0.0)
+		samples[i] = (thump + rivet) * minf(1.0, t / 0.002)
+	return _make_wav(samples)
+
+
+func _synth_build_upgrade() -> AudioStreamWAV:
+	var duration: float = 0.36
+	var n: int = int(duration * float(_sample_rate))
+	var samples := PackedFloat32Array()
+	samples.resize(n)
+	for i in range(n):
+		var t: float = float(i) / float(_sample_rate)
+		var a: float = sin(TAU * 392.0 * t) * exp(-t * 14.0) * 0.42
+		var b_t: float = maxf(0.0, t - 0.08)
+		var b: float = sin(TAU * 587.33 * b_t) * (exp(-b_t * 12.0) if t >= 0.08 else 0.0) * 0.45
+		var c_t: float = maxf(0.0, t - 0.16)
+		var c: float = sin(TAU * 784.0 * c_t) * (exp(-c_t * 10.0) if t >= 0.16 else 0.0) * 0.48
+		samples[i] = (a + b + c) * minf(1.0, t / 0.004)
+	return _make_wav(samples)
+
+
+func _synth_build_demolish() -> AudioStreamWAV:
+	var duration: float = 0.28
+	var n: int = int(duration * float(_sample_rate))
+	var samples := PackedFloat32Array()
+	samples.resize(n)
+	var lp: float = 0.0
+	for i in range(n):
+		var t: float = float(i) / float(_sample_rate)
+		lp = lerpf(lp, _rng.randf_range(-1.0, 1.0), 0.36)
+		samples[i] = (sin(TAU * 70.0 * t) * 0.55 + lp * 0.55) * minf(1.0, t / 0.003) * exp(-t * 12.0)
+	return _make_wav(samples)
+
+
+func _synth_wave_horn() -> AudioStreamWAV:
+	var duration: float = 0.72
+	var n: int = int(duration * float(_sample_rate))
+	var samples := PackedFloat32Array()
+	samples.resize(n)
+	for i in range(n):
+		var t: float = float(i) / float(_sample_rate)
+		var env: float = minf(1.0, t / 0.08) * exp(-maxf(0.0, t - 0.35) * 4.5)
+		var f: float = 110.0 if t < 0.28 else 146.83
+		var horn: float = sin(TAU * f * t) * 0.5 + sin(TAU * f * 2.0 * t) * 0.25 + sin(TAU * f * 3.0 * t) * 0.12
+		samples[i] = horn * env * 0.65
+	return _make_wav(samples)
+
+
 func _synth_anchor_slam() -> AudioStreamWAV:
 	var duration: float = 0.42
-	var n: int = int(duration * _sample_rate)
+	var n: int = int(duration * float(_sample_rate))
 	var samples := PackedFloat32Array()
 	samples.resize(n)
 	var phase: float = 0.0
@@ -458,7 +1122,7 @@ func _synth_anchor_slam() -> AudioStreamWAV:
 
 func _synth_ramp_clank() -> AudioStreamWAV:
 	var duration: float = 0.32
-	var n: int = int(duration * _sample_rate)
+	var n: int = int(duration * float(_sample_rate))
 	var samples := PackedFloat32Array()
 	samples.resize(n)
 	for i in range(n):
@@ -477,7 +1141,7 @@ func _synth_ramp_clank() -> AudioStreamWAV:
 
 func _synth_axe_chop() -> AudioStreamWAV:
 	var duration: float = 0.14
-	var n: int = int(duration * _sample_rate)
+	var n: int = int(duration * float(_sample_rate))
 	var samples := PackedFloat32Array()
 	samples.resize(n)
 	var phase: float = 0.0
@@ -494,7 +1158,7 @@ func _synth_axe_chop() -> AudioStreamWAV:
 
 func _synth_sawmill_buzz() -> AudioStreamWAV:
 	var duration: float = 0.36
-	var n: int = int(duration * _sample_rate)
+	var n: int = int(duration * float(_sample_rate))
 	var samples := PackedFloat32Array()
 	samples.resize(n)
 	var phase: float = 0.0
@@ -517,7 +1181,7 @@ func _synth_sawmill_buzz() -> AudioStreamWAV:
 
 func _synth_deposit_chime() -> AudioStreamWAV:
 	var duration: float = 0.26
-	var n: int = int(duration * _sample_rate)
+	var n: int = int(duration * float(_sample_rate))
 	var samples := PackedFloat32Array()
 	samples.resize(n)
 	for i in range(n):
@@ -533,7 +1197,7 @@ func _synth_deposit_chime() -> AudioStreamWAV:
 
 func _synth_harpoon_launch() -> AudioStreamWAV:
 	var duration: float = 0.34
-	var n: int = int(duration * _sample_rate)
+	var n: int = int(duration * float(_sample_rate))
 	var samples := PackedFloat32Array()
 	samples.resize(n)
 	var phase: float = 0.0
@@ -550,7 +1214,7 @@ func _synth_harpoon_launch() -> AudioStreamWAV:
 
 func _synth_harpoon_lock() -> AudioStreamWAV:
 	var duration: float = 0.36
-	var n: int = int(duration * _sample_rate)
+	var n: int = int(duration * float(_sample_rate))
 	var samples := PackedFloat32Array()
 	samples.resize(n)
 	for i in range(n):
@@ -569,7 +1233,7 @@ func _synth_harpoon_lock() -> AudioStreamWAV:
 
 func _synth_bridge_drop() -> AudioStreamWAV:
 	var duration: float = 0.46
-	var n: int = int(duration * _sample_rate)
+	var n: int = int(duration * float(_sample_rate))
 	var samples := PackedFloat32Array()
 	samples.resize(n)
 	var phase: float = 0.0
@@ -587,7 +1251,7 @@ func _synth_bridge_drop() -> AudioStreamWAV:
 
 func _synth_sword_slash() -> AudioStreamWAV:
 	var duration: float = 0.16
-	var n: int = int(duration * _sample_rate)
+	var n: int = int(duration * float(_sample_rate))
 	var samples := PackedFloat32Array()
 	samples.resize(n)
 	var phase: float = 0.0
@@ -606,7 +1270,7 @@ func _synth_sword_slash() -> AudioStreamWAV:
 
 func _synth_rifle_shot() -> AudioStreamWAV:
 	var duration: float = 0.18
-	var n: int = int(duration * _sample_rate)
+	var n: int = int(duration * float(_sample_rate))
 	var samples := PackedFloat32Array()
 	samples.resize(n)
 	var phase: float = 0.0
@@ -622,7 +1286,7 @@ func _synth_rifle_shot() -> AudioStreamWAV:
 
 func _synth_breacher_blast() -> AudioStreamWAV:
 	var duration: float = 0.34
-	var n: int = int(duration * _sample_rate)
+	var n: int = int(duration * float(_sample_rate))
 	var samples := PackedFloat32Array()
 	samples.resize(n)
 	var phase: float = 0.0
@@ -639,7 +1303,7 @@ func _synth_breacher_blast() -> AudioStreamWAV:
 
 func _synth_furnace_pulse() -> AudioStreamWAV:
 	var duration: float = 0.26
-	var n: int = int(duration * _sample_rate)
+	var n: int = int(duration * float(_sample_rate))
 	var samples := PackedFloat32Array()
 	samples.resize(n)
 	var phase: float = 0.0
@@ -654,7 +1318,7 @@ func _synth_furnace_pulse() -> AudioStreamWAV:
 
 func _synth_victory_fanfare() -> AudioStreamWAV:
 	var duration: float = 0.95
-	var n: int = int(duration * _sample_rate)
+	var n: int = int(duration * float(_sample_rate))
 	var samples := PackedFloat32Array()
 	samples.resize(n)
 	var notes: Array[Dictionary] = [
@@ -678,7 +1342,7 @@ func _synth_victory_fanfare() -> AudioStreamWAV:
 
 func _synth_defeat_chord() -> AudioStreamWAV:
 	var duration: float = 1.05
-	var n: int = int(duration * _sample_rate)
+	var n: int = int(duration * float(_sample_rate))
 	var samples := PackedFloat32Array()
 	samples.resize(n)
 	var freqs: Array[float] = [146.83, 174.61, 220.00]
@@ -696,7 +1360,7 @@ func _synth_defeat_chord() -> AudioStreamWAV:
 
 func _synth_ui_click() -> AudioStreamWAV:
 	var duration: float = 0.055
-	var n: int = int(duration * _sample_rate)
+	var n: int = int(duration * float(_sample_rate))
 	var samples := PackedFloat32Array()
 	samples.resize(n)
 	var phase: float = 0.0
@@ -710,9 +1374,8 @@ func _synth_ui_click() -> AudioStreamWAV:
 
 
 func _synth_store_metal() -> AudioStreamWAV:
-	# Heavy resonant iron/steel ingot clang with inharmonic metallic partials
 	var duration: float = 0.36
-	var n: int = int(duration * _sample_rate)
+	var n: int = int(duration * float(_sample_rate))
 	var samples := PackedFloat32Array()
 	samples.resize(n)
 	for i in range(n):
@@ -738,9 +1401,8 @@ func _synth_store_metal() -> AudioStreamWAV:
 
 
 func _synth_store_timber() -> AudioStreamWAV:
-	# Hollow dry wood knock / stacked plank double-thud
 	var duration: float = 0.25
-	var n: int = int(duration * _sample_rate)
+	var n: int = int(duration * float(_sample_rate))
 	var samples := PackedFloat32Array()
 	samples.resize(n)
 	var lp: float = 0.0
@@ -768,9 +1430,8 @@ func _synth_store_timber() -> AudioStreamWAV:
 
 
 func _synth_store_grain() -> AudioStreamWAV:
-	# Crisp burlap sack settle & dry grain rustle
 	var duration: float = 0.28
-	var n: int = int(duration * _sample_rate)
+	var n: int = int(duration * float(_sample_rate))
 	var samples := PackedFloat32Array()
 	samples.resize(n)
 	var prev: float = 0.0
@@ -778,7 +1439,6 @@ func _synth_store_grain() -> AudioStreamWAV:
 	for i in range(n):
 		var t: float = float(i) / float(_sample_rate)
 		var white: float = _rng.randf_range(-1.0, 1.0)
-		# Simple high-pass then low-pass for crisp dry burlap/grain band
 		var hp: float = white - prev * 0.72
 		prev = white
 		bp = lerpf(bp, hp, 0.42)
@@ -794,7 +1454,6 @@ func _synth_store_grain() -> AudioStreamWAV:
 
 
 func _synth_frontier_music_loop(duration: float) -> AudioStreamWAV:
-	# Calm atmospheric D-Dorian frontier motif at 11025Hz (fast mobile synthesis, zero heap churn)
 	var rate: int = 11025
 	var n: int = maxi(64, int(float(rate) * duration))
 	var samples := PackedFloat32Array()
@@ -827,8 +1486,31 @@ func _synth_frontier_music_loop(duration: float) -> AudioStreamWAV:
 	return _make_wav(samples, true, rate)
 
 
+func _synth_tense_music_loop(duration: float) -> AudioStreamWAV:
+	var rate: int = 11025
+	var n: int = maxi(64, int(float(rate) * duration))
+	var samples := PackedFloat32Array()
+	samples.resize(n)
+	var pulse_notes: PackedFloat32Array = PackedFloat32Array([146.83, 174.61, 146.83, 196.0, 146.83, 220.0, 174.61, 164.81])
+	var beat_len: float = duration / 8.0
+	var inv_rate: float = 1.0 / float(rate)
+	for i in range(n):
+		var t: float = float(i) * inv_rate
+		var b_idx: int = mini(7, int(t / beat_len))
+		var bt: float = t - float(b_idx) * beat_len
+		var ostinato: float = sin(TAU * pulse_notes[b_idx] * bt) * minf(1.0, bt / 0.012) * exp(-bt * 4.5) * 0.26
+		var low_pad: float = (sin(TAU * 73.42 * t) * 0.22 + sin(TAU * 110.0 * t) * 0.14)
+		var snare_tick: float = _rng.randf_range(-1.0, 1.0) * exp(-bt * 38.0) * (0.14 if b_idx % 2 == 1 else 0.06)
+		var edge: float = 1.0
+		if t < 0.03:
+			edge = t / 0.03
+		elif duration - t < 0.03:
+			edge = (duration - t) / 0.03
+		samples[i] = clampf((ostinato + low_pad + snare_tick) * edge * 0.78, -0.95, 0.95)
+	return _make_wav(samples, true, rate)
+
+
 func _synth_siege_music_loop(duration: float) -> AudioStreamWAV:
-	# Driving rhythmic war drums + brass fifth siege chords at 11025Hz (ZERO per-sample heap allocations)
 	var rate: int = 11025
 	var n: int = maxi(64, int(float(rate) * duration))
 	var samples := PackedFloat32Array()

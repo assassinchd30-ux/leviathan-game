@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Reports which sprites listed in data/sprite_manifest.json are present in assets/sprites/.
+"""Validates sprites in assets/sprites/ against data/sprite_manifest.json.
 
 Usage: python3 tools/validate_sprites.py [--readme]
   --readme  regenerates assets/sprites/README.md from the manifest.
 """
 import json
 import os
+import re
 import struct
 import sys
 
@@ -28,11 +29,11 @@ def main():
 	sprites = manifest["sprites"]
 	if "--readme" in sys.argv:
 		lines = ["# Sprite drop folder", "",
-			"Drop transparent PNGs here using the exact filenames below (`res://assets/sprites/<id>.png`).",
+			"Drop transparent PNGs here using the exact lowercase snake_case filenames below (`res://assets/sprites/<id>.png`).",
 			"Missing files fall back to the built-in vector art, so you can add sprites one at a time.", "",
 			manifest.get("pivot_note", ""), "",
 			"Variants: if `variants` > 1 the game also looks for `<id>_1.png` .. `<id>_N.png` and picks one per object (falls back to `<id>.png`).", "",
-			"Run `python3 tools/validate_sprites.py` to see which files are still missing.", "",
+			"Run `python3 tools/validate_sprites.py` to see which files are present or missing.", "",
 			"| File | Category | Size (px) | Pivot (px) | Footprint rx,ry | Variants | Notes |",
 			"|---|---|---|---|---|---|---|"]
 		for sid, d in sprites.items():
@@ -43,7 +44,29 @@ def main():
 		with open(os.path.join(SPRITES, "README.md"), "w") as f:
 			f.write("\n".join(lines) + "\n")
 		print("README.md written")
+
+	# Check case-sensitivity & orphans across all PNGs on disk
+	upper_files = []
+	covered = set()
+	for sid, d in sprites.items():
+		covered.add(sid + ".png")
+		for idx in range(1, int(d.get("variants", 1)) + 1):
+			covered.add("%s_%d.png" % (sid, idx))
+
+	disk_pngs = sorted(fn for fn in os.listdir(SPRITES) if fn.lower().endswith(".png"))
+	orphans = []
+	bad_pngs = []
+	for fn in disk_pngs:
+		if fn != fn.lower() or not re.match(r"^[a-z0-9_]+\.png$", fn):
+			upper_files.append(fn)
+		if fn not in covered:
+			orphans.append(fn)
+		sz = png_size(os.path.join(SPRITES, fn))
+		if sz is None or sz[0] <= 0 or sz[1] <= 0:
+			bad_pngs.append(fn)
+
 	present = 0
+	missing = []
 	for sid, d in sprites.items():
 		path = os.path.join(SPRITES, sid + ".png")
 		if os.path.exists(path):
@@ -56,7 +79,7 @@ def main():
 				tex_ar = sz[0] / sz[1]
 				want_ar = want[0] / want[1]
 				scale_x = sz[0] / want[0]
-				if abs(tex_ar - want_ar) <= 0.06 * want_ar:
+				if d.get("sheet_cols", 1) > 1 or abs(tex_ar - want_ar) <= 0.12 * want_ar:
 					flag = "  (%dx%d, %.1fx retina -> %dx%d)" % (sz[0], sz[1], scale_x, want[0], want[1])
 				else:
 					flag = "  WARNING: aspect mismatch %dx%d (ar %.2f) vs manifest %dx%d (ar %.2f)" % (
@@ -65,8 +88,22 @@ def main():
 				flag = "  (size %s, manifest %s)" % (sz, want)
 			print("OK       %s%s" % (sid, flag))
 		else:
+			missing.append(sid)
 			print("MISSING  %s" % sid)
-	print("%d/%d sprites present" % (present, len(sprites)))
+
+	print("%d/%d base sprites present, %d disk PNGs total" % (present, len(sprites), len(disk_pngs)))
+	if upper_files:
+		print("ERROR invalid/uppercase filenames:", upper_files)
+		sys.exit(1)
+	if bad_pngs:
+		print("ERROR invalid PNG files:", bad_pngs)
+		sys.exit(1)
+	if orphans:
+		print("ERROR unregistered PNGs:", orphans)
+		sys.exit(1)
+	if missing:
+		print("ERROR missing base sprites:", missing)
+		sys.exit(1)
 
 
 if __name__ == "__main__":

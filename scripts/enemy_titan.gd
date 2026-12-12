@@ -339,10 +339,12 @@ func take_furnace_damage(amount: int) -> void:
 		else:
 			boilers_hp = maxi(0, boilers_hp - int(round(float(mitigated) * 0.65)))
 	_hit_flash_timer = 0.14
-	AudioManager.play_sfx("furnace_pulse")
 	queue_redraw()
 	if current_hp <= 0:
+		AudioManager.play_sfx("explosion_heavy", 1.2)
 		furnace_destroyed.emit()
+	else:
+		AudioManager.play_sfx("hull_impact", 0.9)
 
 
 func tick_counterfire(delta: float, target_titan: TitanChassis, vfx: CombatVfxLayer) -> DeckBuilding:
@@ -359,7 +361,7 @@ func tick_counterfire(delta: float, target_titan: TitanChassis, vfx: CombatVfxLa
 	if sponson != null and origin_world.distance_to(sponson.global_position) <= counterfire_range + hull_half_width:
 		_counterfire_timer = counterfire_cooldown
 		_counterfire_flash = 0.16
-		AudioManager.play_sfx("breacher_blast")
+		AudioManager.play_sfx("cannon_fire")
 		if vfx != null and is_instance_valid(vfx):
 			vfx.spawn_tracer(origin_world, sponson.global_position + Vector2(0.0, -22.0), Color("#E05A3F"))
 		if sponson.take_building_damage(counterfire_damage, vfx, building_repair_sec):
@@ -527,6 +529,9 @@ func _draw() -> void:
 		draw_colored_polygon(shadow_poly, _shadow_color)
 
 	# 2 Rear legs (NW & NE) behind armored hull
+	var sprite_tier_id: String = "enemy_titan_tier2" if archetype_id in ["armored_fortress", "long_range_artillery"] else "enemy_titan_tier1"
+	var et_tint: Color = Color("#FFE4C4") if _hit_flash_timer > 0.0 else Color.WHITE
+	SpriteAtlasHelper.draw_sprite(self, sprite_tier_id, Vector2(0.0, hull_y + 8.0), 1.0, et_tint)
 	var nw_hip: Vector2 = top_pt.lerp(left_pt, 0.56) + Vector2(0.0, 20.0)
 	var ne_hip: Vector2 = top_pt.lerp(right_pt, 0.56) + Vector2(0.0, 20.0)
 	_draw_leg(nw_hip, -1.0, false, _walk_phase)

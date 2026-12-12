@@ -614,40 +614,42 @@ func _draw_central_molten_furnace_pit(center: Vector2, alpha_mult: float) -> voi
 	var pulse: float = 0.5 + 0.5 * sin(t_sec * 4.0)
 	var rx: float = 112.0
 	var ry: float = 56.0
-	var outer_pts := PackedVector2Array()
-	var inner_pts := PackedVector2Array()
-	for i in range(20):
-		var a: float = TAU * float(i) / 20.0
-		outer_pts.append(center + Vector2(cos(a) * rx, sin(a) * ry))
-		inner_pts.append(center + Vector2(cos(a) * (rx * 0.72), sin(a) * (ry * 0.72)))
+	var hf_drawn: bool = SpriteAtlasHelper.draw_sprite(self, "heart_furnace", center + Vector2(0.0, -4.0), 1.0, Color(1.0, 1.0, 1.0, alpha_mult))
+	if not hf_drawn:
+		var outer_pts := PackedVector2Array()
+		var inner_pts := PackedVector2Array()
+		for i in range(20):
+			var a: float = TAU * float(i) / 20.0
+			outer_pts.append(center + Vector2(cos(a) * rx, sin(a) * ry))
+			inner_pts.append(center + Vector2(cos(a) * (rx * 0.72), sin(a) * (ry * 0.72)))
 
-	# Raised stone-and-iron furnace ring wall
-	var wall_drop := Vector2(0.0, 18.0)
-	var lower_pts := PackedVector2Array()
-	for pt in outer_pts:
-		lower_pts.append(pt + wall_drop)
-	draw_colored_polygon(lower_pts, Color("#2E2A28", alpha_mult))
-	draw_colored_polygon(outer_pts, Color("#595658", alpha_mult))
-	var out_ring := PackedVector2Array(outer_pts)
-	out_ring.append(outer_pts[0])
-	draw_polyline(out_ring, Color("#141518", alpha_mult), 3.2, true)
+		# Raised stone-and-iron furnace ring wall
+		var wall_drop := Vector2(0.0, 18.0)
+		var lower_pts := PackedVector2Array()
+		for pt in outer_pts:
+			lower_pts.append(pt + wall_drop)
+		draw_colored_polygon(lower_pts, Color("#2E2A28", alpha_mult))
+		draw_colored_polygon(outer_pts, Color("#595658", alpha_mult))
+		var out_ring := PackedVector2Array(outer_pts)
+		out_ring.append(outer_pts[0])
+		draw_polyline(out_ring, Color("#141518", alpha_mult), 3.2, true)
 
-	# Heavy bolted brass brackets around pit rim
-	for b_i in range(8):
-		var ba: float = TAU * float(b_i) / 8.0
-		var bp: Vector2 = center + Vector2(cos(ba) * (rx * 0.88), sin(ba) * (ry * 0.88))
-		draw_circle(bp, 5.5, Color("#141518", alpha_mult))
-		draw_circle(bp, 3.6, Color("#C88A6B", alpha_mult))
+		# Heavy bolted brass brackets around pit rim
+		for b_i in range(8):
+			var ba: float = TAU * float(b_i) / 8.0
+			var bp: Vector2 = center + Vector2(cos(ba) * (rx * 0.88), sin(ba) * (ry * 0.88))
+			draw_circle(bp, 5.5, Color("#141518", alpha_mult))
+			draw_circle(bp, 3.6, Color("#C88A6B", alpha_mult))
 
-	# Recessed molten coal pit glow
-	draw_colored_polygon(inner_pts, Color("#B83E14", alpha_mult))
-	var coal_pts := PackedVector2Array()
-	for i in range(16):
-		var a2: float = TAU * float(i) / 16.0
-		coal_pts.append(center + Vector2(cos(a2) * (rx * 0.52), sin(a2) * (ry * 0.52)))
-	draw_colored_polygon(coal_pts, Color("#F07A2A", alpha_mult))
-	draw_circle(center + Vector2(0.0, -2.0), lerpf(28.0, 35.0, pulse), Color("#FFAE36", 0.78 * alpha_mult))
-	draw_circle(center + Vector2(0.0, -4.0), lerpf(15.0, 20.0, pulse), Color("#FFF2B8", 0.92 * alpha_mult))
+		# Recessed molten coal pit glow
+		draw_colored_polygon(inner_pts, Color("#B83E14", alpha_mult))
+		var coal_pts := PackedVector2Array()
+		for i in range(16):
+			var a2: float = TAU * float(i) / 16.0
+			coal_pts.append(center + Vector2(cos(a2) * (rx * 0.52), sin(a2) * (ry * 0.52)))
+		draw_colored_polygon(coal_pts, Color("#F07A2A", alpha_mult))
+	draw_circle(center + Vector2(0.0, -2.0), lerpf(22.0, 28.0, pulse), Color("#FFAE36", (0.42 if hf_drawn else 0.78) * alpha_mult))
+	draw_circle(center + Vector2(0.0, -4.0), lerpf(12.0, 16.0, pulse), Color("#FFF2B8", (0.55 if hf_drawn else 0.92) * alpha_mult))
 
 	# Rising molten embers & warm furnace smoke plumes
 	for s_i in range(5):
@@ -657,11 +659,14 @@ func _draw_central_molten_furnace_pit(center: Vector2, alpha_mult: float) -> voi
 		draw_circle(center + Vector2(sx, sy), lerpf(8.0, 20.0, sf), Color("#E6DCCB", 0.16 * (1.0 - sf) * alpha_mult))
 		draw_circle(center + Vector2(-sx * 0.8, sy * 1.1), 2.5, Color("#FFF2B8", 0.9 * (1.0 - sf) * alpha_mult))
 
-	# Stacked weathered deck supply crates & pressurized brass boiler beside the pit
+	# Stacked weathered deck supply crates & pressurized fuel tank beside the pit
 	var crate_p: Vector2 = center + Vector2(138.0, -32.0)
-	draw_rect(Rect2(crate_p, Vector2(36.0, 28.0)), Color("#6E4E34", alpha_mult))
-	draw_rect(Rect2(crate_p, Vector2(36.0, 28.0)), Color("#141518", alpha_mult), false, 2.0)
-	draw_line(crate_p, crate_p + Vector2(36.0, 28.0), Color("#3D2A1B", alpha_mult), 1.6)
+	if not SpriteAtlasHelper.draw_sprite(self, "crate_coal", crate_p + Vector2(18.0, 14.0), 0.72, Color(1.0, 1.0, 1.0, alpha_mult)):
+		draw_rect(Rect2(crate_p, Vector2(36.0, 28.0)), Color("#6E4E34", alpha_mult))
+		draw_rect(Rect2(crate_p, Vector2(36.0, 28.0)), Color("#141518", alpha_mult), false, 2.0)
+		draw_line(crate_p, crate_p + Vector2(36.0, 28.0), Color("#3D2A1B", alpha_mult), 1.6)
+	SpriteAtlasHelper.draw_sprite(self, "fuel_tank", center + Vector2(-132.0, -6.0), 0.72, Color(1.0, 1.0, 1.0, alpha_mult))
+	SpriteAtlasHelper.draw_sprite(self, "pipe_pressure_valve", center + Vector2(-100.0, -34.0), 0.65, Color(1.0, 1.0, 1.0, alpha_mult))
 	var boil_p: Vector2 = center + Vector2(-156.0, -18.0)
 	draw_rect(Rect2(boil_p, Vector2(32.0, 44.0)), Color("#94603E", alpha_mult))
 	draw_rect(Rect2(boil_p, Vector2(32.0, 44.0)), Color("#141518", alpha_mult), false, 2.2)

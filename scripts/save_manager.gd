@@ -404,6 +404,68 @@ func get_slot_summary(slot_id: String) -> Dictionary:
 	}
 
 
+const MODE_RECORDS_PATH: String = "user://mode_records.json"
+const SETTINGS_JSON_PATH: String = "user://settings.json"
+
+
+func get_audio_settings() -> Dictionary:
+	var s: Dictionary = _read_json_dict(SETTINGS_JSON_PATH)
+	return {
+		"master_volume": clampf(float(s.get("master_volume", 0.85)), 0.0, 1.0),
+		"sfx_volume": clampf(float(s.get("sfx_volume", 0.85)), 0.0, 1.0),
+		"music_ambient_volume": clampf(float(s.get("music_ambient_volume", 0.75)), 0.0, 1.0),
+	}
+
+
+func set_audio_settings(master_v: float, sfx_v: float, music_v: float) -> void:
+	var s: Dictionary = _read_json_dict(SETTINGS_JSON_PATH)
+	s["master_volume"] = clampf(master_v, 0.0, 1.0)
+	s["sfx_volume"] = clampf(sfx_v, 0.0, 1.0)
+	s["music_ambient_volume"] = clampf(music_v, 0.0, 1.0)
+	_write_json_dict(SETTINGS_JSON_PATH, s)
+
+
+func get_mode_records() -> Dictionary:
+	var raw: Dictionary = _read_json_dict(MODE_RECORDS_PATH)
+	return {
+		"normal_wins": maxi(0, int(raw.get("normal_wins", 0))),
+		"normal_games": maxi(0, int(raw.get("normal_games", 0))),
+		"survival_best_wave": maxi(0, int(raw.get("survival_best_wave", 0))),
+		"survival_high_score": maxi(0, int(raw.get("survival_high_score", 0))),
+		"survival_runs": maxi(0, int(raw.get("survival_runs", 0))),
+	}
+
+
+func record_survival_run(wave_reached: int, score: int) -> Dictionary:
+	var rec: Dictionary = get_mode_records()
+	var w_val: int = maxi(0, wave_reached)
+	var s_val: int = maxi(0, score)
+	var is_new_record: bool = s_val > int(rec["survival_high_score"]) or w_val > int(rec["survival_best_wave"])
+	rec["survival_best_wave"] = maxi(int(rec["survival_best_wave"]), w_val)
+	rec["survival_high_score"] = maxi(int(rec["survival_high_score"]), s_val)
+	rec["survival_runs"] = int(rec["survival_runs"]) + 1
+	_write_json_dict(MODE_RECORDS_PATH, rec)
+	rec["is_new_record"] = is_new_record
+	return rec
+
+
+func record_normal_result(won: bool) -> Dictionary:
+	var rec: Dictionary = get_mode_records()
+	rec["normal_games"] = int(rec["normal_games"]) + 1
+	if won:
+		rec["normal_wins"] = int(rec["normal_wins"]) + 1
+	_write_json_dict(MODE_RECORDS_PATH, rec)
+	return rec
+
+
+func _write_json_dict(path: String, data: Dictionary) -> void:
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	if f != null:
+		f.store_string(JSON.stringify(data, "\t"))
+		f.flush()
+		f.close()
+
+
 func _verify_json_file(path: String) -> bool:
 	return not _read_json_dict(path).is_empty()
 

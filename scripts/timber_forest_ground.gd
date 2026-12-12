@@ -77,6 +77,53 @@ var _active_fortress_local_pos: Vector2 = Vector2.ZERO
 var _has_active_fortress_pos: bool = false
 var _fortress_hp_mult: float = 1.0
 var _fortress_dmg_mult: float = 1.0
+var active_biome_id: String = "timber_forest"
+var _world_props: Array[Dictionary] = []
+var _ground_decals: Array[Dictionary] = []
+
+
+func set_biome(biome_id: String) -> void:
+	var clean_id: String = biome_id.strip_edges().to_lower()
+	if clean_id == "":
+		return
+	if active_biome_id != clean_id:
+		active_biome_id = clean_id
+		queue_redraw()
+
+
+func _is_known_biome_id(candidate: String) -> bool:
+	return candidate in [
+		"timber_forest",
+		"cinder_ridge",
+		"iron_wastes",
+		"silver_peaks",
+		"ash_desert",
+		"glacial_ridge",
+	]
+
+
+func _get_biome_tree_sprite_id() -> String:
+	match active_biome_id:
+		"cinder_ridge", "iron_wastes":
+			return "tree_dead_charred"
+		"silver_peaks", "glacial_ridge":
+			return "tree_snow_pine"
+		"ash_desert":
+			return "cactus_cluster"
+		_:
+			return "pine_tree"
+
+
+func _get_biome_ground_tile_id() -> String:
+	match active_biome_id:
+		"cinder_ridge", "iron_wastes":
+			return "terrain_ash"
+		"silver_peaks", "glacial_ridge":
+			return "terrain_snow"
+		"ash_desert":
+			return "terrain_desert"
+		_:
+			return "terrain_grass"
 
 
 func _ready() -> void:
@@ -207,6 +254,12 @@ func load_sector(sector_index: int, ysort_parent: Node2D) -> Dictionary:
 		if is_instance_valid(bp):
 			bp.queue_free()
 	_bush_props.clear()
+	for wp in _world_props:
+		var wp_node: Variant = wp.get("prop", null)
+		if wp_node is TerrainProp and is_instance_valid(wp_node):
+			(wp_node as TerrainProp).queue_free()
+	_world_props.clear()
+	_ground_decals.clear()
 
 	if _active_outpost != null and is_instance_valid(_active_outpost):
 		_active_outpost.queue_free()
@@ -231,6 +284,9 @@ func load_sector(sector_index: int, ysort_parent: Node2D) -> Dictionary:
 		_prepare_active_outpost_cfg(current_sector_index)
 		_prepare_active_fortress_cfg(current_sector_index)
 		var sec_cfg: Dictionary = _sectors[current_sector_index]
+		var biome_hint: String = str(sec_cfg.get("biome_id", sec_cfg.get("id", ""))).to_lower()
+		if _is_known_biome_id(biome_hint):
+			active_biome_id = biome_hint
 		rng_seed = int(sec_cfg.get("seed", rng_seed))
 		tree_cluster_count = maxi(0, int(sec_cfg.get("tree_cluster_count", tree_cluster_count)))
 		trees_per_cluster_min = maxi(1, int(sec_cfg.get("trees_per_cluster_min", 2)))
@@ -288,11 +344,12 @@ func _spawn_sector_nodes(ysort_parent: Node2D) -> void:
 	if ysort_parent == null:
 		return
 
+	var tree_sid: String = _get_biome_tree_sprite_id()
 	for spawn_info in _tree_spawns:
 		var cluster := ForestTreeCluster.new()
 		cluster.position = spawn_info["position"]
 		ysort_parent.add_child(cluster)
-		cluster.setup(spawn_info["trees"], _forest_colors, lumber_per_tree, _harvest_colors)
+		cluster.setup(spawn_info["trees"], _forest_colors, lumber_per_tree, _harvest_colors, tree_sid)
 		_tree_clusters.append(cluster)
 
 	for v_info in _vein_spawns:
@@ -311,6 +368,7 @@ func _spawn_sector_nodes(ysort_parent: Node2D) -> void:
 
 	_spawn_rock_props(ysort_parent)
 	_spawn_bush_props(ysort_parent)
+	_spawn_world_props(ysort_parent)
 
 	if _has_active_outpost_pos and not _active_outpost_cfg.is_empty():
 		var outpost := CulturalOutpost.new()
@@ -325,6 +383,106 @@ func _spawn_sector_nodes(ysort_parent: Node2D) -> void:
 		ysort_parent.add_child(fortress)
 		fortress.setup(_active_fortress_cfg, _siege_cfg, _fortress_hp_mult, _fortress_dmg_mult)
 		_active_fortress = fortress
+
+
+func _spawn_world_props(ysort_parent: Node2D) -> void:
+	if ysort_parent == null:
+		return
+	var rng := RandomNumberGenerator.new()
+	rng.seed = rng_seed + current_sector_index * 137 + active_biome_id.hash()
+
+	# Helper closure-like local array to add prop entries
+	var add_prop := func(local_pos: Vector2, sid: String, p_kind: String, scale_f: float, rad: float, dmg: float, cd: float, is_flat: bool, pad: float) -> void:
+		var prop := TerrainProp.new()
+		prop.position = local_pos
+		ysort_parent.add_child(prop)
+		prop.setup_custom_prop(sid, scale_f, p_kind, rng.randi() % 1000, 120.0)
+		_world_props.append({
+			"prop": prop,
+			"sprite_id": sid,
+			"kind": p_kind,
+			"pos": prop.global_position,
+			"radius": rad,
+			"damage": dmg,
+			"cooldown": cd,
+			"timer": 0.0,
+			"triggered": false,
+			"is_flat": is_flat,
+			"half_w_pad": pad,
+		})
+
+	# 1. Bridges & Signal Beacons on highway/gateway
+	var bridge_sid: String = "bridge_stone_arch" if active_biome_id in ["timber_forest", "silver_peaks"] else "bridge_iron_plank"
+	add_prop.call(Vector2(180.0, 0.0), bridge_sid, "decor", 0.92, 0.0, 0.0, 0.0, true, 120.0)
+	add_prop.call(Vector2(760.0, 0.0), "bridge_iron_plank", "decor", 0.9, 0.0, 0.0, 0.0, true, 120.0)
+	add_prop.call(gateway_local_pos + Vector2(-95.0, -145.0), "prop_signal_beacon", "decor", 0.92, 0.0, 0.0, 0.0, false, 60.0)
+	add_prop.call(gateway_local_pos + Vector2(-95.0, 145.0), "prop_signal_beacon", "decor", 0.92, 0.0, 0.0, 0.0, false, 60.0)
+
+	# 2. Biome-specific outcrops & environmental landmarks
+	if active_biome_id in ["glacial_ridge", "silver_peaks"]:
+		for _i in range(5):
+			var p := Vector2(rng.randf_range(-1650.0, 1550.0), rng.randf_range(-1050.0, 1050.0))
+			if not _is_inside_clearing(p):
+				add_prop.call(p, "ice_crystal_outcrop", "decor", rng.randf_range(0.82, 1.15), 0.0, 0.0, 0.0, false, 90.0)
+	elif active_biome_id == "ash_desert":
+		for _i in range(6):
+			var p := Vector2(rng.randf_range(-1650.0, 1550.0), rng.randf_range(-1050.0, 1050.0))
+			if not _is_inside_clearing(p):
+				add_prop.call(p, "cactus_cluster", "decor", rng.randf_range(0.85, 1.15), 0.0, 0.0, 0.0, false, 80.0)
+
+	# 3. Battlefield wrecks, broken rails & fortification debris
+	var decor_pool: Array[String] = [
+		"wreck_supply_wagon",
+		"track_broken_rail",
+		"salvage_scrap_pile",
+		"debris_sandbags",
+		"debris_sandbag_wall",
+		"debris_oil_drum",
+		"debris_charred_log",
+		"debris_barbed_wire",
+	]
+	var placed_decor: int = 0
+	var attempts: int = 0
+	while placed_decor < 12 and attempts < 80:
+		attempts += 1
+		var dp := Vector2(rng.randf_range(-1550.0, 1480.0), rng.randf_range(-980.0, 980.0))
+		if _is_inside_clearing(dp) or dp.distance_to(gateway_local_pos) < gateway_clearing_radius or _is_in_outpost_clearing(dp):
+			continue
+		var d_sid: String = decor_pool[placed_decor % decor_pool.size()]
+		var flat_flag: bool = d_sid in ["track_broken_rail", "debris_barbed_wire"]
+		add_prop.call(dp, d_sid, "decor", rng.randf_range(0.82, 1.05), 0.0, 0.0, 0.0, flat_flag, 85.0)
+		placed_decor += 1
+
+	# 4. Interactive battlefield hazards (mines, spikes, barbed wire, acid pools)
+	var haz_specs: Array[Dictionary] = [
+		{ "sid": "hazard_mine_cluster", "kind": "mine", "rad": 38.0, "dmg": 48.0, "cd": 0.0, "flat": true, "count": 4 },
+		{ "sid": "hazard_spikes", "kind": "spikes", "rad": 36.0, "dmg": 14.0, "cd": 1.0, "flat": true, "count": 4 },
+		{ "sid": "hazard_barbed_fence", "kind": "barbed_fence", "rad": 40.0, "dmg": 10.0, "cd": 1.0, "flat": false, "count": 3 },
+		{ "sid": "hazard_acid_pool", "kind": "acid_pool", "rad": 48.0, "dmg": 12.0, "cd": 0.85, "flat": true, "count": 5 if active_biome_id in ["cinder_ridge", "iron_wastes"] else 2 },
+	]
+	for spec in haz_specs:
+		var count: int = int(spec["count"])
+		var placed_h: int = 0
+		var h_att: int = 0
+		while placed_h < count and h_att < 48:
+			h_att += 1
+			var hp_pos := Vector2(rng.randf_range(-1480.0, 1420.0), rng.randf_range(-940.0, 940.0))
+			if _is_inside_clearing(hp_pos) or hp_pos.distance_to(gateway_local_pos) < gateway_clearing_radius or _is_in_outpost_clearing(hp_pos):
+				continue
+			if hp_pos.distance_to(sector_spawn_pos) < 340.0:
+				continue
+			add_prop.call(
+				hp_pos,
+				str(spec["sid"]),
+				str(spec["kind"]),
+				rng.randf_range(0.85, 1.05),
+				float(spec["rad"]),
+				float(spec["dmg"]),
+				float(spec["cd"]),
+				bool(spec["flat"]),
+				75.0
+			)
+			placed_h += 1
 
 
 func get_active_outpost() -> CulturalOutpost:
@@ -764,6 +922,19 @@ func record_mud_footprint(world_pos: Vector2) -> void:
 	queue_redraw()
 
 
+func record_ground_decal(world_pos: Vector2, kind: String, scale_f: float = 1.0, angle_rad: float = 0.0) -> void:
+	var local_pos: Vector2 = to_local(world_pos)
+	_ground_decals.append({
+		"pos": local_pos,
+		"kind": kind,
+		"scale": scale_f,
+		"angle": angle_rad,
+	})
+	if _ground_decals.size() > 64:
+		_ground_decals.remove_at(0)
+	queue_redraw()
+
+
 func _dist_point_to_segment(p: Vector2, a: Vector2, b: Vector2) -> float:
 	var ab: Vector2 = b - a
 	var len_sq: float = ab.length_squared()
@@ -1000,6 +1171,23 @@ func _draw() -> void:
 	# Sector terrain base
 	draw_rect(Rect2(-half_w, -half_h, map_width, map_height), _ground_base)
 
+	# Staggered isometric diamond biome tiles over base terrain
+	var ground_tile_id: String = _get_biome_ground_tile_id()
+	var tile_tex: Texture2D = SpriteAtlasHelper.get_sprite_texture(ground_tile_id)
+	if tile_tex != null:
+		var tw: float = 480.0
+		var th: float = 240.0
+		var cols: int = int(ceil(map_width / tw)) + 2
+		var rows: int = int(ceil(map_height / (th * 0.5))) + 2
+		var start_x: float = -half_w - tw * 0.5
+		var start_y: float = -half_h - th * 0.5
+		for r in range(rows):
+			var row_off: float = (tw * 0.5) if (r % 2 == 1) else 0.0
+			var ty: float = start_y + float(r) * (th * 0.5)
+			for c in range(cols):
+				var tx: float = start_x + float(c) * tw + row_off
+				draw_texture_rect(tile_tex, Rect2(tx, ty, tw, th), false, Color(1.0, 1.0, 1.0, 0.34))
+
 	# Subtle 2:1 isometric ground guide lines across the map
 	var step_x: float = iso_grid_step
 	var span: float = maxf(half_w, half_h * 2.0) + step_x * 2.0
@@ -1034,9 +1222,21 @@ func _draw() -> void:
 	# Tactical Terrain Zones: Stone Roads, Mud Boglands + Trails, and Highland Ridges
 	_draw_tactical_terrains()
 
+	# Persistent craters, scorch marks & Titan tank-track impressions
+	for dec in _ground_decals:
+		var d_pos: Vector2 = dec["pos"] as Vector2
+		var d_kind: String = str(dec["kind"])
+		var d_scale: float = float(dec.get("scale", 1.0))
+		var d_ang: float = float(dec.get("angle", 0.0))
+		if not SpriteAtlasHelper.draw_sprite_rotated(self, d_kind, d_pos, d_ang, d_scale, Color(1.0, 1.0, 1.0, 0.78)):
+			draw_circle(d_pos, 18.0 * d_scale, Color("#141518", 0.55))
+
 	# Scrap piles for Cinder Ridge / Iron Wastes
-	for scrap in _scrap_landmarks:
+	for s_idx in range(_scrap_landmarks.size()):
+		var scrap: Dictionary = _scrap_landmarks[s_idx]
 		var p: Vector2 = scrap["pos"] as Vector2
+		if SpriteAtlasHelper.draw_sprite(self, "salvage_scrap_pile", p, 1.0, Color.WHITE, s_idx):
+			continue
 		var w: float = float(scrap["w"])
 		var h: float = float(scrap["h"])
 		var plate := Rect2(p.x - w * 0.5, p.y - h * 0.5, w, h)
@@ -1065,6 +1265,8 @@ func _draw_tactical_terrains() -> void:
 			draw_polyline(_close_polyline(poly), Color("#261D14", 0.72), 2.4, true)
 			draw_arc(c + Vector2(-24.0, -8.0), 32.0, 0.2, 2.5, 12, Color("#3B2E22", 0.55), 2.0, true)
 			draw_arc(c + Vector2(36.0, 14.0), 26.0, 3.2, 5.4, 12, Color("#3B2E22", 0.55), 2.0, true)
+		SpriteAtlasHelper.draw_sprite(self, "water_puddle_muddy", c + Vector2(-34.0, 12.0), 0.82, Color(1.0, 1.0, 1.0, 0.85))
+		SpriteAtlasHelper.draw_sprite(self, "water_puddle_muddy", c + Vector2(46.0, -14.0), 0.72, Color(1.0, 1.0, 1.0, 0.8))
 		if font != null:
 			draw_string(font, c + Vector2(-72.0, 6.0), "MUD BOG (-30% SPD)", HORIZONTAL_ALIGNMENT_CENTER, 144.0, 11, Color("#F4EFE6", 0.82))
 
@@ -1368,6 +1570,13 @@ func sync_prop_depth_bands(player_split_y: float, behind_z: int, front_z: int, e
 			var vz: int = _compute_prop_z(vein.global_position, 140.0, player_split_y, behind_z, front_z, enemy_titan)
 			if vein.z_index != vz:
 				vein.z_index = vz
+	for wp in _world_props:
+		var wp_raw: Variant = wp.get("prop", null)
+		if wp_raw is TerrainProp and is_instance_valid(wp_raw):
+			var wprop: TerrainProp = wp_raw as TerrainProp
+			var wz: int = (behind_z - 1) if bool(wp.get("is_flat", false)) else _compute_prop_z(wprop.global_position, float(wp.get("half_w_pad", 85.0)), player_split_y, behind_z, front_z, enemy_titan)
+			if wprop.z_index != wz:
+				wprop.z_index = wz
 	if _active_outpost != null and is_instance_valid(_active_outpost):
 		var oz: int = _compute_prop_z(_active_outpost.global_position, 220.0, player_split_y, behind_z, front_z, enemy_titan)
 		if _active_outpost.z_index != oz:
@@ -1376,6 +1585,65 @@ func sync_prop_depth_bands(player_split_y: float, behind_z: int, front_z: int, e
 		var fz: int = _compute_prop_z(_active_fortress.global_position, 260.0, player_split_y, behind_z, front_z, enemy_titan)
 		if _active_fortress.z_index != fz:
 			_active_fortress.z_index = fz
+
+
+func tick_world_hazards(delta: float, units: Array, vfx: CombatVfxLayer) -> void:
+	for wp in _world_props:
+		var kind: String = str(wp.get("kind", "decor"))
+		if kind == "decor":
+			continue
+		if bool(wp.get("triggered", false)):
+			continue
+		var t_rem: float = maxf(0.0, float(wp.get("timer", 0.0)) - delta)
+		wp["timer"] = t_rem
+		if t_rem > 0.0:
+			continue
+		var h_pos: Vector2 = wp["pos"] as Vector2
+		var h_rad: float = maxf(16.0, float(wp.get("radius", 36.0)))
+		var h_rad_sq: float = h_rad * h_rad
+		var dmg: int = maxi(1, int(round(float(wp.get("damage", 12.0)))))
+		var cd: float = maxf(0.25, float(wp.get("cooldown", 1.0)))
+		var hit_any: bool = false
+		for u in units:
+			if u == null or not is_instance_valid(u):
+				continue
+			if bool(u.get("is_dead")):
+				continue
+			if u.has_method("is_airborne") and bool(u.is_airborne()):
+				continue
+			var u_pos: Vector2 = (u as Node2D).global_position
+			if u_pos.distance_squared_to(h_pos) > h_rad_sq:
+				continue
+			if u.has_method("take_damage"):
+				u.take_damage(dmg, vfx)
+			hit_any = true
+			if kind != "mine":
+				break
+		if not hit_any:
+			continue
+		var wp_raw: Variant = wp.get("prop", null)
+		if kind == "mine":
+			wp["triggered"] = true
+			if wp_raw is TerrainProp and is_instance_valid(wp_raw):
+				(wp_raw as TerrainProp).set_state("triggered")
+				(wp_raw as TerrainProp).flash_hit()
+			if vfx != null and is_instance_valid(vfx):
+				if vfx.has_method("spawn_explosion"):
+					vfx.spawn_explosion(h_pos, 0.95)
+				vfx.spawn_debris_burst(h_pos, 10, Color("#C88A6B"), Color("#F4EFE6"))
+			record_ground_decal(h_pos, "ground_blast_crater", 0.9)
+			AudioManager.play_sfx("hazard_mine_blast", 1.0)
+		elif kind == "acid_pool":
+			wp["timer"] = cd
+			if vfx != null and is_instance_valid(vfx):
+				if vfx.has_method("spawn_impact_splatter"):
+					vfx.spawn_impact_splatter(h_pos + Vector2(0.0, -8.0), 0.72)
+			AudioManager.play_sfx("hazard_acid_sizzle", 0.85)
+		else:
+			wp["timer"] = cd
+			if wp_raw is TerrainProp and is_instance_valid(wp_raw):
+				(wp_raw as TerrainProp).flash_hit()
+			AudioManager.play_sfx("hazard_spike_hit", 0.85)
 
 
 func refresh_vein_solids() -> void:
@@ -1474,6 +1742,12 @@ func crush_terrain_under(
 				_bush_props[i].set_state("flat")
 			events.append({ "kind": "bush", "pos": bp })
 
+	if trees_crushed > 0:
+		AudioManager.play_sfx("tree_fall", 0.9)
+		AudioManager.play_sfx("terrain_crush", 0.78)
+	elif bushes_crushed > 0:
+		AudioManager.play_sfx("bush_rustle", 0.75)
+
 	refresh_vein_solids()
 	return { "lumber": lumber_total, "trees": trees_crushed, "bushes": bushes_crushed, "events": events }
 
@@ -1484,6 +1758,9 @@ func damage_terrain_at(world_pos: Vector2, radius: float, dmg: float, _source: S
 	var drops: Dictionary = { "ore": 0, "coal": 0, "lumber": 0 }
 	var events: Array = []
 	var broken: int = 0
+	var played_cliff: bool = false
+	var played_rock_hit: bool = false
+	var played_tree_fall: bool = false
 	for key in _rock_nodes.keys():
 		var info: Dictionary = _rock_nodes[key] as Dictionary
 		if bool(info["destroyed"]):
@@ -1497,6 +1774,9 @@ func damage_terrain_at(world_pos: Vector2, radius: float, dmg: float, _source: S
 			continue
 		if str(info["kind"]) == "cliff":
 			events.append({ "kind": "cliff_hit", "pos": c })
+			if not played_cliff:
+				AudioManager.play_sfx("cliff_thud", 0.85)
+				played_cliff = true
 			continue
 		info["hp"] = float(info["hp"]) - dmg
 		var prop_raw: Variant = info.get("prop", null)
@@ -1508,6 +1788,9 @@ func damage_terrain_at(world_pos: Vector2, radius: float, dmg: float, _source: S
 			broken += 1
 		else:
 			events.append({ "kind": "rock_hit", "pos": c })
+			if not played_rock_hit:
+				AudioManager.play_sfx("rock_hit", 0.8)
+				played_rock_hit = true
 
 	var ratio: float = clampf(float(TerrainPhysics.get_section("titan").get("crush_lumber_ratio", 0.35)), 0.0, 1.0)
 	var near_sq: float = (radius + 150.0) * (radius + 150.0)
@@ -1527,6 +1810,9 @@ func damage_terrain_at(world_pos: Vector2, radius: float, dmg: float, _source: S
 				if got > 0:
 					drops["lumber"] = int(drops["lumber"]) + int(round(float(got) * ratio))
 					events.append({ "kind": "tree", "pos": tp })
+					if not played_tree_fall:
+						AudioManager.play_sfx("tree_fall", 0.85)
+						played_tree_fall = true
 	return { "drops": drops, "events": events, "broken": broken }
 
 
@@ -1547,6 +1833,7 @@ func _break_rock(key: int, drops: Dictionary, events: Array) -> void:
 	if randf() < float(rc.get("coal_drop_chance", 0.35)):
 		drops["coal"] = int(drops["coal"]) + maxi(1, int(rc.get("coal_drop_amount", 4)))
 	events.append({ "kind": "rock_break", "pos": info["pos"] as Vector2 })
+	AudioManager.play_sfx("rock_shatter", 0.95)
 
 
 func _serialize_terrain_damage() -> Dictionary:

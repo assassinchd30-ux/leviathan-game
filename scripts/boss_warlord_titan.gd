@@ -129,13 +129,17 @@ func take_part_damage(amount: int, explicit_part: String = "", vfx: CombatVfxLay
 	var wp: Vector2 = get_part_world_pos(pk)
 	if vfx != null:
 		vfx.spawn_damage_tick(wp + Vector2(0.0, -24.0), dealt, accent_color, int(p["hp"]) <= 0 or dealt >= 45)
+	if int(p["hp"]) > 0:
+		AudioManager.play_sfx("hull_impact", 0.85)
 
 	if int(p["hp"]) <= 0 and not bool(p["destroyed"]):
 		p["destroyed"] = true
 		if vfx != null:
 			vfx.spawn_debris_burst(wp, 14, accent_color, Color("#F4EFE6"))
+			if vfx.has_method("spawn_explosion"):
+				vfx.spawn_explosion(wp, 1.35 if pk == "heart_furnace" else 1.0)
 			vfx.spawn_banner_callout(wp, "%s SHATTERED!" % pk.replace("_", " ").to_upper(), Color("#F4EFE6"))
-		AudioManager.play_sfx("breacher_blast")
+		AudioManager.play_sfx("explosion_heavy", 1.15)
 		part_destroyed.emit(pk, boss_name)
 		if pk == "heart_furnace":
 			is_dead = true
@@ -147,11 +151,13 @@ func take_part_damage(amount: int, explicit_part: String = "", vfx: CombatVfxLay
 	var ratio: float = get_total_hp_ratio()
 	if phase == 1 and ratio <= 0.65:
 		phase = 2
+		AudioManager.play_sfx("explosion_heavy", 1.0)
 		phase_changed.emit(2, boss_name, "%s sheds outer armor — PHASE II SURGE!" % boss_name)
 		if vfx != null:
 			vfx.spawn_banner_callout(global_position + Vector2(0.0, -130.0), "PHASE II: ARMOR SHED!", Color("#E87A3E"))
 	elif phase == 2 and ratio <= 0.30:
 		phase = 3
+		AudioManager.play_sfx("explosion_heavy", 1.1)
 		phase_changed.emit(3, boss_name, "%s ignites Molten Core — PHASE III RECKONING!" % boss_name)
 		if vfx != null:
 			vfx.spawn_banner_callout(global_position + Vector2(0.0, -130.0), "PHASE III: MOLTEN CORE!", Color("#D64B3A"))
@@ -200,7 +206,7 @@ func tick_boss(
 			if vfx != null:
 				vfx.spawn_artillery_shell(get_part_world_pos("weapon_mounts"), player_titan.global_position + Vector2(0.0, -34.0), accent_color, 130.0)
 				vfx.spawn_damage_tick(player_titan.global_position + Vector2(0.0, -48.0), dmg, accent_color, true)
-			AudioManager.play_sfx("breacher_blast")
+			AudioManager.play_sfx("cannon_fire")
 
 	# Signature Move per Boss & Phase
 	if not blinded and dist <= 1750.0:
@@ -228,8 +234,11 @@ func tick_boss(
 
 func _draw() -> void:
 	if is_dead:
+		SpriteAtlasHelper.draw_sprite(self, "vfx_scorch_mark", Vector2.ZERO, 1.4, Color(1.0, 1.0, 1.0, 0.75))
+		SpriteAtlasHelper.draw_sprite(self, "smoke_plume", Vector2(0.0, -32.0), 1.15, Color(1.0, 1.0, 1.0, 0.8))
 		return
 	var bob: float = -absf(sin(_walk_phase)) * 6.0
+	SpriteAtlasHelper.draw_sprite(self, "enemy_titan_tier2", Vector2(0.0, -44.0 + bob), 1.32, Color("#FFE4C4") if _hit_flash > 0.0 else Color.WHITE)
 	var hw: float = hull_half_width * 0.72
 	var hh: float = hull_half_height * 0.72
 	var top_p := Vector2(0.0, -hh + bob)

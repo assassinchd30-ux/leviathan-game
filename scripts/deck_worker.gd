@@ -453,7 +453,7 @@ func _process_harvesting(delta: float) -> void:
 	var prev_phase: float = _chop_swing_phase
 	_chop_swing_phase = fmod(_chop_swing_phase + delta * 10.5 * total_mult, TAU)
 	if _chop_swing_phase < prev_phase:
-		AudioManager.play_sfx("axe_chop")
+		AudioManager.play_sfx("worker_mine" if _target_kind == "vein" else "axe_chop")
 	queue_redraw()
 
 	if _chop_elapsed >= _active_harvest_duration:
@@ -470,6 +470,7 @@ func _process_harvesting(delta: float) -> void:
 			carried_amount = harvested
 			carried_resource_type = res_type
 			state = WorkerState.HAULING_TO_DECK
+			AudioManager.play_sfx("crate_pickup", 0.85)
 			if _dropoff_provider.is_valid():
 				var drop_raw: Variant = _dropoff_provider.call(global_position)
 				if drop_raw is Dictionary and bool((drop_raw as Dictionary).get("use_post", false)):
@@ -570,6 +571,15 @@ func _draw() -> void:
 	draw_colored_polygon(shadow, _shadow_color)
 
 	var w_tint: Color = Color("#B8EAFF") if is_under_titan_hull else (Color("#FFE6CC") if _hit_flash > 0.0 else Color.WHITE)
+	if carried_amount > 0 and state in [WorkerState.HAULING_TO_DECK, WorkerState.RECALLING]:
+		var crate_sid: String = "supply_crate"
+		if carried_resource_type == "coal":
+			crate_sid = "crate_coal"
+		elif carried_resource_type == "lumber" or carried_resource_type == "planks":
+			crate_sid = "crate_lumber"
+		elif carried_resource_type == "ore" or carried_resource_type == "steel":
+			crate_sid = "crate_steel"
+		SpriteAtlasHelper.draw_sprite(self, crate_sid, Vector2(-4.0 * _facing_dir, -28.0 - bob), 0.46)
 	if not SpriteAtlasHelper.draw_sprite(self, "worker", Vector2(lean_x * 0.3, -bob), 1.0, w_tint):
 		var ink := Color("#111317", 0.95)
 		# Heavy iron-toed boots

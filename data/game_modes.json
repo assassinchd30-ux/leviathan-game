@@ -1,0 +1,67 @@
+{
+  "version": 1,
+  "campaign": {
+    "display_name": "CAMPAIGN",
+    "subtitle": "Carry-Over Iron Crusade",
+    "description": "March across 6 biomes, command Navigator Lyra and named heroes, and evolve your War Walker across missions.",
+    "carryover_enabled": true,
+    "story_dispatches_enabled": true,
+    "portraits": ["portrait_lyra", "portrait_lord_vane", "enemy_commander_portrait_alt"]
+  },
+  "normal": {
+    "display_name": "NORMAL SKIRMISH",
+    "subtitle": "Balanced Fortress & Titan Assault",
+    "description": "Balanced economy and standard AI pacing. Crush both the Sector Castle and Rival War Titan to claim victory.",
+    "carryover_enabled": false,
+    "story_dispatches_enabled": false,
+    "ai_level": 3,
+    "enemy_mult": 1.0,
+    "rival_spawn_delay_sec": 32.0,
+    "win_conditions": ["fortress", "rival_titan"],
+    "biomes": ["timber_forest", "cinder_ridge", "iron_wastes", "silver_peaks", "ash_desert", "glacial_ridge"],
+    "starting_state": {
+      "coal": 100.0,
+      "lumber": 45,
+      "planks": 12,
+      "ore": 20,
+      "steel": 8,
+      "food": 75.0,
+      "morale": 85.0,
+      "relics": 0
+    }
+  },
+  "survival": {
+    "display_name": "SURVIVAL",
+    "subtitle": "Escalating Endurance Siege",
+    "description": "Hold the Fortress Walker against endless escalating waves, siege engines, and Boss Warlords every 3 waves.",
+    "carryover_enabled": false,
+    "story_dispatches_enabled": false,
+    "prep_sec": 16.0,
+    "wave_interval_sec": 28.0,
+    "scale_per_wave": 0.16,
+    "boss_every_n_waves": 3,
+    "base_enemies_per_wave": 4,
+    "enemies_added_per_wave": 2,
+    "score_per_kill": 25,
+    "score_per_wave": 250,
+    "score_per_titan": 600,
+    "score_per_building_bonus": 40,
+    "biomes": ["timber_forest", "cinder_ridge", "iron_wastes", "silver_peaks", "ash_desert", "glacial_ridge"],
+    "starting_state": {
+      "coal": 120.0,
+      "lumber": 70,
+      "planks": 24,
+      "ore": 30,
+      "steel": 14,
+      "food": 85.0,
+      "morale": 90.0,
+      "relics": 1
+    },
+    "wave_supply_drop": {
+      "coal": 25.0,
+      "lumber": 18,
+      "steel": 6,
+      "food": 12.0
+    }
+  }
+}
