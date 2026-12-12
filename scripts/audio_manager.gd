@@ -593,6 +593,10 @@ func _make_wav(samples: PackedFloat32Array, loop: bool = false, rate_override: i
 	return wav
 
 
+func _soft_warm(x: float) -> float:
+	return x / (1.0 + 0.35 * absf(x))
+
+
 func _synth_wind_loop(duration: float) -> AudioStreamWAV:
 	var rate: int = 11025
 	var n: int = maxi(64, int(duration * float(rate)))
@@ -653,69 +657,129 @@ func _synth_unit_footstep() -> AudioStreamWAV:
 
 
 func _synth_unit_hit() -> AudioStreamWAV:
-	var duration: float = 0.12
-	var n: int = int(duration * float(_sample_rate))
-	var samples := PackedFloat32Array()
-	samples.resize(n)
-	var phase: float = 0.0
-	for i in range(n):
-		var t: float = float(i) / float(_sample_rate)
-		var env: float = minf(1.0, t / 0.002) * exp(-t * 32.0)
-		phase += TAU * (140.0 + 180.0 * exp(-t * 28.0)) / float(_sample_rate)
-		samples[i] = (sin(phase) * 0.6 + _rng.randf_range(-0.4, 0.4) * exp(-t * 45.0)) * env * 0.78
-	return _make_wav(samples)
-
-
-func _synth_unit_death() -> AudioStreamWAV:
-	var duration: float = 0.28
-	var n: int = int(duration * float(_sample_rate))
-	var samples := PackedFloat32Array()
-	samples.resize(n)
-	var phase: float = 0.0
-	for i in range(n):
-		var t: float = float(i) / float(_sample_rate)
-		var env: float = minf(1.0, t / 0.01) * exp(-t * 10.5)
-		phase += TAU * lerpf(210.0, 82.0, t / duration) / float(_sample_rate)
-		samples[i] = (sin(phase) * 0.65 + sin(phase * 1.5) * 0.2 + _rng.randf_range(-0.25, 0.25) * exp(-t * 18.0)) * env * 0.72
-	return _make_wav(samples)
-
-
-func _synth_radio_cue() -> AudioStreamWAV:
-	var duration: float = 0.22
-	var n: int = int(duration * float(_sample_rate))
-	var samples := PackedFloat32Array()
-	samples.resize(n)
-	for i in range(n):
-		var t: float = float(i) / float(_sample_rate)
-		var chirp: float = sin(TAU * (1180.0 if t < 0.08 else 1560.0) * t) * 0.35
-		var squelch: float = _rng.randf_range(-1.0, 1.0) * exp(-t * 22.0) * 0.16
-		var env: float = minf(1.0, t / 0.005) * exp(-maxf(0.0, t - 0.12) * 28.0)
-		samples[i] = (chirp + squelch) * env * 0.7
-	return _make_wav(samples)
-
-
-func _synth_worker_mine() -> AudioStreamWAV:
-	var duration: float = 0.16
-	var n: int = int(duration * float(_sample_rate))
-	var samples := PackedFloat32Array()
-	samples.resize(n)
-	for i in range(n):
-		var t: float = float(i) / float(_sample_rate)
-		var ping: float = (sin(TAU * 980.0 * t) * 0.45 + sin(TAU * 1640.0 * t) * 0.3) * exp(-t * 26.0)
-		var chip: float = _rng.randf_range(-0.4, 0.4) * exp(-t * 50.0)
-		samples[i] = (ping + chip) * minf(1.0, t / 0.002) * 0.78
-	return _make_wav(samples)
-
-
-func _synth_civilian_hammer() -> AudioStreamWAV:
 	var duration: float = 0.13
 	var n: int = int(duration * float(_sample_rate))
 	var samples := PackedFloat32Array()
 	samples.resize(n)
+	var inv_rate: float = 1.0 / float(_sample_rate)
+	var phase: float = 0.0
+	var lp1: float = 0.0
+	var lp2: float = 0.0
 	for i in range(n):
-		var t: float = float(i) / float(_sample_rate)
-		var clang: float = (sin(TAU * 620.0 * t) * 0.5 + sin(TAU * 1240.0 * t) * 0.25) * exp(-t * 30.0)
-		samples[i] = clang * minf(1.0, t / 0.002) * 0.65
+		var t: float = float(i) * inv_rate
+		var env: float = minf(1.0, t / 0.0025) * exp(-t * 30.0)
+		var thump_f: float = 62.0 + 50.0 * exp(-t * 36.0)
+		phase += TAU * thump_f * inv_rate
+		lp1 = lerpf(lp1, _rng.randf_range(-1.0, 1.0), 0.34)
+		lp2 = lerpf(lp2, lp1, 0.28)
+		var thump: float = sin(phase) * 0.62 * exp(-t * 34.0)
+		var leather: float = lp2 * 0.68 * exp(-t * 28.0)
+		var plate: float = (sin(TAU * 245.0 * t) * 0.22 + sin(TAU * 392.0 * t) * 0.12) * exp(-t * 42.0)
+		samples[i] = _soft_warm((thump + leather + plate) * minf(1.0, t / 0.002) * 0.95) * env * 0.95
+	return _make_wav(samples)
+
+
+func _synth_unit_death() -> AudioStreamWAV:
+	var duration: float = 0.34
+	var n: int = int(duration * float(_sample_rate))
+	var samples := PackedFloat32Array()
+	samples.resize(n)
+	var inv_rate: float = 1.0 / float(_sample_rate)
+	var phase: float = 0.0
+	var lp1: float = 0.0
+	var lp2: float = 0.0
+	var grit_lp: float = 0.0
+	for i in range(n):
+		var t: float = float(i) * inv_rate
+		var f: float = 46.0 + 32.0 * exp(-t * 20.0)
+		phase += TAU * f * inv_rate
+		var w: float = _rng.randf_range(-1.0, 1.0)
+		lp1 = lerpf(lp1, w, 0.26)
+		lp2 = lerpf(lp2, lp1, 0.22)
+		var body_env: float = minf(1.0, t / 0.006) * exp(-t * 14.0)
+		var body: float = (sin(phase) * 0.68 + lp2 * 0.56) * body_env
+		var gear: float = 0.0
+		var t2: float = t - 0.11
+		if t2 >= 0.0:
+			grit_lp = lerpf(grit_lp, w, 0.38)
+			var clatter: float = (
+				sin(TAU * 290.0 * t2) * 0.28
+				+ sin(TAU * 478.0 * t2) * 0.18
+				+ sin(TAU * 740.0 * t2) * 0.10
+			)
+			gear = (clatter + grit_lp * 0.25) * minf(1.0, t2 / 0.003) * exp(-t2 * 20.0)
+		samples[i] = _soft_warm((body + gear * 0.72) * 0.88)
+	return _make_wav(samples)
+
+
+func _synth_radio_cue() -> AudioStreamWAV:
+	var duration: float = 0.20
+	var n: int = int(duration * float(_sample_rate))
+	var samples := PackedFloat32Array()
+	samples.resize(n)
+	var inv_rate: float = 1.0 / float(_sample_rate)
+	var prev_w: float = 0.0
+	var lp_s: float = 0.0
+	var click_lp: float = 0.0
+	for i in range(n):
+		var t: float = float(i) * inv_rate
+		var w: float = _rng.randf_range(-1.0, 1.0)
+		var hp: float = w - prev_w * 0.82
+		prev_w = w
+		lp_s = lerpf(lp_s, hp, 0.28)
+		click_lp = lerpf(click_lp, w, 0.45)
+
+		var ptt_in: float = (sin(TAU * 340.0 * t) * 0.35 + click_lp * 0.5) * minf(1.0, t / 0.001) * exp(-t * 140.0)
+		var tube_env: float = (minf(1.0, maxf(0.0, t - 0.008) / 0.015) if t >= 0.008 else 0.0) * (exp(-maxf(0.0, t - 0.13) * 32.0) if t > 0.13 else 1.0)
+		var radio_body: float = (lp_s * 0.46 + sin(TAU * 115.0 * t) * 0.14 + sin(TAU * 230.0 * t) * 0.06) * tube_env
+		var ptt_out: float = 0.0
+		var tr: float = t - 0.16
+		if tr >= 0.0:
+			ptt_out = (sin(TAU * 285.0 * tr) * 0.28 + click_lp * 0.36) * exp(-tr * 160.0)
+		samples[i] = _soft_warm((ptt_in + radio_body + ptt_out) * 0.82)
+	return _make_wav(samples)
+
+
+func _synth_worker_mine() -> AudioStreamWAV:
+	var duration: float = 0.18
+	var n: int = int(duration * float(_sample_rate))
+	var samples := PackedFloat32Array()
+	samples.resize(n)
+	var inv_rate: float = 1.0 / float(_sample_rate)
+	var lp: float = 0.0
+	for i in range(n):
+		var t: float = float(i) * inv_rate
+		var w: float = _rng.randf_range(-1.0, 1.0)
+		lp = lerpf(lp, w, 0.36)
+		var crack: float = w * 0.55 * exp(-t * 90.0)
+		var thud: float = sin(TAU * 125.0 * t) * 0.48 * exp(-t * 28.0)
+		var pick_ring: float = (
+			sin(TAU * 415.0 * t) * 0.32 * exp(-t * 26.0)
+			+ sin(TAU * 695.0 * t) * 0.22 * exp(-t * 30.0)
+			+ sin(TAU * 1130.0 * t) * 0.12 * exp(-t * 36.0)
+		)
+		var t2: float = t - 0.06
+		var crumble: float = 0.0
+		if t2 >= 0.0:
+			crumble = lp * 0.38 * minf(1.0, t2 / 0.008) * exp(-t2 * 22.0)
+		samples[i] = _soft_warm((crack + thud + pick_ring + crumble) * minf(1.0, t / 0.002) * 0.82)
+	return _make_wav(samples)
+
+
+func _synth_civilian_hammer() -> AudioStreamWAV:
+	var duration: float = 0.14
+	var n: int = int(duration * float(_sample_rate))
+	var samples := PackedFloat32Array()
+	samples.resize(n)
+	var inv_rate: float = 1.0 / float(_sample_rate)
+	var lp: float = 0.0
+	for i in range(n):
+		var t: float = float(i) * inv_rate
+		lp = lerpf(lp, _rng.randf_range(-1.0, 1.0), 0.34)
+		var impact: float = lp * 0.52 * exp(-t * 65.0)
+		var body: float = sin(TAU * 185.0 * t) * 0.55 * exp(-t * 36.0)
+		var tap: float = (sin(TAU * 468.0 * t) * 0.26 + sin(TAU * 782.0 * t) * 0.14) * exp(-t * 38.0)
+		samples[i] = _soft_warm((impact + body + tap) * minf(1.0, t / 0.002) * 0.80)
 	return _make_wav(samples)
 
 
@@ -801,17 +865,25 @@ func _synth_flak_fire() -> AudioStreamWAV:
 
 
 func _synth_rocket_launch() -> AudioStreamWAV:
-	var duration: float = 0.34
+	var duration: float = 0.38
 	var n: int = int(duration * float(_sample_rate))
 	var samples := PackedFloat32Array()
 	samples.resize(n)
-	var lp: float = 0.0
+	var inv_rate: float = 1.0 / float(_sample_rate)
+	var phase: float = 0.0
+	var lp1: float = 0.0
+	var lp2: float = 0.0
 	for i in range(n):
-		var t: float = float(i) / float(_sample_rate)
-		lp = lerpf(lp, _rng.randf_range(-1.0, 1.0), 0.45)
-		var env: float = minf(1.0, t / 0.03) * exp(-t * 6.8)
-		var whistle: float = sin(TAU * lerpf(160.0, 420.0, t / duration) * t) * 0.25
-		samples[i] = (lp * 0.72 + whistle) * env * 0.85
+		var t: float = float(i) * inv_rate
+		var pop_f: float = 52.0 + 43.0 * exp(-t * 38.0)
+		phase += TAU * pop_f * inv_rate
+		var ignite: float = sin(phase) * exp(-t * 28.0) * 0.58
+		lp1 = lerpf(lp1, _rng.randf_range(-1.0, 1.0), 0.32)
+		lp2 = lerpf(lp2, lp1, 0.28)
+		var env: float = minf(1.0, t / 0.025) * exp(-maxf(0.0, t - 0.06) * 5.8)
+		var flutter: float = 0.86 + 0.14 * sin(TAU * 42.0 * t)
+		var roar: float = (lp2 * 0.82 + sin(TAU * 76.0 * t) * 0.18) * flutter * env
+		samples[i] = _soft_warm((ignite + roar) * 0.92)
 	return _make_wav(samples)
 
 
@@ -904,13 +976,22 @@ func _synth_cliff_thud() -> AudioStreamWAV:
 
 
 func _synth_hazard_spike_hit() -> AudioStreamWAV:
-	var duration: float = 0.15
+	var duration: float = 0.16
 	var n: int = int(duration * float(_sample_rate))
 	var samples := PackedFloat32Array()
 	samples.resize(n)
+	var inv_rate: float = 1.0 / float(_sample_rate)
+	var prev_w: float = 0.0
+	var bp: float = 0.0
 	for i in range(n):
-		var t: float = float(i) / float(_sample_rate)
-		samples[i] = (sin(TAU * 520.0 * t) * 0.45 + _rng.randf_range(-0.45, 0.45)) * minf(1.0, t / 0.002) * exp(-t * 32.0)
+		var t: float = float(i) * inv_rate
+		var w: float = _rng.randf_range(-1.0, 1.0)
+		var hp: float = w - prev_w * 0.72
+		prev_w = w
+		bp = lerpf(bp, hp, 0.36)
+		var snap: float = bp * 0.62 * exp(-t * 42.0)
+		var twang: float = (sin(TAU * 318.0 * t) * 0.34 + sin(TAU * 545.0 * t) * 0.18) * exp(-t * 32.0)
+		samples[i] = _soft_warm((snap + twang) * minf(1.0, t / 0.0015) * 0.85)
 	return _make_wav(samples)
 
 
@@ -976,15 +1057,22 @@ func _synth_fire_crackle() -> AudioStreamWAV:
 
 
 func _synth_crate_pickup() -> AudioStreamWAV:
-	var duration: float = 0.15
+	var duration: float = 0.17
 	var n: int = int(duration * float(_sample_rate))
 	var samples := PackedFloat32Array()
 	samples.resize(n)
+	var inv_rate: float = 1.0 / float(_sample_rate)
+	var lp: float = 0.0
 	for i in range(n):
-		var t: float = float(i) / float(_sample_rate)
-		var thud: float = sin(TAU * 130.0 * t) * exp(-t * 28.0) * 0.45
-		var click: float = sin(TAU * 480.0 * maxf(0.0, t - 0.04)) * exp(-maxf(0.0, t - 0.04) * 34.0) * 0.35
-		samples[i] = (thud + click) * minf(1.0, t / 0.002)
+		var t: float = float(i) * inv_rate
+		lp = lerpf(lp, _rng.randf_range(-1.0, 1.0), 0.35)
+		var thud: float = (sin(TAU * 118.0 * t) * 0.45 + sin(TAU * 215.0 * t) * 0.20) * exp(-t * 30.0)
+		var scrape: float = lp * 0.36 * exp(-t * 24.0)
+		var t2: float = t - 0.055
+		var clack: float = 0.0
+		if t2 >= 0.0:
+			clack = (sin(TAU * 335.0 * t2) * 0.24 + sin(TAU * 560.0 * t2) * 0.12) * minf(1.0, t2 / 0.002) * exp(-t2 * 40.0)
+		samples[i] = _soft_warm((thud + scrape + clack) * minf(1.0, t / 0.0025) * 0.85)
 	return _make_wav(samples)
 
 
@@ -1003,71 +1091,149 @@ func _synth_stockpile_coal() -> AudioStreamWAV:
 
 
 func _synth_stockpile_ammo() -> AudioStreamWAV:
-	var duration: float = 0.22
-	var n: int = int(duration * float(_sample_rate))
-	var samples := PackedFloat32Array()
-	samples.resize(n)
-	for i in range(n):
-		var t: float = float(i) / float(_sample_rate)
-		var c1: float = (sin(TAU * 760.0 * t) * 0.4 + sin(TAU * 1340.0 * t) * 0.28) * exp(-t * 26.0)
-		var t2: float = maxf(0.0, t - 0.055)
-		var c2: float = ((sin(TAU * 840.0 * t2) * 0.4 + sin(TAU * 1490.0 * t2) * 0.28) * exp(-t2 * 26.0)) if t >= 0.055 else 0.0
-		samples[i] = (c1 + c2) * minf(1.0, t / 0.002) * 0.75
-	return _make_wav(samples)
-
-
-func _synth_stockpile_repair() -> AudioStreamWAV:
-	var duration: float = 0.26
-	var n: int = int(duration * float(_sample_rate))
-	var samples := PackedFloat32Array()
-	samples.resize(n)
-	for i in range(n):
-		var t: float = float(i) / float(_sample_rate)
-		var ratchet: float = sin(TAU * 360.0 * t) * (0.5 + 0.5 * sin(TAU * 28.0 * t)) * exp(-t * 14.0) * 0.55
-		var chime: float = sin(TAU * 880.0 * maxf(0.0, t - 0.09)) * (exp(-maxf(0.0, t - 0.09) * 18.0) if t >= 0.09 else 0.0) * 0.4
-		samples[i] = (ratchet + chime) * minf(1.0, t / 0.004)
-	return _make_wav(samples)
-
-
-func _synth_salvage_collect() -> AudioStreamWAV:
-	var duration: float = 0.30
-	var n: int = int(duration * float(_sample_rate))
-	var samples := PackedFloat32Array()
-	samples.resize(n)
-	for i in range(n):
-		var t: float = float(i) / float(_sample_rate)
-		var clank: float = (sin(TAU * 285.0 * t) * 0.4 + sin(TAU * 520.0 * t) * 0.25) * exp(-t * 20.0)
-		var shimmer: float = sin(TAU * 784.0 * maxf(0.0, t - 0.07)) * (exp(-maxf(0.0, t - 0.07) * 12.0) if t >= 0.07 else 0.0) * 0.52
-		samples[i] = (clank + shimmer) * minf(1.0, t / 0.003) * 0.8
-	return _make_wav(samples)
-
-
-func _synth_build_place() -> AudioStreamWAV:
 	var duration: float = 0.24
 	var n: int = int(duration * float(_sample_rate))
 	var samples := PackedFloat32Array()
 	samples.resize(n)
+	var inv_rate: float = 1.0 / float(_sample_rate)
+	var lp: float = 0.0
 	for i in range(n):
-		var t: float = float(i) / float(_sample_rate)
-		var thump: float = sin(TAU * 88.0 * t) * exp(-t * 20.0) * 0.65
-		var rivet: float = (sin(TAU * 440.0 * maxf(0.0, t - 0.06)) * 0.38) * (exp(-maxf(0.0, t - 0.06) * 24.0) if t >= 0.06 else 0.0)
-		samples[i] = (thump + rivet) * minf(1.0, t / 0.002)
+		var t: float = float(i) * inv_rate
+		lp = lerpf(lp, _rng.randf_range(-1.0, 1.0), 0.35)
+		var box_thump: float = (sin(TAU * 110.0 * t) * 0.45 + lp * 0.32) * exp(-t * 32.0)
+		var clinks: float = 0.0
+		for j in range(3):
+			var dt: float = t - float(j) * 0.055
+			if dt >= 0.0:
+				var s: float = 1.0 + float(j) * 0.09
+				var gain: float = 0.44 - float(j) * 0.08
+				clinks += (
+					sin(TAU * 620.0 * s * dt) * 0.42
+					+ sin(TAU * 1035.0 * s * dt) * 0.28
+					+ sin(TAU * 1580.0 * s * dt) * 0.14
+				) * minf(1.0, dt / 0.002) * exp(-dt * 34.0) * gain
+		samples[i] = _soft_warm((box_thump + clinks) * minf(1.0, t / 0.002) * 0.88)
+	return _make_wav(samples)
+
+
+func _synth_stockpile_repair() -> AudioStreamWAV:
+	var duration: float = 0.28
+	var n: int = int(duration * float(_sample_rate))
+	var samples := PackedFloat32Array()
+	samples.resize(n)
+	var inv_rate: float = 1.0 / float(_sample_rate)
+	var prev_w: float = 0.0
+	var bp: float = 0.0
+	var lp: float = 0.0
+	for i in range(n):
+		var t: float = float(i) * inv_rate
+		var w: float = _rng.randf_range(-1.0, 1.0)
+		bp = lerpf(bp, w - prev_w * 0.72, 0.40)
+		prev_w = w
+		lp = lerpf(lp, w, 0.28)
+		var ratchet: float = 0.0
+		for j in range(3):
+			var dt: float = t - float(j) * 0.055
+			if dt >= 0.0:
+				var tooth: float = (
+					bp * 0.50 * exp(-dt * 85.0)
+					+ (sin(TAU * 390.0 * dt) * 0.34 + sin(TAU * 655.0 * dt) * 0.20) * exp(-dt * 52.0)
+				)
+				ratchet += tooth * minf(1.0, dt / 0.0015) * 0.68
+		var ts: float = t - 0.165
+		var clasp: float = 0.0
+		if ts >= 0.0:
+			clasp = (
+				sin(TAU * 105.0 * ts) * 0.52 * exp(-ts * 24.0)
+				+ (sin(TAU * 285.0 * ts) * 0.26 + sin(TAU * 468.0 * ts) * 0.14 + lp * 0.28) * exp(-ts * 28.0)
+			) * minf(1.0, ts / 0.002)
+		samples[i] = _soft_warm((ratchet + clasp) * 0.86)
+	return _make_wav(samples)
+
+
+func _synth_salvage_collect() -> AudioStreamWAV:
+	var duration: float = 0.32
+	var n: int = int(duration * float(_sample_rate))
+	var samples := PackedFloat32Array()
+	samples.resize(n)
+	var inv_rate: float = 1.0 / float(_sample_rate)
+	var lp: float = 0.0
+	for i in range(n):
+		var t: float = float(i) * inv_rate
+		lp = lerpf(lp, _rng.randf_range(-1.0, 1.0), 0.34)
+		var bin_thud: float = (sin(TAU * 82.0 * t) * 0.56 + lp * 0.34) * minf(1.0, t / 0.003) * exp(-t * 19.0)
+		var scrap: float = 0.0
+		var hits: Array[float] = [0.02, 0.085, 0.155]
+		for k in range(3):
+			var dt: float = t - hits[k]
+			if dt >= 0.0:
+				var m: float = 1.0 + float(k) * 0.13
+				var g: float = 0.52 - float(k) * 0.10
+				scrap += (
+					sin(TAU * 275.0 * m * dt) * 0.40
+					+ sin(TAU * 462.0 * m * dt) * 0.26
+					+ sin(TAU * 765.0 * m * dt) * 0.14
+				) * minf(1.0, dt / 0.002) * exp(-dt * 26.0) * g
+		var grit: float = lp * 0.22 * exp(-maxf(0.0, t - 0.12) * 14.0) if t > 0.12 else 0.0
+		samples[i] = _soft_warm((bin_thud + scrap + grit) * 0.88)
+	return _make_wav(samples)
+
+
+func _synth_build_place() -> AudioStreamWAV:
+	var duration: float = 0.26
+	var n: int = int(duration * float(_sample_rate))
+	var samples := PackedFloat32Array()
+	samples.resize(n)
+	var inv_rate: float = 1.0 / float(_sample_rate)
+	var phase: float = 0.0
+	var lp: float = 0.0
+	for i in range(n):
+		var t: float = float(i) * inv_rate
+		var f: float = 46.0 + 20.0 * exp(-t * 24.0)
+		phase += TAU * f * inv_rate
+		lp = lerpf(lp, _rng.randf_range(-1.0, 1.0), 0.30)
+		var thump: float = (sin(phase) * 0.68 + lp * 0.42) * minf(1.0, t / 0.003) * exp(-t * 17.0)
+		var bolt: float = 0.0
+		var t2: float = t - 0.065
+		if t2 >= 0.0:
+			bolt = (
+				sin(TAU * 255.0 * t2) * 0.34
+				+ sin(TAU * 428.0 * t2) * 0.22
+				+ sin(TAU * 695.0 * t2) * 0.12
+				+ lp * 0.22
+			) * minf(1.0, t2 / 0.002) * exp(-t2 * 24.0)
+		samples[i] = _soft_warm((thump + bolt * 0.78) * 0.88)
 	return _make_wav(samples)
 
 
 func _synth_build_upgrade() -> AudioStreamWAV:
-	var duration: float = 0.36
+	var duration: float = 0.38
 	var n: int = int(duration * float(_sample_rate))
 	var samples := PackedFloat32Array()
 	samples.resize(n)
+	var inv_rate: float = 1.0 / float(_sample_rate)
+	var lp1: float = 0.0
+	var lp2: float = 0.0
 	for i in range(n):
-		var t: float = float(i) / float(_sample_rate)
-		var a: float = sin(TAU * 392.0 * t) * exp(-t * 14.0) * 0.42
-		var b_t: float = maxf(0.0, t - 0.08)
-		var b: float = sin(TAU * 587.33 * b_t) * (exp(-b_t * 12.0) if t >= 0.08 else 0.0) * 0.45
-		var c_t: float = maxf(0.0, t - 0.16)
-		var c: float = sin(TAU * 784.0 * c_t) * (exp(-c_t * 10.0) if t >= 0.16 else 0.0) * 0.48
-		samples[i] = (a + b + c) * minf(1.0, t / 0.004)
+		var t: float = float(i) * inv_rate
+		var w: float = _rng.randf_range(-1.0, 1.0)
+		lp1 = lerpf(lp1, w, 0.32)
+		lp2 = lerpf(lp2, lp1, 0.26)
+		var rivet: float = 0.0
+		for j in range(2):
+			var dt: float = t - float(j) * 0.105
+			if dt >= 0.0:
+				var m: float = 1.0 + float(j) * 0.08
+				rivet += (
+					sin(TAU * 92.0 * dt) * 0.52 * exp(-dt * 26.0)
+					+ (sin(TAU * 295.0 * m * dt) * 0.34 + sin(TAU * 492.0 * m * dt) * 0.22 + sin(TAU * 810.0 * m * dt) * 0.12) * exp(-dt * 24.0)
+					+ lp1 * 0.26 * exp(-dt * 42.0)
+				) * minf(1.0, dt / 0.002) * 0.72
+		var steam: float = 0.0
+		var ts: float = t - 0.19
+		if ts >= 0.0:
+			steam = lp2 * 0.56 * minf(1.0, ts / 0.025) * exp(-ts * 10.5)
+		samples[i] = _soft_warm((rivet + steam) * 0.90)
 	return _make_wav(samples)
 
 
@@ -1085,16 +1251,32 @@ func _synth_build_demolish() -> AudioStreamWAV:
 
 
 func _synth_wave_horn() -> AudioStreamWAV:
-	var duration: float = 0.72
+	var duration: float = 0.78
 	var n: int = int(duration * float(_sample_rate))
 	var samples := PackedFloat32Array()
 	samples.resize(n)
+	var inv_rate: float = 1.0 / float(_sample_rate)
+	var p1: float = 0.0
+	var p2: float = 0.0
+	var lp1: float = 0.0
+	var lp2: float = 0.0
 	for i in range(n):
-		var t: float = float(i) / float(_sample_rate)
-		var env: float = minf(1.0, t / 0.08) * exp(-maxf(0.0, t - 0.35) * 4.5)
-		var f: float = 110.0 if t < 0.28 else 146.83
-		var horn: float = sin(TAU * f * t) * 0.5 + sin(TAU * f * 2.0 * t) * 0.25 + sin(TAU * f * 3.0 * t) * 0.12
-		samples[i] = horn * env * 0.65
+		var t: float = float(i) * inv_rate
+		var env: float = minf(1.0, t / 0.12) * exp(-maxf(0.0, t - 0.36) * 4.2)
+		var f1: float = lerpf(78.0, 82.41, minf(1.0, t / 0.18))
+		var f2: float = f1 * 1.498
+		p1 += TAU * f1 * inv_rate
+		p2 += TAU * f2 * inv_rate
+		lp1 = lerpf(lp1, _rng.randf_range(-1.0, 1.0), 0.24)
+		lp2 = lerpf(lp2, lp1, 0.20)
+		var brass: float = (
+			sin(p1) * 0.56
+			+ sin(p1 * 2.0) * 0.16
+			+ sin(p2) * 0.34
+			+ sin(p2 * 2.0) * 0.08
+		)
+		var breath: float = lp2 * 0.28
+		samples[i] = _soft_warm((brass + breath) * env * 0.78)
 	return _make_wav(samples)
 
 
@@ -1157,58 +1339,89 @@ func _synth_axe_chop() -> AudioStreamWAV:
 
 
 func _synth_sawmill_buzz() -> AudioStreamWAV:
-	var duration: float = 0.36
-	var n: int = int(duration * float(_sample_rate))
-	var samples := PackedFloat32Array()
-	samples.resize(n)
-	var phase: float = 0.0
-	for i in range(n):
-		var t: float = float(i) / float(_sample_rate)
-		var attack: float = minf(1.0, t / 0.04)
-		var release: float = minf(1.0, maxf(0.0, (duration - t) / 0.12))
-		var freq: float = 155.0 + 35.0 * sin(TAU * t / duration)
-		phase += TAU * freq / float(_sample_rate)
-		var saw: float = (
-			0.55 * sin(phase)
-			+ 0.28 * sin(phase * 2.0)
-			+ 0.16 * sin(phase * 3.0)
-			+ 0.1 * sin(phase * 4.0)
-		)
-		var grit: float = _rng.randf_range(-0.12, 0.12)
-		samples[i] = (saw + grit) * attack * release * 0.6
-	return _make_wav(samples)
-
-
-func _synth_deposit_chime() -> AudioStreamWAV:
-	var duration: float = 0.26
-	var n: int = int(duration * float(_sample_rate))
-	var samples := PackedFloat32Array()
-	samples.resize(n)
-	for i in range(n):
-		var t: float = float(i) / float(_sample_rate)
-		var note1: float = (sin(TAU * 523.25 * t) * 0.6 + sin(TAU * 1046.5 * t) * 0.2) * minf(1.0, t / 0.006) * exp(-t * 16.0)
-		var t2: float = t - 0.08
-		var note2: float = 0.0
-		if t2 >= 0.0:
-			note2 = (sin(TAU * 659.25 * t2) * 0.65 + sin(TAU * 1318.5 * t2) * 0.22) * minf(1.0, t2 / 0.006) * exp(-t2 * 14.0)
-		samples[i] = (note1 + note2) * 0.65
-	return _make_wav(samples)
-
-
-func _synth_harpoon_launch() -> AudioStreamWAV:
 	var duration: float = 0.34
 	var n: int = int(duration * float(_sample_rate))
 	var samples := PackedFloat32Array()
 	samples.resize(n)
+	var inv_rate: float = 1.0 / float(_sample_rate)
+	var prev_w: float = 0.0
+	var wood_bp: float = 0.0
+	var drive_lp: float = 0.0
 	var phase: float = 0.0
+	for i in range(n):
+		var t: float = float(i) * inv_rate
+		var attack: float = minf(1.0, t / 0.045)
+		var release: float = minf(1.0, maxf(0.0, (duration - t) / 0.11))
+		var w: float = _rng.randf_range(-1.0, 1.0)
+		var hp: float = w - prev_w * 0.72
+		prev_w = w
+		wood_bp = lerpf(wood_bp, hp, 0.28)
+		drive_lp = lerpf(drive_lp, w, 0.14)
+		var f: float = 72.0 + 10.0 * sin(TAU * t / duration)
+		phase += TAU * f * inv_rate
+		var teeth: float = 0.65 + 0.35 * sin(TAU * 38.0 * t + 0.4 * sin(TAU * 11.0 * t))
+		var flywheel: float = (sin(phase) * 0.32 + drive_lp * 0.28)
+		var cut_rasp: float = (wood_bp * 0.56 + sin(TAU * 228.0 * t) * 0.12) * teeth
+		samples[i] = _soft_warm((flywheel + cut_rasp) * attack * release * 0.85)
+	return _make_wav(samples)
+
+
+func _synth_deposit_chime() -> AudioStreamWAV:
+	var duration: float = 0.22
+	var n: int = int(duration * float(_sample_rate))
+	var samples := PackedFloat32Array()
+	samples.resize(n)
+	var inv_rate: float = 1.0 / float(_sample_rate)
 	var lp: float = 0.0
 	for i in range(n):
-		var t: float = float(i) / float(_sample_rate)
-		var env: float = minf(1.0, t / 0.006) * exp(-t * 9.5)
-		var freq: float = 130.0 + 460.0 * exp(-t * 12.0)
-		phase += TAU * freq / float(_sample_rate)
-		lp = lerpf(lp, _rng.randf_range(-1.0, 1.0), 0.35)
-		samples[i] = (sin(phase) * 0.55 + lp * 0.55) * env
+		var t: float = float(i) * inv_rate
+		lp = lerpf(lp, _rng.randf_range(-1.0, 1.0), 0.32)
+		var crate_settle: float = (
+			sin(TAU * 128.0 * t) * 0.46
+			+ sin(TAU * 232.0 * t) * 0.20
+			+ lp * 0.30
+		) * minf(1.0, t / 0.003) * exp(-t * 28.0)
+		var latch: float = 0.0
+		var t2: float = t - 0.065
+		if t2 >= 0.0:
+			latch = (
+				sin(TAU * 355.0 * t2) * 0.32
+				+ sin(TAU * 588.0 * t2) * 0.20
+				+ sin(TAU * 940.0 * t2) * 0.10
+			) * minf(1.0, t2 / 0.002) * exp(-t2 * 26.0)
+		samples[i] = _soft_warm((crate_settle + latch * 0.78) * 0.85)
+	return _make_wav(samples)
+
+
+func _synth_harpoon_launch() -> AudioStreamWAV:
+	var duration: float = 0.36
+	var n: int = int(duration * float(_sample_rate))
+	var samples := PackedFloat32Array()
+	samples.resize(n)
+	var inv_rate: float = 1.0 / float(_sample_rate)
+	var phase: float = 0.0
+	var lp1: float = 0.0
+	var lp2: float = 0.0
+	var prev_w: float = 0.0
+	var chain_bp: float = 0.0
+	for i in range(n):
+		var t: float = float(i) * inv_rate
+		var w: float = _rng.randf_range(-1.0, 1.0)
+		lp1 = lerpf(lp1, w, 0.28)
+		lp2 = lerpf(lp2, lp1, 0.24)
+		chain_bp = lerpf(chain_bp, w - prev_w * 0.76, 0.36)
+		prev_w = w
+		var recoil_f: float = 42.0 + 26.0 * exp(-t * 28.0)
+		phase += TAU * recoil_f * inv_rate
+		var blast: float = (sin(phase) * 0.62 + lp2 * 0.72) * minf(1.0, t / 0.004) * exp(-t * 14.0)
+		var latch: float = (sin(TAU * 265.0 * t) * 0.32 + sin(TAU * 442.0 * t) * 0.18) * minf(1.0, t / 0.002) * exp(-t * 30.0)
+		var chain: float = 0.0
+		var tc: float = t - 0.05
+		if tc >= 0.0:
+			var clink_pulse: float = pow(0.5 + 0.5 * sin(TAU * 22.0 * tc), 2.0)
+			var clink_modes: float = sin(TAU * 520.0 * tc) * 0.14 + sin(TAU * 870.0 * tc) * 0.08
+			chain = (chain_bp * 0.48 + clink_modes) * clink_pulse * minf(1.0, tc / 0.01) * exp(-tc * 7.5)
+		samples[i] = _soft_warm((blast + latch + chain) * 0.90)
 	return _make_wav(samples)
 
 
@@ -1250,21 +1463,24 @@ func _synth_bridge_drop() -> AudioStreamWAV:
 
 
 func _synth_sword_slash() -> AudioStreamWAV:
-	var duration: float = 0.16
+	var duration: float = 0.17
 	var n: int = int(duration * float(_sample_rate))
 	var samples := PackedFloat32Array()
 	samples.resize(n)
-	var phase: float = 0.0
+	var inv_rate: float = 1.0 / float(_sample_rate)
 	var prev_noise: float = 0.0
+	var lp: float = 0.0
 	for i in range(n):
-		var t: float = float(i) / float(_sample_rate)
-		var env: float = minf(1.0, t / 0.012) * exp(-t * 24.0)
+		var t: float = float(i) * inv_rate
+		var prog: float = clampf(t / duration, 0.0, 1.0)
+		var env: float = sin(PI * prog) * exp(-t * 8.5)
 		var noise: float = _rng.randf_range(-1.0, 1.0)
-		var hp: float = (noise - prev_noise) * 0.5
+		var hp: float = noise - prev_noise * 0.72
 		prev_noise = noise
-		var freq: float = 540.0 + 720.0 * exp(-t * 22.0)
-		phase += TAU * freq / float(_sample_rate)
-		samples[i] = (hp * 0.65 + sin(phase) * 0.35) * env
+		var alpha: float = lerpf(0.18, 0.48, sin(PI * prog))
+		lp = lerpf(lp, hp, alpha)
+		var glint: float = (sin(TAU * 1120.0 * t) * 0.14 + sin(TAU * 1790.0 * t) * 0.08) * exp(-t * 48.0)
+		samples[i] = _soft_warm((lp * 0.78 + glint) * env * 1.15)
 	return _make_wav(samples)
 
 
@@ -1302,74 +1518,110 @@ func _synth_breacher_blast() -> AudioStreamWAV:
 
 
 func _synth_furnace_pulse() -> AudioStreamWAV:
-	var duration: float = 0.26
+	var duration: float = 0.30
 	var n: int = int(duration * float(_sample_rate))
 	var samples := PackedFloat32Array()
 	samples.resize(n)
-	var phase: float = 0.0
+	var inv_rate: float = 1.0 / float(_sample_rate)
+	var lp1: float = 0.0
+	var lp2: float = 0.0
 	for i in range(n):
-		var t: float = float(i) / float(_sample_rate)
-		var env: float = minf(1.0, t / 0.01) * exp(-t * 11.0)
-		var freq: float = 82.0 + 68.0 * exp(-t * 16.0)
-		phase += TAU * freq / float(_sample_rate)
-		samples[i] = (sin(phase) * 0.65 + sin(phase * 2.0) * 0.25 + sin(phase * 1.5) * 0.15) * env
+		var t: float = float(i) * inv_rate
+		var bloom: float = sin(PI * clampf(t / duration, 0.0, 1.0)) * exp(-t * 2.2)
+		lp1 = lerpf(lp1, _rng.randf_range(-1.0, 1.0), 0.28)
+		lp2 = lerpf(lp2, lp1, 0.24)
+		var chest: float = (sin(TAU * 54.0 * t) * 0.52 + sin(TAU * 81.0 * t) * 0.18) * bloom
+		var whoosh: float = lp2 * 0.72 * bloom
+		var grate: float = (sin(TAU * 198.0 * t) * 0.18 + sin(TAU * 320.0 * t) * 0.10) * minf(1.0, t / 0.004) * exp(-t * 28.0)
+		samples[i] = _soft_warm((chest + whoosh + grate) * 0.92)
 	return _make_wav(samples)
 
 
 func _synth_victory_fanfare() -> AudioStreamWAV:
-	var duration: float = 0.95
-	var n: int = int(duration * float(_sample_rate))
-	var samples := PackedFloat32Array()
-	samples.resize(n)
-	var notes: Array[Dictionary] = [
-		{ "freq": 261.63, "start": 0.0, "len": 0.6 },
-		{ "freq": 329.63, "start": 0.11, "len": 0.6 },
-		{ "freq": 392.00, "start": 0.22, "len": 0.65 },
-		{ "freq": 523.25, "start": 0.34, "len": 0.6 },
-	]
-	for i in range(n):
-		var t: float = float(i) / float(_sample_rate)
-		var sum: float = 0.0
-		for note in notes:
-			var dt: float = t - float(note["start"])
-			if dt >= 0.0:
-				var f: float = float(note["freq"])
-				var env: float = minf(1.0, dt / 0.018) * exp(-dt * 4.2)
-				sum += (sin(TAU * f * dt) * 0.65 + sin(TAU * f * 2.0 * dt) * 0.22 + sin(TAU * f * 3.0 * dt) * 0.08) * env
-		samples[i] = sum * 0.42
-	return _make_wav(samples)
-
-
-func _synth_defeat_chord() -> AudioStreamWAV:
 	var duration: float = 1.05
 	var n: int = int(duration * float(_sample_rate))
 	var samples := PackedFloat32Array()
 	samples.resize(n)
-	var freqs: Array[float] = [146.83, 174.61, 220.00]
+	var inv_rate: float = 1.0 / float(_sample_rate)
+	var d_phase: float = 0.0
+	var lp1: float = 0.0
+	var lp2: float = 0.0
 	for i in range(n):
-		var t: float = float(i) / float(_sample_rate)
-		var env: float = minf(1.0, t / 0.04) * exp(-t * 2.6)
-		var drift: float = 1.0 - t * 0.045
-		var sum: float = 0.0
-		for f in freqs:
-			var df: float = f * drift
-			sum += sin(TAU * df * t) * 0.55 + sin(TAU * df * 2.0 * t) * 0.18
-		samples[i] = sum * env * 0.38
+		var t: float = float(i) * inv_rate
+		var drum_f: float = 38.0 + 20.0 * exp(-t * 16.0)
+		d_phase += TAU * drum_f * inv_rate
+		lp1 = lerpf(lp1, _rng.randf_range(-1.0, 1.0), 0.22)
+		lp2 = lerpf(lp2, lp1, 0.20)
+		var drum: float = (sin(d_phase) * 0.72 + lp2 * 0.40) * minf(1.0, t / 0.006) * exp(-t * 6.5)
+
+		var swell_env: float = minf(1.0, maxf(0.0, t - 0.04) / 0.22) * exp(-maxf(0.0, t - 0.45) * 2.8)
+		var horn: float = (
+			sin(TAU * 73.42 * t) * 0.36
+			+ sin(TAU * 110.0 * t) * 0.34
+			+ sin(TAU * 146.83 * t) * 0.22
+			+ sin(TAU * 147.90 * t) * 0.14
+			+ sin(TAU * 220.0 * t) * 0.07
+			+ lp2 * 0.16
+		) * swell_env
+
+		var anvil: float = 0.0
+		var ta: float = t - 0.26
+		if ta >= 0.0:
+			anvil = (
+				sin(TAU * 392.0 * ta) * 0.24 * exp(-ta * 7.5)
+				+ sin(TAU * 645.0 * ta) * 0.14 * exp(-ta * 10.5)
+				+ sin(TAU * 980.0 * ta) * 0.08 * exp(-ta * 14.0)
+			) * minf(1.0, ta / 0.003)
+
+		samples[i] = _soft_warm((drum + horn + anvil) * 0.78)
+	return _make_wav(samples)
+
+
+func _synth_defeat_chord() -> AudioStreamWAV:
+	var duration: float = 1.15
+	var n: int = int(duration * float(_sample_rate))
+	var samples := PackedFloat32Array()
+	samples.resize(n)
+	var inv_rate: float = 1.0 / float(_sample_rate)
+	var c_phase: float = 0.0
+	var t_phase: float = 0.0
+	var lp1: float = 0.0
+	var lp2: float = 0.0
+	for i in range(n):
+		var t: float = float(i) * inv_rate
+		var collapse_f: float = 32.0 + 16.0 * exp(-t * 14.0)
+		c_phase += TAU * collapse_f * inv_rate
+		var collapse: float = sin(c_phase) * 0.65 * minf(1.0, t / 0.008) * exp(-t * 4.8)
+
+		var turb_f: float = lerpf(84.0, 36.0, clampf(t / duration, 0.0, 1.0))
+		t_phase += TAU * turb_f * inv_rate
+		var turb_env: float = minf(1.0, t / 0.04) * exp(-t * 2.2)
+		var turbine: float = (sin(t_phase) * 0.44 + sin(t_phase * 1.5) * 0.20 + sin(t_phase * 2.0) * 0.10) * turb_env
+
+		lp1 = lerpf(lp1, _rng.randf_range(-1.0, 1.0), 0.20)
+		lp2 = lerpf(lp2, lp1, 0.22)
+		var steam: float = lp2 * 0.42 * minf(1.0, t / 0.06) * exp(-t * 2.5)
+		samples[i] = _soft_warm((collapse + turbine + steam) * 0.76)
 	return _make_wav(samples)
 
 
 func _synth_ui_click() -> AudioStreamWAV:
-	var duration: float = 0.055
+	var duration: float = 0.048
 	var n: int = int(duration * float(_sample_rate))
 	var samples := PackedFloat32Array()
 	samples.resize(n)
-	var phase: float = 0.0
+	var inv_rate: float = 1.0 / float(_sample_rate)
+	var prev_w: float = 0.0
+	var bp: float = 0.0
 	for i in range(n):
-		var t: float = float(i) / float(_sample_rate)
-		var env: float = minf(1.0, t / 0.002) * exp(-t * 68.0)
-		var freq: float = 420.0 + 240.0 * exp(-t * 55.0)
-		phase += TAU * freq / float(_sample_rate)
-		samples[i] = sin(phase) * env * 0.65
+		var t: float = float(i) * inv_rate
+		var w: float = _rng.randf_range(-1.0, 1.0)
+		bp = lerpf(bp, w - prev_w * 0.78, 0.45)
+		prev_w = w
+		var snap: float = bp * 0.56 * exp(-t * 140.0)
+		var detent: float = sin(TAU * 175.0 * t) * 0.44 * exp(-t * 85.0)
+		var housing: float = (sin(TAU * 640.0 * t) * 0.18 + sin(TAU * 1055.0 * t) * 0.10) * exp(-t * 95.0)
+		samples[i] = _soft_warm((snap + detent + housing) * minf(1.0, t / 0.001) * 0.90)
 	return _make_wav(samples)
 
 
@@ -1456,113 +1708,180 @@ func _synth_store_grain() -> AudioStreamWAV:
 func _synth_frontier_music_loop(duration: float) -> AudioStreamWAV:
 	var rate: int = 11025
 	var n: int = maxi(64, int(float(rate) * duration))
-	var samples := PackedFloat32Array()
-	samples.resize(n)
-	var notes: PackedFloat32Array = PackedFloat32Array([293.66, 349.23, 440.0, 523.25, 392.0, 440.0, 349.23, 329.63])
-	var note_count: int = notes.size()
-	var step_len: float = duration / float(note_count)
+	var raw := PackedFloat32Array()
+	raw.resize(n)
 	var inv_rate: float = 1.0 / float(rate)
+	var f_d2: float = round(73.42 * duration) / duration
+	var f_a2: float = round(110.0 * duration) / duration
+	var f_d3: float = round(146.83 * duration) / duration
+	var f_d2b: float = round(73.80 * duration) / duration
+	var wind_lp1: float = 0.0
+	var wind_lp2: float = 0.0
+	var half_dur: float = duration * 0.5
 	for i in range(n):
 		var t: float = float(i) * inv_rate
-		var swell: float = 0.72 + 0.28 * sin(TAU * (t / duration))
-		var drone: float = (
-			sin(TAU * 73.42 * t) * 0.24
-			+ sin(TAU * 110.0 * t) * 0.16
-			+ sin(TAU * 146.83 * t) * 0.10
+		var swell: float = 0.68 + 0.32 * sin(TAU * (t / duration) - PI * 0.25)
+		var cello: float = (
+			sin(TAU * f_d2 * t) * 0.30
+			+ sin(TAU * f_d2b * t) * 0.22
+			+ sin(TAU * f_a2 * t) * 0.20
+			+ sin(TAU * f_d3 * t) * 0.09
 		) * swell
+		wind_lp1 = lerpf(wind_lp1, _rng.randf_range(-1.0, 1.0), 0.06)
+		wind_lp2 = lerpf(wind_lp2, wind_lp1, 0.08)
+		var steel_wind: float = wind_lp2 * (0.20 + 0.12 * sin(TAU * 2.0 * t / duration))
+		var pulse_t: float = t if t < half_dur else (t - half_dur)
+		var pulse_drum: float = (
+			sin(TAU * 48.0 * pulse_t) * 0.24
+			+ sin(TAU * 72.0 * pulse_t) * 0.10
+		) * minf(1.0, pulse_t / 0.014) * exp(-pulse_t * 7.5)
+		raw[i] = _soft_warm((cello + steel_wind + pulse_drum) * 0.85)
 
-		var step_idx: int = mini(note_count - 1, int(t / step_len))
-		var local_t: float = t - float(step_idx) * step_len
-		var freq: float = notes[step_idx]
-		var pluck_env: float = minf(1.0, local_t / 0.018) * exp(-local_t * 3.8)
-		var pluck: float = (sin(TAU * freq * local_t) * 0.22 + sin(TAU * freq * 2.0 * local_t) * 0.07) * pluck_env
-
-		var edge: float = 1.0
-		if t < 0.04:
-			edge = t / 0.04
-		elif duration - t < 0.04:
-			edge = (duration - t) / 0.04
-		samples[i] = clampf((drone + pluck) * edge * 0.78, -0.95, 0.95)
-	return _make_wav(samples, true, rate)
+	var fade: int = mini(1400, int(floor(float(n) / 8.0)))
+	var out := PackedFloat32Array(raw)
+	for i in range(fade):
+		var w: float = float(i) / float(maxi(1, fade))
+		out[i] = lerpf(raw[n - fade + i], raw[i], w)
+	return _make_wav(out, true, rate)
 
 
 func _synth_tense_music_loop(duration: float) -> AudioStreamWAV:
 	var rate: int = 11025
 	var n: int = maxi(64, int(float(rate) * duration))
-	var samples := PackedFloat32Array()
-	samples.resize(n)
-	var pulse_notes: PackedFloat32Array = PackedFloat32Array([146.83, 174.61, 146.83, 196.0, 146.83, 220.0, 174.61, 164.81])
+	var raw := PackedFloat32Array()
+	raw.resize(n)
 	var beat_len: float = duration / 8.0
 	var inv_rate: float = 1.0 / float(rate)
+	var f_d2: float = round(73.42 * duration) / duration
+	var f_f2: float = round(87.31 * duration) / duration
+	var f_a2: float = round(110.0 * duration) / duration
+	var lp1: float = 0.0
+	var lp2: float = 0.0
+	var prev_w: float = 0.0
+	var bp: float = 0.0
 	for i in range(n):
 		var t: float = float(i) * inv_rate
 		var b_idx: int = mini(7, int(t / beat_len))
 		var bt: float = t - float(b_idx) * beat_len
-		var ostinato: float = sin(TAU * pulse_notes[b_idx] * bt) * minf(1.0, bt / 0.012) * exp(-bt * 4.5) * 0.26
-		var low_pad: float = (sin(TAU * 73.42 * t) * 0.22 + sin(TAU * 110.0 * t) * 0.14)
-		var snare_tick: float = _rng.randf_range(-1.0, 1.0) * exp(-bt * 38.0) * (0.14 if b_idx % 2 == 1 else 0.06)
-		var edge: float = 1.0
-		if t < 0.03:
-			edge = t / 0.03
-		elif duration - t < 0.03:
-			edge = (duration - t) / 0.03
-		samples[i] = clampf((ostinato + low_pad + snare_tick) * edge * 0.78, -0.95, 0.95)
-	return _make_wav(samples, true, rate)
+		var w: float = _rng.randf_range(-1.0, 1.0)
+		lp1 = lerpf(lp1, w, 0.16)
+		lp2 = lerpf(lp2, lp1, 0.18)
+		bp = lerpf(bp, w - prev_w * 0.72, 0.30)
+		prev_w = w
+
+		var pedal_swell: float = 0.75 + 0.25 * sin(TAU * t / duration)
+		var pedal: float = (
+			sin(TAU * f_d2 * t) * 0.28
+			+ sin(TAU * f_f2 * t) * 0.12 * (0.5 + 0.5 * sin(TAU * t / duration))
+			+ sin(TAU * f_a2 * t) * 0.16
+		) * pedal_swell
+
+		var piston_drum: float = 0.0
+		if b_idx == 0 or b_idx == 3 or b_idx == 4 or b_idx == 6:
+			var accent: float = 1.0 if (b_idx == 0 or b_idx == 4) else 0.72
+			piston_drum = (
+				sin(TAU * 46.0 * bt) * 0.42
+				+ sin(TAU * 69.0 * bt) * 0.16
+				+ lp2 * 0.28
+			) * minf(1.0, bt / 0.008) * exp(-bt * 9.5) * accent
+
+		var chain_clink: float = 0.0
+		if b_idx == 2 or b_idx == 5:
+			chain_clink = (
+				sin(TAU * 290.0 * bt) * 0.11
+				+ sin(TAU * 475.0 * bt) * 0.07
+				+ bp * 0.14
+			) * minf(1.0, bt / 0.004) * exp(-bt * 24.0)
+
+		raw[i] = _soft_warm((pedal + piston_drum + chain_clink) * 0.86)
+
+	var fade: int = mini(1200, int(floor(float(n) / 8.0)))
+	var out := PackedFloat32Array(raw)
+	for i in range(fade):
+		var w: float = float(i) / float(maxi(1, fade))
+		out[i] = lerpf(raw[n - fade + i], raw[i], w)
+	return _make_wav(out, true, rate)
 
 
 func _synth_siege_music_loop(duration: float) -> AudioStreamWAV:
 	var rate: int = 11025
 	var n: int = maxi(64, int(float(rate) * duration))
-	var samples := PackedFloat32Array()
-	samples.resize(n)
+	var raw := PackedFloat32Array()
+	raw.resize(n)
 	var beat_len: float = duration / 8.0
-	var chord_roots: PackedFloat32Array = PackedFloat32Array([146.83, 146.83, 130.81, 130.81, 116.54, 116.54, 110.0, 110.0])
 	var inv_rate: float = 1.0 / float(rate)
+	var f_d2: float = round(73.42 * duration) / duration
+	var f_a2: float = round(110.0 * duration) / duration
+	var f_d3: float = round(146.83 * duration) / duration
+	var lp1: float = 0.0
+	var lp2: float = 0.0
 	for i in range(n):
 		var t: float = float(i) * inv_rate
 		var beat_idx: int = mini(7, int(t / beat_len))
 		var bt: float = t - float(beat_idx) * beat_len
+		var w: float = _rng.randf_range(-1.0, 1.0)
+		lp1 = lerpf(lp1, w, 0.22)
+		lp2 = lerpf(lp2, lp1, 0.20)
 
-		var drum: float = 0.0
+		var war_drum: float = 0.0
 		if beat_idx == 0 or beat_idx == 2 or beat_idx == 3 or beat_idx == 4 or beat_idx == 6:
-			var k_freq: float = lerpf(118.0, 44.0, minf(1.0, bt * 9.0))
-			drum += sin(TAU * k_freq * bt) * exp(-bt * 12.0) * 0.52
+			var heavy: float = 1.0 if (beat_idx == 0 or beat_idx == 4) else 0.78
+			war_drum = (
+				sin(TAU * 44.0 * bt) * 0.56
+				+ sin(TAU * 72.0 * bt) * 0.24
+				+ lp2 * 0.34
+			) * minf(1.0, bt / 0.006) * exp(-bt * 8.5) * heavy
 
+		var anvil: float = 0.0
 		if beat_idx == 1 or beat_idx == 5 or beat_idx == 7:
-			var anv_env: float = exp(-bt * 24.0)
-			var clang: float = (sin(TAU * 420.0 * bt) + sin(TAU * 685.0 * bt) * 0.65) * 0.16
-			var noise_hit: float = _rng.randf_range(-1.0, 1.0) * 0.16
-			drum += (clang + noise_hit) * anv_env
+			anvil = (
+				sin(TAU * 285.0 * bt) * 0.20
+				+ sin(TAU * 468.0 * bt) * 0.14
+				+ sin(TAU * 740.0 * bt) * 0.08
+				+ lp2 * 0.22
+			) * minf(1.0, bt / 0.004) * exp(-bt * 19.0)
 
-		var root: float = chord_roots[beat_idx]
-		var fifth: float = root * 1.498
-		var brass_env: float = minf(1.0, bt / 0.025) * (0.65 + 0.35 * exp(-bt * 4.0))
-		var brass: float = (
-			sin(TAU * root * t) * 0.20
-			+ sin(TAU * root * 2.0 * t) * 0.11
-			+ sin(TAU * fifth * t) * 0.16
-		) * brass_env
+		var horn_swell: float = 0.72 + 0.28 * sin(TAU * 2.0 * t / duration)
+		var horn_bed: float = (
+			sin(TAU * f_d2 * t) * 0.26
+			+ sin(TAU * f_a2 * t) * 0.22
+			+ sin(TAU * f_d3 * t) * 0.10
+			+ lp2 * 0.08
+		) * horn_swell
 
-		var edge: float = 1.0
-		if t < 0.02:
-			edge = t / 0.02
-		elif duration - t < 0.02:
-			edge = (duration - t) / 0.02
-		samples[i] = clampf((drum + brass) * edge * 0.82, -0.95, 0.95)
-	return _make_wav(samples, true, rate)
+		raw[i] = _soft_warm((war_drum + anvil + horn_bed) * 0.86)
+
+	var fade: int = mini(1000, int(floor(float(n) / 8.0)))
+	var out := PackedFloat32Array(raw)
+	for i in range(fade):
+		var w: float = float(i) / float(maxi(1, fade))
+		out[i] = lerpf(raw[n - fade + i], raw[i], w)
+	return _make_wav(out, true, rate)
 
 
 func _synth_hull_groan() -> AudioStreamWAV:
-	var duration: float = 0.65
+	var duration: float = 0.68
 	var n: int = int(duration * float(_sample_rate))
 	var samples := PackedFloat32Array()
 	samples.resize(n)
+	var inv_rate: float = 1.0 / float(_sample_rate)
+	var p1: float = 0.0
+	var p2: float = 0.0
+	var lp1: float = 0.0
+	var lp2: float = 0.0
 	for i in range(n):
-		var t: float = float(i) / float(_sample_rate)
-		var env: float = sin(PI * clampf(t / duration, 0.0, 1.0)) * exp(-t * 1.4)
-		var freq: float = lerpf(82.0, 56.0, t / duration) + sin(t * 28.0) * 6.0
-		var creak: float = sin(TAU * freq * t) * 0.45 + sin(TAU * (freq * 2.38) * t) * 0.22 + sin(TAU * 310.0 * t) * 0.08
-		samples[i] = clampf(creak * env * 0.68, -0.95, 0.95)
+		var t: float = float(i) * inv_rate
+		var prog: float = clampf(t / duration, 0.0, 1.0)
+		var env: float = sin(PI * prog) * exp(-t * 1.1)
+		var f: float = lerpf(68.0, 50.0, prog)
+		p1 += TAU * f * inv_rate
+		p2 += TAU * (f * 2.32) * inv_rate
+		lp1 = lerpf(lp1, _rng.randf_range(-1.0, 1.0), 0.16)
+		lp2 = lerpf(lp2, lp1, 0.18)
+		var stick_slip: float = 0.55 + 0.45 * sin(TAU * 13.0 * t + 0.6 * sin(TAU * 3.0 * t))
+		var flex: float = sin(p1) * 0.52 + sin(p2) * 0.18 + sin(TAU * 158.0 * t) * 0.08
+		var friction: float = lp2 * 0.34 * stick_slip
+		samples[i] = _soft_warm((flex + friction) * env * 0.85)
 	return _make_wav(samples)
 
 
