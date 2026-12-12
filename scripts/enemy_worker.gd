@@ -142,8 +142,9 @@ func _draw() -> void:
 		draw_circle(Vector2(0.0, -12.0 - bob), 14.0, Color("#8AD8FF", 0.22))
 
 	var ew_tint: Color = Color("#B8EAFF") if is_under_titan_hull else (Color("#FFE6CC") if _hit_flash > 0.0 else Color.WHITE)
-	if carrying_amount > 0:
-		SpriteAtlasHelper.draw_sprite(self, "crate_coal" if target_res == "coal" else "crate_lumber", Vector2(0.0, -26.0 - bob), 0.44)
+	if state == State.RETURNING and carry_amount > 0:
+		var crate_id: String = "crate_coal" if resource_type == "coal" else ("crate_steel" if resource_type == "ore" else "crate_lumber")
+		SpriteAtlasHelper.draw_sprite(self, crate_id, Vector2(0.0, -26.0 - bob), 0.44)
 	if not SpriteAtlasHelper.draw_sprite(self, "enemy_worker", Vector2(0.0, -bob), 1.0, ew_tint):
 		draw_rect(Rect2(-5.5, -17.0 - bob, 11.0, 14.0), body_col)
 		draw_rect(Rect2(-5.5, -17.0 - bob, 11.0, 14.0), rim_col, false, rim_w)

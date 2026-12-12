@@ -8683,15 +8683,15 @@ func _start_normal_mode(biome_id: String) -> void:
 	var start_raw: Variant = norm_cfg.get("starting_state", {})
 	var start_cfg: Dictionary = start_raw if start_raw is Dictionary else {}
 	var sec_idx: int = clampi(_get_biome_sector_index(_active_biome_id), 0, 2)
-	if _forest_ground != null and is_instance_valid(_forest_ground):
-		_forest_ground.set_biome(_active_biome_id)
-	var sec_cfg: Dictionary = _forest_ground.load_sector(sec_idx, _ysort_layer)
-
 	var ai_lv: int = int(norm_cfg.get("ai_level", 3))
 	var diff_m: float = float(norm_cfg.get("difficulty_multiplier", 1.15))
+	var f_scale: float = float(norm_cfg.get("fortress_scale", 1.0))
 	_current_ai_level = ai_lv
 	_current_stage_id = "fair"
-	_forest_ground.set_chapter_fortress_scaling(diff_m, ai_lv, float(norm_cfg.get("fortress_scale", 1.0)))
+	if _forest_ground != null and is_instance_valid(_forest_ground):
+		_forest_ground.set_biome(_active_biome_id)
+		_forest_ground.set_chapter_fortress_scaling(diff_m, f_scale)
+	var sec_cfg: Dictionary = _forest_ground.load_sector(sec_idx, _ysort_layer)
 	_bind_active_fortress()
 	_titan_chassis.apply_mission_start_state(start_cfg, _forest_ground.sector_spawn_pos)
 	_apply_sector_config(sec_cfg, true)
@@ -8742,8 +8742,11 @@ func _start_survival_mode(biome_id: String) -> void:
 	var start_raw: Variant = surv_cfg.get("starting_state", {})
 	var start_cfg: Dictionary = start_raw if start_raw is Dictionary else {}
 	var sec_idx: int = clampi(_get_biome_sector_index(_active_biome_id), 0, 2)
+	_current_ai_level = 4
+	_current_stage_id = "fair"
 	if _forest_ground != null and is_instance_valid(_forest_ground):
 		_forest_ground.set_biome(_active_biome_id)
+		_forest_ground.set_chapter_fortress_scaling(1.1, 1.05)
 	var sec_cfg: Dictionary = _forest_ground.load_sector(sec_idx, _ysort_layer)
 
 	_survival_wave = 0
@@ -8752,9 +8755,6 @@ func _start_survival_mode(biome_id: String) -> void:
 	_survival_titans_defeated = 0
 	_survival_prep_active = true
 	_survival_timer = maxf(6.0, float(surv_cfg.get("prep_sec", 16.0)))
-	_current_ai_level = 4
-	_current_stage_id = "fair"
-	_forest_ground.set_chapter_fortress_scaling(1.1, _current_ai_level, 1.0)
 	_bind_active_fortress()
 	_titan_chassis.apply_mission_start_state(start_cfg, _forest_ground.sector_spawn_pos)
 	_apply_sector_config(sec_cfg, false)
