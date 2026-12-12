@@ -4,8 +4,6 @@ signal mute_changed(is_muted: bool)
 signal volumes_changed(master_val: float, sfx_val: float, music_amb_val: float)
 
 const CONFIG_PATH: String = "res://data/audio_config.json"
-const FORBIDDEN_MIN_SEC: float = 18.5
-const FORBIDDEN_MAX_SEC: float = 21.5
 
 var is_muted: bool = false
 var master_volume: float = 0.85
@@ -207,18 +205,9 @@ func set_combat_music_intensity(active: bool) -> void:
 	_music_target_blend = 1.0 if active else 0.0
 
 
-func _is_forbidden_duration(stream: AudioStream) -> bool:
-	if stream == null:
-		return true
-	var len_sec: float = stream.get_length()
-	return len_sec >= FORBIDDEN_MIN_SEC and len_sec <= FORBIDDEN_MAX_SEC
-
 
 func _register_stream(key: String, stream: AudioStream) -> void:
 	if stream == null:
-		return
-	if _is_forbidden_duration(stream):
-		push_warning("AudioManager: rejected %s due to forbidden 19s/20s duration (%.2fs)." % [key, stream.get_length()])
 		return
 	_streams[key] = stream
 
@@ -230,8 +219,6 @@ func play_sfx(sfx_name: String, intensity: float = 1.0, pitch_bias: float = 0.0)
 	if not (stream_val is AudioStream):
 		return
 	var stream: AudioStream = stream_val as AudioStream
-	if _is_forbidden_duration(stream):
-		return
 
 	var cfg_raw: Variant = _sfx_settings.get(sfx_name, {})
 	var cfg: Dictionary = cfg_raw if cfg_raw is Dictionary else {}
@@ -471,7 +458,7 @@ func _init_music_stage_1() -> void:
 	if not is_inside_tree():
 		return
 	var frontier_wav: AudioStreamWAV = _synth_frontier_music_loop(6.4)
-	if frontier_wav != null and not _is_forbidden_duration(frontier_wav):
+	if frontier_wav != null:
 		_register_stream("music_frontier", frontier_wav)
 		if _frontier_music_player != null and is_instance_valid(_frontier_music_player):
 			_frontier_music_player.stream = frontier_wav
@@ -484,7 +471,7 @@ func _init_music_stage_2() -> void:
 	if not is_inside_tree():
 		return
 	var tense_wav: AudioStreamWAV = _synth_tense_music_loop(4.8)
-	if tense_wav != null and not _is_forbidden_duration(tense_wav):
+	if tense_wav != null:
 		_register_stream("music_tense", tense_wav)
 		if _tense_music_player != null and is_instance_valid(_tense_music_player):
 			_tense_music_player.stream = tense_wav
@@ -495,7 +482,7 @@ func _init_music_stage_3() -> void:
 	if not is_inside_tree():
 		return
 	var siege_wav: AudioStreamWAV = _synth_siege_music_loop(3.2)
-	if siege_wav != null and not _is_forbidden_duration(siege_wav):
+	if siege_wav != null:
 		_register_stream("music_siege", siege_wav)
 		if _siege_music_player != null and is_instance_valid(_siege_music_player):
 			_siege_music_player.stream = siege_wav
@@ -503,7 +490,7 @@ func _init_music_stage_3() -> void:
 
 
 func _build_all_streams() -> void:
-	# Ambience loops (short procedural seamless loops; strictly outside 18.5-21.5s)
+	# Ambience loops (short procedural seamless loops)
 	_register_stream("wind", _synth_wind_loop(2.2))
 	_register_stream("boiler", _synth_boiler_loop(1.4))
 
