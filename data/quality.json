@@ -1,48 +1,72 @@
 {
-  "version": 1,
-  "auto_detect": {
-    "high_min_cpu_cores": 8,
-    "medium_min_cpu_cores": 6,
-    "low_gpu_keywords": ["mali-4", "mali-t", "mali-g52", "mali-g57", "adreno 5", "adreno 610", "powervr", "llvmpipe"],
-    "high_gpu_keywords": ["adreno 7", "adreno 8", "mali-g7", "immortalis", "xclipse", "rtx", "radeon", "apple"]
-  },
-  "default_show_debug_fps": true,
-  "tiers": {
-    "low": {
-      "label": "Low",
-      "target_fps": 30,
-      "max_particles": 24,
-      "max_debris": 12,
-      "max_dust": 10,
-      "max_damage_ticks": 16,
-      "destruction_piece_mult": 0.45,
-      "shadows_enabled": false,
-      "weather_density": 0.35,
-      "camera_shake_mult": 0.75
-    },
-    "medium": {
-      "label": "Medium",
-      "target_fps": 60,
-      "max_particles": 56,
-      "max_debris": 28,
-      "max_dust": 24,
-      "max_damage_ticks": 32,
-      "destruction_piece_mult": 0.75,
-      "shadows_enabled": true,
-      "weather_density": 0.70,
-      "camera_shake_mult": 1.0
-    },
-    "high": {
-      "label": "High",
-      "target_fps": 60,
-      "max_particles": 110,
-      "max_debris": 56,
-      "max_dust": 48,
-      "max_damage_ticks": 52,
-      "destruction_piece_mult": 1.0,
-      "shadows_enabled": true,
-      "weather_density": 1.0,
-      "camera_shake_mult": 1.15
-    }
-  }
+	"version": 1,
+	"auto_detect": {
+		"high_min_cpu_cores": 8,
+		"medium_min_cpu_cores": 6,
+		"low_gpu_keywords": [
+			"mali-4",
+			"mali-t",
+			"mali-g52",
+			"mali-g57",
+			"adreno 5",
+			"adreno 610",
+			"powervr",
+			"llvmpipe"
+		],
+		"high_gpu_keywords": [
+			"adreno 7",
+			"adreno 8",
+			"mali-g7",
+			"immortalis",
+			"xclipse",
+			"rtx",
+			"radeon",
+			"apple"
+		]
+	},
+	"default_show_debug_fps": true,
+	"tiers": {
+		"low": {
+			"label": "Low",
+			"target_fps": 30,
+			"max_particles": 24,
+			"max_debris": 12,
+			"max_dust": 10,
+			"max_damage_ticks": 16,
+			"destruction_piece_mult": 0.45,
+			"shadows_enabled": false,
+			"weather_density": 0.35,
+			"camera_shake_mult": 0.75,
+			"deck_redraw_sec": 0.22,
+			"hud_tick_sec": 0.2
+		},
+		"medium": {
+			"label": "Medium",
+			"target_fps": 60,
+			"max_particles": 56,
+			"max_debris": 28,
+			"max_dust": 24,
+			"max_damage_ticks": 32,
+			"destruction_piece_mult": 0.75,
+			"shadows_enabled": true,
+			"weather_density": 0.7,
+			"camera_shake_mult": 1.0,
+			"deck_redraw_sec": 0.12,
+			"hud_tick_sec": 0.1
+		},
+		"high": {
+			"label": "High",
+			"target_fps": 60,
+			"max_particles": 110,
+			"max_debris": 56,
+			"max_dust": 48,
+			"max_damage_ticks": 52,
+			"destruction_piece_mult": 1.0,
+			"shadows_enabled": true,
+			"weather_density": 1.0,
+			"camera_shake_mult": 1.15,
+			"deck_redraw_sec": 0.065,
+			"hud_tick_sec": 0.05
+		}
+	}
 }

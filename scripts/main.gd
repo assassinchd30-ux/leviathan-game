@@ -403,6 +403,9 @@ var _hud_raid_countdown_btn: Button = null
 var _hud_unit_cards: Dictionary = {}
 var _hud_refresh_accum: float = 0.0
 var _furnace_redraw_accum: float = 0.0
+var _deck_redraw_interval: float = 0.12
+var _hud_tick_interval: float = 0.1
+var _hud_tick_accum: float = 0.0
 
 
 func _ready() -> void:
@@ -2822,10 +2825,13 @@ func _process(delta: float) -> void:
 		if fort_disabled is DeckBuilding and is_instance_valid(fort_disabled):
 			_show_status_alert("Castle artillery wrecked %s — tap rubble to repair!" % (fort_disabled as DeckBuilding).display_name)
 
-	_update_harpoon_range_check()
-	_update_step1_combat_buttons()
-	_update_step2_hud_buttons()
-	_update_step3_hud_buttons()
+	_hud_tick_accum += delta
+	if _hud_tick_accum >= _hud_tick_interval:
+		_hud_tick_accum = 0.0
+		_update_harpoon_range_check()
+		_update_step1_combat_buttons()
+		_update_step2_hud_buttons()
+		_update_step3_hud_buttons()
 
 	# Keep visible strength banners synced with live squad counts
 	_titan_chassis.visible_squad_count = _player_units.size()
@@ -2905,7 +2911,7 @@ func _process(delta: float) -> void:
 
 	_update_concept_art_hud(unscaled_dt)
 	_furnace_redraw_accum += unscaled_dt
-	if _furnace_redraw_accum >= 0.065:
+	if _furnace_redraw_accum >= _deck_redraw_interval:
 		_furnace_redraw_accum = 0.0
 		if _deck_grid != null and is_instance_valid(_deck_grid):
 			_deck_grid.queue_redraw()
@@ -5822,6 +5828,8 @@ func _on_quality_changed(_tier: String, profile: Dictionary) -> void:
 
 
 func _apply_quality_profile(profile: Dictionary) -> void:
+	_deck_redraw_interval = clampf(float(profile.get("deck_redraw_sec", 0.12)), 0.04, 0.4)
+	_hud_tick_interval = clampf(float(profile.get("hud_tick_sec", 0.1)), 0.03, 0.3)
 	if _combat_vfx != null and is_instance_valid(_combat_vfx):
 		_combat_vfx.apply_quality_profile(profile)
 	if _camera != null and is_instance_valid(_camera):
@@ -8508,6 +8516,11 @@ func _teardown_active_battle_state() -> void:
 	_kill_streak_dmg_bonus = 0.0
 	_survival_prep_active = false
 	_pending_advance_chapter_from_result = false
+	AudioManager.set_boiler_fuel_burn(0.0)
+	AudioManager.set_hull_tilt(0.0)
+	AudioManager.set_combat_music_intensity(false)
+	AudioManager.set_music_state("calm")
+	_hud_tick_accum = 0.0
 	if _streak_panel != null and is_instance_valid(_streak_panel):
 		_streak_panel.visible = false
 
