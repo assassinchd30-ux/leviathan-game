@@ -1670,6 +1670,183 @@
     22,
     38
    ],
+   ,
+  "sawmill": {
+   "category": "structure",
+   "file": "deck_workshop.png",
+   "size": [136, 129],
+   "pivot": [68, 114],
+   "variants": 1,
+   "note": "Sawmill lumber mill mapped to deck_workshop.png."
+  },
+  "smeltery": {
+   "category": "structure",
+   "file": "structure_generator.png",
+   "size": [97, 114],
+   "pivot": [48, 100],
+   "variants": 1,
+   "note": "Smeltery foundry mapped to structure_generator.png."
+  },
+  "mint": {
+   "category": "structure",
+   "file": "deck_workshop.png",
+   "size": [136, 129],
+   "pivot": [68, 114],
+   "variants": 1,
+   "note": "Coin & Relic Mint mapped to deck_workshop.png."
+  },
+  "obsidian_wall": {
+   "category": "structure",
+   "file": "deck_bunker.png",
+   "size": [92, 64],
+   "pivot": [46, 56],
+   "variants": 1,
+   "note": "Perimeter Obsidian Wall mapped to deck_bunker.png."
+  },
+  "armored_gate": {
+   "category": "structure",
+   "file": "structure_barricade.png",
+   "size": [108, 92],
+   "pivot": [54, 81],
+   "variants": 1,
+   "note": "Armored Gate mapped to structure_barricade.png."
+  },
+  "autocannon": {
+   "category": "structure",
+   "file": "deck_cannon.png",
+   "size": [108, 96],
+   "pivot": [54, 84],
+   "variants": 1,
+   "note": "Autocannon turret mapped to deck_cannon.png."
+  },
+  "broadside_cannon": {
+   "category": "structure",
+   "file": "deck_cannon.png",
+   "size": [108, 96],
+   "pivot": [54, 84],
+   "variants": 1,
+   "note": "Broadside Cannon mapped to deck_cannon.png."
+  },
+  "chain_cannons": {
+   "category": "structure",
+   "file": "deck_cannon.png",
+   "size": [108, 96],
+   "pivot": [54, 84],
+   "variants": 1,
+   "note": "Chain Cannons mapped to deck_cannon.png."
+  },
+  "ballistae": {
+   "category": "structure",
+   "file": "deck_harpoon.png",
+   "size": [116, 107],
+   "pivot": [58, 94],
+   "variants": 1,
+   "note": "Heavy Ballistae mapped to deck_harpoon.png."
+  },
+  "flak_battery": {
+   "category": "structure",
+   "file": "deck_flak.png",
+   "size": [100, 109],
+   "pivot": [50, 96],
+   "variants": 1,
+   "note": "Flak Battery mapped to deck_flak.png."
+  },
+  "flamethrower": {
+   "category": "structure",
+   "file": "structure_generator.png",
+   "size": [97, 114],
+   "pivot": [48, 100],
+   "variants": 1,
+   "note": "Deck Flamethrower mapped to structure_generator.png."
+  },
+  "boiling_oil": {
+   "category": "structure",
+   "file": "structure_water_pump.png",
+   "size": [114, 112],
+   "pivot": [57, 99],
+   "variants": 1,
+   "note": "Boiling Oil Cauldron mapped to structure_water_pump.png."
+  },
+  "crew_quarters": {
+   "category": "structure",
+   "file": "deck_barracks.png",
+   "size": [136, 136],
+   "pivot": [68, 120],
+   "variants": 1,
+   "note": "Crew Quarters mapped to deck_barracks.png."
+  },
+  "heavy_armory": {
+   "category": "structure",
+   "file": "deck_barracks.png",
+   "size": [136, 136],
+   "pivot": [68, 120],
+   "variants": 1,
+   "note": "Heavy Armory mapped to deck_barracks.png."
+  },
+  "granary_stockpile": {
+   "category": "structure",
+   "file": "structure_silo.png",
+   "size": [81, 124],
+   "pivot": [40, 109],
+   "variants": 1,
+   "note": "Granary Stockpile mapped to structure_silo.png."
+  },
+  "mess_kitchen": {
+   "category": "structure",
+   "file": "structure_water_pump.png",
+   "size": [114, 112],
+   "pivot": [57, 99],
+   "variants": 1,
+   "note": "Mess Kitchen mapped to structure_water_pump.png."
+  },
+  "poultry_coop": {
+   "category": "structure",
+   "file": "structure_tent.png",
+   "size": [120, 87],
+   "pivot": [60, 77],
+   "variants": 1,
+   "note": "Poultry Coop mapped to structure_tent.png."
+  },
+  "deck_marketplace": {
+   "category": "structure",
+   "file": "salvage_crane.png",
+   "size": [112, 126],
+   "pivot": [56, 111],
+   "variants": 1,
+   "note": "Deck Marketplace mapped to salvage_crane.png."
+  },
+  "searchlight": {
+   "category": "structure",
+   "file": "searchlight_tower.png",
+   "size": [81, 116],
+   "pivot": [40, 102],
+   "variants": 1,
+   "note": "Searchlight mapped to searchlight_tower.png."
+  },
+  "radar_upgrade": {
+   "category": "structure",
+   "file": "radar_tower.png",
+   "size": [65, 118],
+   "pivot": [32, 104],
+   "variants": 1,
+   "note": "Radar Upgrade mapped to radar_tower.png."
+  },
+  "repair_drone_bay": {
+   "category": "structure",
+   "file": "salvage_crane.png",
+   "size": [112, 126],
+   "pivot": [56, 111],
+   "variants": 1,
+   "note": "Repair Drone Bay mapped to salvage_crane.png."
+  },
+  "medic_station": {
+   "category": "structure",
+   "file": "structure_tent.png",
+   "size": [120, 87],
+   "pivot": [60, 77],
+   "variants": 1,
+   "note": "Medic Station mapped to structure_tent.png."
+  }
    "variants": 1,
    "note": "Pressurized furnace fuel canister."
   }
