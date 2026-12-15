@@ -38,3 +38,13 @@ Read `docs/ARCHITECTURE_3D.md` and `docs/ASSET_MANIFEST_3D.md` completely before
 ### Milestone 5 — Verification & Android APK Build
 - Run a static check confirming zero missing-asset paths, zero broken signal connections, zero syntax errors, and valid `.github/workflows/build-android.yml` export for `leviathan-debug.apk`.
 - Report every created/modified file and verification result.
+- ## Rule 11: Mandatory PNG Sprite Rendering (Zero Geometric Placeholders)
+- Every building, sponson weapon, soldier unit, worker, hero, Titan hull/leg part, fortress structure, and terrain prop MUST load and render its matching `.png` texture from `assets/sprites/` via `sprite_manifest.json` (`SpriteManifest.get_texture(sprite_id)`).
+- Never render colored rectangles, circles, or procedural polygon fallbacks when a `.png` asset exists in `assets/sprites/` or `sprite_manifest.json`.
+- Verify every key in `sprite_manifest.json` resolves to an existing `res://assets/sprites/*.png` file and scales cleanly to the 72% compact deck footprint (`Rule 10`).
+
+## Rule 12: Distinct Game Mode Initialization (Campaign vs. Normal vs. Survival)
+- Update `scripts/main.gd` (`_start_normal_mode` and `_start_survival_mode`) and `data/game_modes.json` so the 3 modes never share identical spawns, decks, or map setups:
+  - **Campaign:** Starts at `sector_spawn_pos` with Tier 1 starter hull, guided objectives, active Enemy Fortress, and full campaign carry-over.
+  - **Normal Skirmish:** Spawns at `_forest_ground.sector_spawn_pos + Vector2(-280.0, -220.0)` with a pre-built Sawmill, Autocannon sponson, 2 starter escort soldiers (`vanguard`, `rifleman`), and an accelerated Rival Titan encounter (`_auto_spawn_timer = 6.0`).
+  - **Survival Arena:** Centers the Titan at `Vector2.ZERO` in an open defense arena, hides/disables Campaign Enemy Fortresses (`fort.is_destroyed = true; fort.visible = false`) and Enemy Lords (`_enemy_lord.is_defeated = true`), pre-equips perimeter Obsidian Walls + twin Autocannons + extra building stockpiles (`180` Coal, `75` Lumber, `24` Planks), and spawns escalating radial waves after the 16s prep countdown.
