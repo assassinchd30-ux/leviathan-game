@@ -1,11 +1,13 @@
 {
-  "version": 1,
+  "version": 2,
   "campaign": {
     "display_name": "CAMPAIGN",
     "subtitle": "Carry-Over Iron Crusade",
     "description": "March across 6 biomes, command Navigator Lyra and named heroes, and evolve your War Walker across missions.",
     "carryover_enabled": true,
     "story_dispatches_enabled": true,
+    "enemy_castle_enabled": true,
+    "spawn_offset": [0, 0],
     "portraits": ["portrait_lyra", "portrait_lord_vane", "enemy_commander_portrait_alt"]
   },
   "normal": {
@@ -14,9 +16,11 @@
     "description": "Balanced economy and standard AI pacing. Crush both the Sector Castle and Rival War Titan to claim victory.",
     "carryover_enabled": false,
     "story_dispatches_enabled": false,
+    "enemy_castle_enabled": true,
     "ai_level": 3,
     "enemy_mult": 1.0,
     "rival_spawn_delay_sec": 32.0,
+    "spawn_offset": [-420, -260],
     "win_conditions": ["fortress", "rival_titan"],
     "biomes": ["timber_forest", "cinder_ridge", "iron_wastes", "silver_peaks", "ash_desert", "glacial_ridge"],
     "starting_state": {
@@ -28,7 +32,14 @@
       "food": 75.0,
       "morale": 85.0,
       "relics": 0
-    }
+    },
+    "pre_built_buildings": [
+      { "id": "sawmill", "grid": [2, 2], "floor": 1 },
+      { "id": "autocannon", "grid": [6, 1], "floor": 1 },
+      { "id": "obsidian_wall", "grid": [5, 2], "floor": 1 },
+      { "id": "obsidian_wall", "grid": [5, 3], "floor": 1 }
+    ],
+    "starting_squad": ["vanguard", "rifleman", "harpooner"]
   },
   "survival": {
     "display_name": "SURVIVAL",
@@ -36,6 +47,7 @@
     "description": "Hold the Fortress Walker against endless escalating waves, siege engines, and Boss Warlords every 3 waves.",
     "carryover_enabled": false,
     "story_dispatches_enabled": false,
+    "enemy_castle_enabled": false,
     "prep_sec": 16.0,
     "wave_interval_sec": 28.0,
     "scale_per_wave": 0.16,
@@ -46,6 +58,7 @@
     "score_per_wave": 250,
     "score_per_titan": 600,
     "score_per_building_bonus": 40,
+    "spawn_offset": [0, 0],
     "biomes": ["timber_forest", "cinder_ridge", "iron_wastes", "silver_peaks", "ash_desert", "glacial_ridge"],
     "starting_state": {
       "coal": 120.0,
@@ -57,6 +70,15 @@
       "morale": 90.0,
       "relics": 1
     },
+    "pre_built_buildings": [
+      { "id": "sawmill", "grid": [2, 2], "floor": 1 },
+      { "id": "autocannon", "grid": [6, 1], "floor": 1 },
+      { "id": "autocannon", "grid": [1, 6], "floor": 1 },
+      { "id": "obsidian_wall", "grid": [5, 2], "floor": 1 },
+      { "id": "obsidian_wall", "grid": [5, 3], "floor": 1 },
+      { "id": "obsidian_wall", "grid": [2, 5], "floor": 1 }
+    ],
+    "starting_squad": ["vanguard", "bulwark", "rifleman", "breacher"],
     "wave_supply_drop": {
       "coal": 25.0,
       "lumber": 18,
