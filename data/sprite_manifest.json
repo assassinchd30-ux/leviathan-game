@@ -1848,9 +1848,4 @@
    "pivot": [60, 77],
    "variants": 1,
    "note": "Medic Station mapped to structure_tent.png."
-  }
-   "variants": 1,
-   "note": "Pressurized furnace fuel canister."
-  }
- }
-}
+  }}
