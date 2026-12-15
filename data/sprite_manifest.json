@@ -5,1487 +5,755 @@
  "sprites": {
   "pine_tree": {
    "category": "tree",
-   "size": [
-    92,
-    156
-   ],
-   "pivot": [
-    47,
-    147
-   ],
+   "size": [92, 156],
+   "pivot": [47, 147],
    "variants": 3,
    "note": "Trunk base at pivot. Variants pine_tree_1..3.",
-   "footprint": [
-    13,
-    7
-   ]
+   "footprint": [13, 7]
   },
   "tree_stump": {
    "category": "tree",
-   "size": [
-    46,
-    30
-   ],
-   "pivot": [
-    23,
-    23
-   ],
+   "size": [46, 30],
+   "pivot": [23, 23],
    "variants": 1,
    "note": "Shown after a tree is felled or crushed.",
-   "footprint": [
-    13,
-    7
-   ]
+   "footprint": [13, 7]
   },
   "tree_dead_charred": {
    "category": "tree",
-   "size": [
-    110,
-    156
-   ],
-   "pivot": [
-    55,
-    144
-   ],
+   "size": [110, 156],
+   "pivot": [55, 144],
    "variants": 1,
    "note": "Scorched cinder biome tree.",
-   "footprint": [
-    14,
-    7
-   ]
+   "footprint": [14, 7]
   },
   "tree_snow_pine": {
    "category": "tree",
-   "size": [
-    87,
-    168
-   ],
-   "pivot": [
-    44,
-    156
-   ],
+   "size": [87, 168],
+   "pivot": [44, 156],
    "variants": 1,
    "note": "Snowy mountain pine tree.",
-   "footprint": [
-    14,
-    7
-   ]
+   "footprint": [14, 7]
   },
   "cactus_cluster": {
    "category": "tree",
-   "size": [
-    105,
-    104
-   ],
-   "pivot": [
-    52,
-    92
-   ],
+   "size": [105, 104],
+   "pivot": [52, 92],
    "variants": 1,
    "note": "Desert biome cactus cluster.",
-   "footprint": [
-    24,
-    12
-   ]
+   "footprint": [24, 12]
   },
   "ice_crystal_outcrop": {
    "category": "rock",
-   "size": [
-    118,
-    98
-   ],
-   "pivot": [
-    59,
-    69
-   ],
+   "size": [118, 98],
+   "pivot": [59, 69],
    "variants": 1,
    "note": "Glacial crystal outcrop.",
-   "footprint": [
-    38,
-    19
-   ]
+   "footprint": [38, 19]
   },
   "bush": {
    "category": "terrain",
-   "size": [
-    68,
-    40
-   ],
-   "pivot": [
-    34,
-    32
-   ],
+   "size": [68, 40],
+   "pivot": [34, 32],
    "variants": 3,
    "note": "Walk-through foliage; flattened by Titan legs.",
-   "footprint": [
-    20,
-    10
-   ]
+   "footprint": [20, 10]
   },
   "bush_flat": {
    "category": "terrain",
-   "size": [
-    70,
-    33
-   ],
-   "pivot": [
-    35,
-    22
-   ],
+   "size": [70, 33],
+   "pivot": [35, 22],
    "variants": 1,
    "note": "Crushed bush.",
-   "footprint": [
-    20,
-    10
-   ]
+   "footprint": [20, 10]
   },
   "water_puddle_muddy": {
    "category": "tile",
-   "size": [
-    140,
-    66
-   ],
-   "pivot": [
-    70,
-    33
-   ],
+   "size": [140, 66],
+   "pivot": [70, 33],
    "variants": 1,
    "note": "Muddy water puddle decal."
   },
   "rock_small": {
    "category": "rock",
-   "size": [
-    104,
-    76
-   ],
-   "pivot": [
-    51,
-    55
-   ],
+   "size": [104, 76],
+   "pivot": [51, 55],
    "variants": 3,
    "note": "Destructible boulder. Variants rock_small_1..3.",
-   "footprint": [
-    41,
-    21
-   ]
+   "footprint": [41, 21]
   },
   "rock_large": {
    "category": "rock",
-   "size": [
-    184,
-    124
-   ],
-   "pivot": [
-    92,
-    87
-   ],
+   "size": [184, 124],
+   "pivot": [92, 87],
    "variants": 3,
    "note": "Large destructible boulder / outcrop.",
-   "footprint": [
-    77,
-    38
-   ]
+   "footprint": [77, 38]
   },
   "rock_rubble": {
    "category": "rock",
-   "size": [
-    90,
-    42
-   ],
-   "pivot": [
-    45,
-    25
-   ],
+   "size": [90, 42],
+   "pivot": [45, 25],
    "variants": 1,
    "note": "Remains of a broken rock.",
-   "footprint": [
-    40,
-    18
-   ]
+   "footprint": [40, 18]
   },
   "cliff": {
    "category": "cliff",
-   "size": [
-    248,
-    239
-   ],
-   "pivot": [
-    124,
-    167
-   ],
+   "size": [248, 239],
+   "pivot": [124, 167],
    "variants": 3,
    "note": "Indestructible cliff blocking ground movement.",
-   "footprint": [
-    112,
-    56
-   ]
+   "footprint": [112, 56]
   },
   "coal_vein": {
    "category": "resource",
-   "size": [
-    128,
-    80
-   ],
-   "pivot": [
-    64,
-    54
-   ],
+   "size": [128, 80],
+   "pivot": [64, 54],
    "variants": 1,
    "note": "Coal seam. Pivot at footprint centre.",
-   "footprint": [
-    44,
-    24
-   ]
+   "footprint": [44, 24]
   },
   "ore_vein": {
    "category": "resource",
-   "size": [
-    130,
-    72
-   ],
-   "pivot": [
-    65,
-    48
-   ],
+   "size": [130, 72],
+   "pivot": [65, 48],
    "variants": 1,
    "note": "Iron ore vein. Pivot at footprint centre.",
-   "footprint": [
-    44,
-    24
-   ]
+   "footprint": [44, 24]
   },
   "terrain_grass": {
    "category": "tile",
-   "size": [
-    240,
-    129
-   ],
-   "pivot": [
-    120,
-    64
-   ],
+   "size": [240, 129],
+   "pivot": [120, 64],
    "variants": 1,
    "note": "Isometric grassland ground tile."
   },
   "terrain_ash": {
    "category": "tile",
-   "size": [
-    240,
-    132
-   ],
-   "pivot": [
-    120,
-    66
-   ],
+   "size": [240, 132],
+   "pivot": [120, 66],
    "variants": 1,
    "note": "Isometric volcanic ash ground tile."
   },
   "terrain_snow": {
    "category": "tile",
-   "size": [
-    240,
-    162
-   ],
-   "pivot": [
-    120,
-    81
-   ],
+   "size": [240, 162],
+   "pivot": [120, 81],
    "variants": 1,
    "note": "Isometric snow ground tile."
   },
   "terrain_desert": {
    "category": "tile",
-   "size": [
-    240,
-    147
-   ],
-   "pivot": [
-    120,
-    74
-   ],
+   "size": [240, 147],
+   "pivot": [120, 74],
    "variants": 1,
    "note": "Isometric desert sand ground tile."
   },
   "terrain_mud": {
    "category": "tile",
-   "size": [
-    256,
-    144
-   ],
-   "pivot": [
-    128,
-    72
-   ],
+   "size": [256, 144],
+   "pivot": [128, 72],
    "variants": 1,
    "note": "Tiling fill for Mud Bog zones."
   },
   "terrain_highland": {
    "category": "tile",
-   "size": [
-    256,
-    144
-   ],
-   "pivot": [
-    128,
-    72
-   ],
+   "size": [256, 144],
+   "pivot": [128, 72],
    "variants": 1,
    "note": "Tiling fill for Highland ridge zones."
   },
   "terrain_stone_road": {
    "category": "tile",
-   "size": [
-    256,
-    144
-   ],
-   "pivot": [
-    128,
-    72
-   ],
+   "size": [256, 144],
+   "pivot": [128, 72],
    "variants": 1,
    "note": "Tiling fill for Stone Road segments."
   },
   "bridge_iron_plank": {
    "category": "bridge",
-   "size": [
-    160,
-    104
-   ],
-   "pivot": [
-    80,
-    52
-   ],
+   "size": [160, 104],
+   "pivot": [80, 52],
    "variants": 1,
    "note": "Iron boarding gangplank / bridge section."
   },
   "bridge_stone_arch": {
    "category": "bridge",
-   "size": [
-    156,
-    152
-   ],
-   "pivot": [
-    78,
-    76
-   ],
+   "size": [156, 152],
+   "pivot": [78, 76],
    "variants": 1,
    "note": "Stone road arch bridge."
   },
   "track_broken_rail": {
    "category": "prop",
-   "size": [
-    144,
-    93
-   ],
-   "pivot": [
-    72,
-    46
-   ],
+   "size": [144, 93],
+   "pivot": [72, 46],
    "variants": 1,
    "note": "Broken railway track segment."
   },
   "wreck_supply_wagon": {
    "category": "prop",
-   "size": [
-    140,
-    100
-   ],
-   "pivot": [
-    70,
-    70
-   ],
+   "size": [140, 100],
+   "pivot": [70, 70],
    "variants": 1,
    "note": "Destroyed supply wagon wreck.",
-   "footprint": [
-    48,
-    24
-   ]
+   "footprint": [48, 24]
   },
   "hazard_acid_pool": {
    "category": "hazard",
-   "size": [
-    144,
-    78
-   ],
-   "pivot": [
-    72,
-    39
-   ],
+   "size": [144, 78],
+   "pivot": [72, 39],
    "variants": 1,
    "note": "Corrosive acid pool hazard.",
-   "footprint": [
-    54,
-    28
-   ]
+   "footprint": [54, 28]
   },
   "hazard_mine_cluster": {
    "category": "hazard",
-   "size": [
-    108,
-    59
-   ],
-   "pivot": [
-    54,
-    30
-   ],
+   "size": [108, 59],
+   "pivot": [54, 30],
    "variants": 1,
    "note": "Proximity mine cluster hazard.",
-   "footprint": [
-    36,
-    18
-   ]
+   "footprint": [36, 18]
   },
   "hazard_spikes": {
    "category": "hazard",
-   "size": [
-    108,
-    97
-   ],
-   "pivot": [
-    54,
-    85
-   ],
+   "size": [108, 97],
+   "pivot": [54, 85],
    "variants": 1,
    "note": "Iron spike barricade hazard.",
-   "footprint": [
-    38,
-    18
-   ]
+   "footprint": [38, 18]
   },
   "hazard_barbed_fence": {
    "category": "hazard",
-   "size": [
-    120,
-    92
-   ],
-   "pivot": [
-    60,
-    81
-   ],
+   "size": [120, 92],
+   "pivot": [60, 81],
    "variants": 1,
    "note": "Barbed defense fence.",
-   "footprint": [
-    42,
-    20
-   ]
+   "footprint": [42, 20]
   },
   "spike_trap": {
    "category": "structure",
-   "size": [
-    92,
-    70
-   ],
-   "pivot": [
-    46,
-    35
-   ],
+   "size": [92, 70],
+   "pivot": [46, 35],
    "variants": 1,
    "note": "Deck perimeter spike trap."
   },
   "debris_barbed_wire": {
    "category": "prop",
-   "size": [
-    108,
-    93
-   ],
-   "pivot": [
-    54,
-    82
-   ],
+   "size": [108, 93],
+   "pivot": [54, 82],
    "variants": 1,
    "note": "Battlefield barbed wire tangle.",
-   "footprint": [
-    32,
-    16
-   ]
+   "footprint": [32, 16]
   },
   "debris_sandbags": {
    "category": "prop",
-   "size": [
-    100,
-    64
-   ],
-   "pivot": [
-    50,
-    56
-   ],
+   "size": [100, 64],
+   "pivot": [50, 56],
    "variants": 1,
    "note": "Sandbag bunker cover.",
-   "footprint": [
-    32,
-    16
-   ]
+   "footprint": [32, 16]
   },
   "debris_sandbag_wall": {
    "category": "prop",
-   "size": [
-    118,
-    82
-   ],
-   "pivot": [
-    59,
-    72
-   ],
+   "size": [118, 82],
+   "pivot": [59, 72],
    "variants": 1,
    "note": "Fortified sandbag barricade wall.",
-   "footprint": [
-    38,
-    18
-   ]
+   "footprint": [38, 18]
   },
   "debris_oil_drum": {
    "category": "prop",
-   "size": [
-    68,
-    62
-   ],
-   "pivot": [
-    34,
-    55
-   ],
+   "size": [68, 62],
+   "pivot": [34, 55],
    "variants": 1,
    "note": "Oil drum debris cluster.",
-   "footprint": [
-    22,
-    11
-   ]
+   "footprint": [22, 11]
   },
   "debris_charred_log": {
    "category": "prop",
-   "size": [
-    112,
-    72
-   ],
-   "pivot": [
-    56,
-    50
-   ],
+   "size": [112, 72],
+   "pivot": [56, 50],
    "variants": 1,
    "note": "Charred fallen log.",
-   "footprint": [
-    34,
-    16
-   ]
+   "footprint": [34, 16]
   },
   "prop_signal_beacon": {
    "category": "prop",
-   "size": [
-    27,
-    92
-   ],
-   "pivot": [
-    14,
-    81
-   ],
+   "size": [27, 92],
+   "pivot": [14, 81],
    "variants": 1,
    "note": "Gateway / outpost signal beacon."
   },
   "pipe_pressure_valve": {
    "category": "prop",
-   "size": [
-    54,
-    49
-   ],
-   "pivot": [
-    27,
-    24
-   ],
+   "size": [54, 49],
+   "pivot": [27, 24],
    "variants": 1,
    "note": "Steam pipe and brass pressure valve."
   },
   "deck_barracks": {
    "category": "structure",
-   "size": [
-    136,
-    136
-   ],
-   "pivot": [
-    68,
-    120
-   ],
+   "size": [136, 136],
+   "pivot": [68, 120],
    "variants": 1,
    "note": "Deck Barracks & Crew Quarters module."
   },
   "deck_bunker": {
    "category": "structure",
-   "size": [
-    92,
-    64
-   ],
-   "pivot": [
-    46,
-    56
-   ],
+   "size": [92, 64],
+   "pivot": [46, 56],
    "variants": 1,
    "note": "Obsidian Wall & Bunker cover module."
   },
   "deck_cannon": {
    "category": "structure",
-   "size": [
-    108,
-    96
-   ],
-   "pivot": [
-    54,
-    84
-   ],
+   "size": [108, 96],
+   "pivot": [54, 84],
    "variants": 1,
    "note": "Deck cannon / autocannon turret."
   },
   "deck_flak": {
    "category": "structure",
-   "size": [
-    100,
-    109
-   ],
-   "pivot": [
-    50,
-    96
-   ],
+   "size": [100, 109],
+   "pivot": [50, 96],
    "variants": 1,
    "note": "Anti-air Flak Battery turret."
   },
   "deck_harpoon": {
    "category": "structure",
-   "size": [
-    116,
-    107
-   ],
-   "pivot": [
-    58,
-    94
-   ],
+   "size": [116, 107],
+   "pivot": [58, 94],
    "variants": 1,
    "note": "Heavy harpoon / ballista sponson."
   },
   "deck_workshop": {
    "category": "structure",
-   "size": [
-    136,
-    129
-   ],
-   "pivot": [
-    68,
-    114
-   ],
+   "size": [136, 129],
+   "pivot": [68, 114],
    "variants": 1,
    "note": "Sawmill / Smeltery / Mint workshop module."
   },
   "heart_furnace": {
    "category": "structure",
-   "size": [
-    168,
-    168
-   ],
-   "pivot": [
-    84,
-    148
-   ],
+   "size": [168, 168],
+   "pivot": [84, 148],
    "variants": 1,
    "note": "Central molten Heart Furnace core."
   },
   "radar_tower": {
    "category": "structure",
-   "size": [
-    65,
-    118
-   ],
-   "pivot": [
-    32,
-    104
-   ],
+   "size": [65, 118],
+   "pivot": [32, 104],
    "variants": 1,
    "note": "Deck radar array tower."
   },
   "salvage_crane": {
    "category": "structure",
-   "size": [
-    112,
-    126
-   ],
-   "pivot": [
-    56,
-    111
-   ],
+   "size": [112, 126],
+   "pivot": [56, 111],
    "variants": 1,
    "note": "Marketplace / repair crane module."
   },
   "searchlight_tower": {
    "category": "structure",
-   "size": [
-    81,
-    116
-   ],
-   "pivot": [
-    40,
-    102
-   ],
+   "size": [81, 116],
+   "pivot": [40, 102],
    "variants": 1,
    "note": "Deck searchlight tower."
   },
   "structure_tent": {
    "category": "structure",
-   "size": [
-    120,
-    87
-   ],
-   "pivot": [
-    60,
-    77
-   ],
+   "size": [120, 87],
+   "pivot": [60, 77],
    "variants": 1,
    "note": "Field tent / Supply Post / Medic station."
   },
   "structure_guard_tower": {
    "category": "structure",
-   "size": [
-    69,
-    128
-   ],
-   "pivot": [
-    34,
-    113
-   ],
+   "size": [69, 128],
+   "pivot": [34, 113],
    "variants": 1,
    "note": "Fortified wooden/iron watchtower."
   },
   "structure_silo": {
    "category": "structure",
-   "size": [
-    81,
-    124
-   ],
-   "pivot": [
-    40,
-    109
-   ],
+   "size": [81, 124],
+   "pivot": [40, 109],
    "variants": 1,
    "note": "Granary & Resource Silo."
   },
   "structure_water_pump": {
    "category": "structure",
-   "size": [
-    114,
-    112
-   ],
-   "pivot": [
-    57,
-    99
-   ],
+   "size": [114, 112],
+   "pivot": [57, 99],
    "variants": 1,
    "note": "Boiler water pump / Mess Kitchen unit."
   },
   "structure_generator": {
    "category": "structure",
-   "size": [
-    97,
-    114
-   ],
-   "pivot": [
-    48,
-    100
-   ],
+   "size": [97, 114],
+   "pivot": [48, 100],
    "variants": 1,
    "note": "Thermal generator / forge module."
   },
   "structure_barricade": {
    "category": "structure",
-   "size": [
-    108,
-    92
-   ],
-   "pivot": [
-    54,
-    81
-   ],
+   "size": [108, 92],
+   "pivot": [54, 81],
    "variants": 1,
    "note": "Armored gate & heavy barricade."
   },
   "enemy_castle_tier1": {
    "category": "fortress",
-   "size": [
-    320,
-    320
-   ],
-   "pivot": [
-    160,
-    224
-   ],
+   "size": [320, 320],
+   "pivot": [160, 224],
    "variants": 1,
    "note": "Tier 1 Timber Keep fortress."
   },
   "enemy_castle_tier2": {
    "category": "fortress",
-   "size": [
-    340,
-    307
-   ],
-   "pivot": [
-    170,
-    215
-   ],
+   "size": [340, 307],
+   "pivot": [170, 215],
    "variants": 1,
    "note": "Tier 2 Obsidian Bastion fortress."
   },
   "enemy_castle_tier3": {
    "category": "fortress",
-   "size": [
-    360,
-    332
-   ],
-   "pivot": [
-    180,
-    232
-   ],
+   "size": [360, 332],
+   "pivot": [180, 232],
    "variants": 1,
    "note": "Tier 3 Iron Citadel fortress."
   },
   "titan_hull": {
    "category": "titan",
-   "size": [
-    820,
-    562
-   ],
-   "pivot": [
-    410,
-    281
-   ],
+   "size": [820, 562],
+   "pivot": [410, 281],
    "variants": 1,
    "note": "Player Titan armored chassis overlay."
   },
   "titan_leg": {
    "category": "titan",
-   "size": [
-    104,
-    240
-   ],
-   "pivot": [
-    52,
-    16
-   ],
+   "size": [104, 240],
+   "pivot": [52, 16],
    "variants": 1,
    "note": "Player Titan articulated hydraulic leg."
   },
   "enemy_titan_tier1": {
    "category": "titan",
-   "size": [
-    540,
-    304
-   ],
-   "pivot": [
-    270,
-    152
-   ],
+   "size": [540, 304],
+   "pivot": [270, 152],
    "variants": 1,
    "note": "Rival Hunter / Ambusher Titan chassis."
   },
   "enemy_titan_tier2": {
    "category": "titan",
-   "size": [
-    640,
-    360
-   ],
-   "pivot": [
-    320,
-    180
-   ],
+   "size": [640, 360],
+   "pivot": [320, 180],
    "variants": 1,
    "note": "Rival Armored / Warlord Titan chassis."
   },
   "supply_crate": {
    "category": "crate",
-   "size": [
-    46,
-    41
-   ],
-   "pivot": [
-    23,
-    20
-   ],
+   "size": [46, 41],
+   "pivot": [23, 20],
    "variants": 1,
    "note": "Field supply crate."
   },
   "supply_ammo_crate": {
    "category": "crate",
-   "size": [
-    46,
-    40
-   ],
-   "pivot": [
-    23,
-    20
-   ],
+   "size": [46, 40],
+   "pivot": [23, 20],
    "variants": 1,
    "note": "Ammo supply crate."
   },
   "supply_repair_kit": {
    "category": "crate",
-   "size": [
-    46,
-    45
-   ],
-   "pivot": [
-    23,
-    22
-   ],
+   "size": [46, 45],
+   "pivot": [23, 22],
    "variants": 1,
    "note": "Field repair kit."
   },
   "crate_ammo_stack": {
    "category": "crate",
-   "size": [
-    56,
-    51
-   ],
-   "pivot": [
-    28,
-    45
-   ],
+   "size": [56, 51],
+   "pivot": [28, 45],
    "variants": 1,
    "note": "Stacked deck ammo crates."
   },
   "crate_coal": {
    "category": "crate",
-   "size": [
-    36,
-    34
-   ],
-   "pivot": [
-    18,
-    30
-   ],
+   "size": [36, 34],
+   "pivot": [18, 30],
    "variants": 1,
    "note": "Coal cargo crate."
   },
   "crate_lumber": {
    "category": "crate",
-   "size": [
-    36,
-    35
-   ],
-   "pivot": [
-    18,
-    31
-   ],
+   "size": [36, 35],
+   "pivot": [18, 31],
    "variants": 1,
    "note": "Lumber cargo crate."
   },
   "crate_steel": {
    "category": "crate",
-   "size": [
-    36,
-    35
-   ],
-   "pivot": [
-    18,
-    31
-   ],
+   "size": [36, 35],
+   "pivot": [18, 31],
    "variants": 1,
    "note": "Steel ingot crate."
   },
   "salvage_scrap_pile": {
    "category": "crate",
-   "size": [
-    92,
-    61
-   ],
-   "pivot": [
-    46,
-    30
-   ],
+   "size": [92, 61],
+   "pivot": [46, 30],
    "variants": 1,
    "note": "Salvageable scrap debris pile."
   },
   "worker": {
    "category": "actor",
-   "size": [
-    22,
-    44
-   ],
-   "pivot": [
-    11,
-    42
-   ],
+   "size": [22, 44],
+   "pivot": [11, 42],
    "variants": 1,
    "note": "Deck/field worker. Feet at pivot.",
-   "footprint": [
-    9,
-    5
-   ]
+   "footprint": [9, 5]
   },
   "enemy_worker": {
    "category": "actor",
-   "size": [
-    26,
-    44
-   ],
-   "pivot": [
-    13,
-    42
-   ],
+   "size": [26, 44],
+   "pivot": [13, 42],
    "variants": 1,
    "note": "Enemy lord worker. Feet at pivot.",
-   "footprint": [
-    9,
-    5
-   ]
+   "footprint": [9, 5]
   },
   "civilian": {
    "category": "actor",
-   "size": [
-    19,
-    40
-   ],
-   "pivot": [
-    10,
-    38
-   ],
+   "size": [19, 40],
+   "pivot": [10, 38],
    "variants": 3,
    "note": "Deck civilian. Variants civilian_1..3."
   },
   "enemy_soldier_tier1": {
    "category": "actor",
-   "size": [
-    29,
-    42
-   ],
-   "pivot": [
-    14,
-    40
-   ],
+   "size": [29, 42],
+   "pivot": [14, 40],
    "variants": 1,
    "note": "Enemy infantry tier 1 sprite.",
-   "footprint": [
-    11,
-    6
-   ]
+   "footprint": [11, 6]
   },
   "enemy_soldier_tier2": {
    "category": "actor",
-   "size": [
-    28,
-    46
-   ],
-   "pivot": [
-    14,
-    44
-   ],
+   "size": [28, 46],
+   "pivot": [14, 44],
    "variants": 1,
    "note": "Enemy heavy soldier tier 2 sprite.",
-   "footprint": [
-    12,
-    7
-   ]
+   "footprint": [12, 7]
   },
   "unit_vanguard": {
    "category": "actor",
-   "size": [
-    29,
-    44
-   ],
-   "pivot": [
-    14,
-    42
-   ],
+   "size": [29, 44],
+   "pivot": [14, 42],
    "variants": 1,
    "note": "Combat unit sprite (scaled per role).",
-   "footprint": [
-    11,
-    6
-   ]
+   "footprint": [11, 6]
   },
   "portrait_vanguard": {
    "category": "portrait",
-   "size": [
-    96,
-    120
-   ],
-   "pivot": [
-    0,
-    0
-   ],
+   "size": [96, 120],
+   "pivot": [0, 0],
    "variants": 1,
    "note": "Unit card & HUD portrait."
   },
   "unit_bulwark": {
    "category": "actor",
-   "size": [
-    29,
-    44
-   ],
-   "pivot": [
-    14,
-    42
-   ],
+   "size": [29, 44],
+   "pivot": [14, 42],
    "variants": 1,
    "note": "Combat unit sprite (scaled per role).",
-   "footprint": [
-    11,
-    6
-   ]
+   "footprint": [11, 6]
   },
   "portrait_bulwark": {
    "category": "portrait",
-   "size": [
-    96,
-    120
-   ],
-   "pivot": [
-    0,
-    0
-   ],
+   "size": [96, 120],
+   "pivot": [0, 0],
    "variants": 1,
    "note": "Unit card & HUD portrait."
   },
   "unit_rifleman": {
    "category": "actor",
-   "size": [
-    26,
-    44
-   ],
-   "pivot": [
-    13,
-    42
-   ],
+   "size": [26, 44],
+   "pivot": [13, 42],
    "variants": 1,
    "note": "Combat unit sprite (scaled per role).",
-   "footprint": [
-    11,
-    6
-   ]
+   "footprint": [11, 6]
   },
   "portrait_rifleman": {
    "category": "portrait",
-   "size": [
-    96,
-    120
-   ],
-   "pivot": [
-    0,
-    0
-   ],
+   "size": [96, 120],
+   "pivot": [0, 0],
    "variants": 1,
    "note": "Unit card & HUD portrait."
   },
   "unit_breacher": {
    "category": "actor",
-   "size": [
-    24,
-    44
-   ],
-   "pivot": [
-    12,
-    42
-   ],
+   "size": [24, 44],
+   "pivot": [12, 42],
    "variants": 1,
    "note": "Combat unit sprite (scaled per role).",
-   "footprint": [
-    11,
-    6
-   ]
+   "footprint": [11, 6]
   },
   "portrait_breacher": {
    "category": "portrait",
-   "size": [
-    96,
-    120
-   ],
-   "pivot": [
-    0,
-    0
-   ],
+   "size": [96, 120],
+   "pivot": [0, 0],
    "variants": 1,
    "note": "Unit card & HUD portrait."
   },
   "unit_harpooner": {
    "category": "actor",
-   "size": [
-    29,
-    44
-   ],
-   "pivot": [
-    14,
-    42
-   ],
+   "size": [29, 44],
+   "pivot": [14, 42],
    "variants": 1,
    "note": "Combat unit sprite (scaled per role).",
-   "footprint": [
-    11,
-    6
-   ]
+   "footprint": [11, 6]
   },
   "portrait_harpooner": {
    "category": "portrait",
-   "size": [
-    96,
-    120
-   ],
-   "pivot": [
-    0,
-    0
-   ],
+   "size": [96, 120],
+   "pivot": [0, 0],
    "variants": 1,
    "note": "Unit card & HUD portrait."
   },
   "unit_artisan": {
    "category": "actor",
-   "size": [
-    24,
-    44
-   ],
-   "pivot": [
-    12,
-    42
-   ],
+   "size": [24, 44],
+   "pivot": [12, 42],
    "variants": 1,
    "note": "Combat unit sprite (scaled per role).",
-   "footprint": [
-    11,
-    6
-   ]
+   "footprint": [11, 6]
   },
   "portrait_artisan": {
    "category": "portrait",
-   "size": [
-    96,
-    120
-   ],
-   "pivot": [
-    0,
-    0
-   ],
+   "size": [96, 120],
+   "pivot": [0, 0],
    "variants": 1,
    "note": "Unit card & HUD portrait."
   },
   "unit_sky_drifter": {
    "category": "actor",
-   "size": [
-    36,
-    44
-   ],
-   "pivot": [
-    18,
-    42
-   ],
+   "size": [36, 44],
+   "pivot": [18, 42],
    "variants": 1,
    "note": "Combat unit sprite (scaled per role).",
-   "footprint": [
-    11,
-    6
-   ]
+   "footprint": [11, 6]
   },
   "portrait_sky_drifter": {
    "category": "portrait",
-   "size": [
-    96,
-    120
-   ],
-   "pivot": [
-    0,
-    0
-   ],
+   "size": [96, 120],
+   "pivot": [0, 0],
    "variants": 1,
    "note": "Unit card & HUD portrait."
   },
   "unit_forest_ranger": {
    "category": "actor",
-   "size": [
-    27,
-    44
-   ],
-   "pivot": [
-    14,
-    42
-   ],
+   "size": [27, 44],
+   "pivot": [14, 42],
    "variants": 1,
    "note": "Combat unit sprite (scaled per role).",
-   "footprint": [
-    11,
-    6
-   ]
+   "footprint": [11, 6]
   },
   "portrait_forest_ranger": {
    "category": "portrait",
-   "size": [
-    96,
-    120
-   ],
-   "pivot": [
-    0,
-    0
-   ],
+   "size": [96, 120],
+   "pivot": [0, 0],
    "variants": 1,
    "note": "Unit card & HUD portrait."
   },
   "unit_canyon_miner": {
    "category": "actor",
-   "size": [
-    28,
-    44
-   ],
-   "pivot": [
-    14,
-    42
-   ],
+   "size": [28, 44],
+   "pivot": [14, 42],
    "variants": 1,
    "note": "Combat unit sprite (scaled per role).",
-   "footprint": [
-    11,
-    6
-   ]
+   "footprint": [11, 6]
   },
   "portrait_canyon_miner": {
    "category": "portrait",
-   "size": [
-    96,
-    120
-   ],
-   "pivot": [
-    0,
-    0
-   ],
+   "size": [96, 120],
+   "pivot": [0, 0],
    "variants": 1,
    "note": "Unit card & HUD portrait."
   },
   "unit_peak_stormguard": {
    "category": "actor",
-   "size": [
-    30,
-    44
-   ],
-   "pivot": [
-    15,
-    42
-   ],
+   "size": [30, 44],
+   "pivot": [15, 42],
    "variants": 1,
    "note": "Combat unit sprite (scaled per role).",
-   "footprint": [
-    11,
-    6
-   ]
+   "footprint": [11, 6]
   },
   "portrait_peak_stormguard": {
    "category": "portrait",
-   "size": [
-    96,
-    120
-   ],
-   "pivot": [
-    0,
-    0
-   ],
+   "size": [96, 120],
+   "pivot": [0, 0],
    "variants": 1,
    "note": "Unit card & HUD portrait."
   },
   "unit_desert_lancer": {
    "category": "actor",
-   "size": [
-    33,
-    44
-   ],
-   "pivot": [
-    16,
-    42
-   ],
+   "size": [33, 44],
+   "pivot": [16, 42],
    "variants": 1,
    "note": "Combat unit sprite (scaled per role).",
-   "footprint": [
-    11,
-    6
-   ]
+   "footprint": [11, 6]
   },
   "portrait_desert_lancer": {
    "category": "portrait",
-   "size": [
-    96,
-    120
-   ],
-   "pivot": [
-    0,
-    0
-   ],
+   "size": [96, 120],
+   "pivot": [0, 0],
    "variants": 1,
    "note": "Unit card & HUD portrait."
   },
   "unit_ice_berserker": {
    "category": "actor",
-   "size": [
-    33,
-    44
-   ],
-   "pivot": [
-    16,
-    42
-   ],
+   "size": [33, 44],
+   "pivot": [16, 42],
    "variants": 1,
    "note": "Combat unit sprite (scaled per role).",
-   "footprint": [
-    11,
-    6
-   ]
+   "footprint": [11, 6]
   },
   "portrait_ice_berserker": {
    "category": "portrait",
-   "size": [
-    96,
-    120
-   ],
-   "pivot": [
-    0,
-    0
-   ],
+   "size": [96, 120],
+   "pivot": [0, 0],
    "variants": 1,
    "note": "Unit card & HUD portrait."
   },
   "portrait_lyra": {
    "category": "portrait",
-   "size": [
-    96,
-    120
-   ],
-   "pivot": [
-    0,
-    0
-   ],
+   "size": [96, 120],
+   "pivot": [0, 0],
    "variants": 1,
    "note": "Navigator Lyra portrait."
   },
   "portrait_lord_vane": {
    "category": "portrait",
-   "size": [
-    96,
-    120
-   ],
-   "pivot": [
-    0,
-    0
-   ],
+   "size": [96, 120],
+   "pivot": [0, 0],
    "variants": 1,
    "note": "Enemy Warlord Vane portrait."
   },
   "enemy_commander_portrait_alt": {
    "category": "portrait",
-   "size": [
-    120,
-    120
-   ],
-   "pivot": [
-    0,
-    0
-   ],
+   "size": [120, 120],
+   "pivot": [0, 0],
    "variants": 1,
    "note": "Alternate Enemy Commander portrait."
   },
   "explosion_sheet": {
    "category": "vfx",
-   "size": [
-    144,
-    144
-   ],
-   "pivot": [
-    72,
-    72
-   ],
+   "size": [144, 144],
+   "pivot": [72, 72],
    "variants": 1,
    "note": "6-frame horizontal explosion spritesheet (6x1).",
    "sheet_cols": 6,
@@ -1493,183 +761,99 @@
   },
   "flak_burst": {
    "category": "vfx",
-   "size": [
-    88,
-    88
-   ],
-   "pivot": [
-    44,
-    44
-   ],
+   "size": [88, 88],
+   "pivot": [44, 44],
    "variants": 1,
    "note": "Anti-air flak detonation burst."
   },
   "muzzle_flash": {
    "category": "vfx",
-   "size": [
-    46,
-    46
-   ],
-   "pivot": [
-    23,
-    23
-   ],
+   "size": [46, 46],
+   "pivot": [23, 23],
    "variants": 1,
    "note": "Cannon / rifle muzzle flash."
   },
   "impact_splatter": {
    "category": "vfx",
-   "size": [
-    54,
-    54
-   ],
-   "pivot": [
-    27,
-    27
-   ],
+   "size": [54, 54],
+   "pivot": [27, 27],
    "variants": 1,
    "note": "Hit splatter impact VFX."
   },
   "smoke_plume": {
    "category": "vfx",
-   "size": [
-    50,
-    64
-   ],
-   "pivot": [
-    25,
-    56
-   ],
+   "size": [50, 64],
+   "pivot": [25, 56],
    "variants": 1,
    "note": "Rising steam / smoke plume."
   },
   "vfx_fire_persistent": {
    "category": "vfx",
-   "size": [
-    71,
-    64
-   ],
-   "pivot": [
-    36,
-    56
-   ],
+   "size": [71, 64],
+   "pivot": [36, 56],
    "variants": 1,
    "note": "Persistent flame blaze VFX."
   },
   "vfx_scorch_mark": {
    "category": "vfx",
-   "size": [
-    110,
-    66
-   ],
-   "pivot": [
-    55,
-    33
-   ],
+   "size": [110, 66],
+   "pivot": [55, 33],
    "variants": 1,
    "note": "Ground blast scorch decal."
   },
   "vfx_sparks": {
    "category": "vfx",
-   "size": [
-    58,
-    54
-   ],
-   "pivot": [
-    29,
-    27
-   ],
+   "size": [58, 54],
+   "pivot": [29, 27],
    "variants": 1,
    "note": "Hammer / armor spark burst."
   },
   "vfx_tank_tracks": {
    "category": "vfx",
-   "size": [
-    72,
-    44
-   ],
-   "pivot": [
-    36,
-    22
-   ],
+   "size": [72, 44],
+   "pivot": [36, 22],
    "variants": 1,
    "note": "Heavy tread / leg track mark."
   },
   "foot_crater": {
    "category": "vfx",
-   "size": [
-    78,
-    57
-   ],
-   "pivot": [
-    39,
-    28
-   ],
+   "size": [78, 57],
+   "pivot": [39, 28],
    "variants": 1,
    "note": "Titan footstep ground crater."
   },
   "ground_blast_crater": {
    "category": "vfx",
-   "size": [
-    96,
-    55
-   ],
-   "pivot": [
-    48,
-    28
-   ],
+   "size": [96, 55],
+   "pivot": [48, 28],
    "variants": 1,
    "note": "Shell impact ground crater."
   },
   "canon_shell": {
    "category": "projectile",
-   "size": [
-    34,
-    21
-   ],
-   "pivot": [
-    17,
-    10
-   ],
+   "size": [34, 21],
+   "pivot": [17, 10],
    "variants": 1,
    "note": "Artillery cannon projectile."
   },
   "harpoon_spear": {
    "category": "projectile",
-   "size": [
-    54,
-    26
-   ],
-   "pivot": [
-    27,
-    13
-   ],
+   "size": [54, 26],
+   "pivot": [27, 13],
    "variants": 1,
    "note": "Harpoon grapple spear head."
   },
   "rocket_shell": {
    "category": "projectile",
-   "size": [
-    29,
-    34
-   ],
-   "pivot": [
-    14,
-    17
-   ],
+   "size": [29, 34],
+   "pivot": [14, 17],
    "variants": 1,
    "note": "High-explosive rocket shell."
   },
   "fuel_tank": {
    "category": "prop",
-   "size": [
-    44,
-    43
-   ],
-   "pivot": [
-    22,
-    38
-   ],
+   "size": [44, 43],
+   "pivot": [22, 38],
    "variants": 1,
    "note": "Pressurized furnace fuel canister."
   },
@@ -1848,4 +1032,6 @@
    "pivot": [60, 77],
    "variants": 1,
    "note": "Medic Station mapped to structure_tent.png."
-  }}
+  }
+ }
+}
