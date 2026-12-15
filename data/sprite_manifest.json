@@ -1670,7 +1670,9 @@
     22,
     38
    ],
-   ,
+   "variants": 1,
+   "note": "Pressurized furnace fuel canister."
+  },
   "sawmill": {
    "category": "structure",
    "file": "deck_workshop.png",
