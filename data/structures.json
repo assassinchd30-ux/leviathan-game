@@ -18,8 +18,40 @@
     "radar_upgrade": { "category": "utility", "name": "Radar Array", "hp": 130, "warning_bonus_sec": 6.0, "unlock_mission": 2, "auto_fire": false },
     "repair_drone_bay": { "category": "utility", "name": "Repair Drone Bay", "hp": 145, "repair_hp_per_sec": 14.0, "unlock_mission": 5, "auto_fire": false },
     "medic_station": { "category": "utility", "name": "Medic Station", "hp": 140, "heal_hp_per_sec": 8.0, "heal_radius_px": 240.0, "unlock_mission": 3, "auto_fire": false },
-    "supply_post": { "category": "utility", "name": "Field Supply Post", "hp": 180, "lumber_cost": 16, "planks_cost": 2, "drop_off_enabled": true, "unlock_mission": 1, "auto_fire": false },
+    "supply_post": { "category": "utility", "name": "Field Supply Post", "hp": 180, "cost": { "lumber": 16, "planks": 2 }, "drop_off_enabled": true, "unlock_mission": 1, "auto_fire": false },
     "crew_quarters": { "category": "utility", "name": "Crew Quarters", "hp": 170, "unlock_mission": 1, "auto_fire": false },
     "heavy_armory": { "category": "utility", "name": "Heavy Armory", "hp": 195, "unlock_mission": 2, "auto_fire": false },
     "mess_kitchen": { "category": "economy", "name": "Mess Kitchen", "hp": 150, "unlock_mission": 1, "auto_fire": false },
-    "sawmill": { "
+    "sawmill": { "category": "economy", "name": "Sawmill", "hp": 160, "unlock_mission": 1, "auto_fire": false },
+    "smeltery": { "category": "economy", "name": "Smelter", "hp": 180, "unlock_mission": 2, "auto_fire": false },
+    "mint": { "category": "economy", "name": "Foundry Mint", "hp": 165, "unlock_mission": 4, "auto_fire": false },
+    "granary_stockpile": { "category": "economy", "name": "Granary", "hp": 190, "unlock_mission": 2, "auto_fire": false },
+    "poultry_coop": { "category": "economy", "name": "Poultry Coop", "hp": 130, "unlock_mission": 1, "auto_fire": false },
+    "deck_marketplace": { "category": "economy", "name": "Marketplace", "hp": 160, "unlock_mission": 2, "auto_fire": false }
+  },
+  "upgrade_scaling": {
+    "hp_per_level": 0.28,
+    "damage_per_level": 0.22,
+    "upgrade_planks_cost": 4,
+    "upgrade_steel_cost": 3,
+    "repair_cost_lumber_per_100hp": 3,
+    "repair_cost_steel_per_100hp": 1
+  },
+  "titan_parts": {
+    "legs_max_hp": 420,
+    "boilers_max_hp": 380,
+    "hull_armor_max_hp": 500,
+    "damaged_legs_max_speed_penalty": 0.42,
+    "damaged_boilers_max_fuel_penalty": 0.65,
+    "repair_pulse_lumber": 6,
+    "repair_pulse_steel": 2,
+    "repair_pulse_hp": 110
+  },
+  "worker_combat": {
+    "player_worker_hp": 75,
+    "enemy_worker_hp": 65,
+    "enemy_worker_salvage_lumber": 5,
+    "enemy_worker_salvage_coal": 4.0,
+    "enemy_worker_gather_trip_sec": 3.2
+  }
+}
