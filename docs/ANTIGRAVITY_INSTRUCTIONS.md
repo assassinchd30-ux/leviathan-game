@@ -1,16 +1,23 @@
-# ANTIGRAVITY MASTER INSTRUCTIONS — LEVIATHAN 3D (OFFLINE-ONLY)
+# ANTIGRAVITY MASTER INSTRUCTIONS — LEVIATHAN 3D & 2D (OFFLINE-ONLY)
 
-Read `docs/ARCHITECTURE_3D.md` and `docs/ASSET_MANIFEST_3D.md` completely before editing any file.
+Read `docs/ARCHITECTURE_3D.md`, `docs/ASSET_MANIFEST_3D.md`, and `docs/HUD_AND_3D_BLUEPRINT.jpg` completely before editing any file.
 
 ## Non-Negotiable Rules
 1. **OFFLINE-ONLY FIRST:** Do NOT add multiplayer, online lobbies, WebSockets, or backend networking. Support offline **Campaign**, **Normal Skirmish**, **Survival**, and **Offline Titan vs. AI Rival Titan**.
 2. **MODULARITY:** Never exceed ~350 lines per `.gd` script. Keep every entity (`Titan3D`, `DeckTurret3D`, `Unit3D`, `Worker3D`, `Enemy3D`, `MobileHUD`) in its own scene and script under `scenes_3d/` and `scripts_3d/`.
-3. **PRESERVE LEGACY 2D SAFELY:** Do not delete `data/*.json`, `assets/sprites/portrait_*.png`, `export_presets.cfg`, or `.github/workflows/build-android.yml`. Keep old 2D files isolated or on a `legacy-2d` branch.
+3. **PRESERVE LEGACY 2D SAFELY:** Do not delete `data/*.json`, `assets/sprites/portrait_*.png`, `export_presets.cfg`, or `.github/workflows/build-android.yml`. Keep old 2D files isolated or on a `legacy-2d` branch while ensuring existing 2D scripts (`scripts/main.gd`) remain bug-free.
 4. **SWAP-READY 3D ASSETS:** Every 3D unit, Titan part, turret, and building must check `AssetLoader.load_glb("res://assets/models/<name>.glb")` using `ResourceLoader.exists()`. If the `.glb` is not present yet, build a clean metallic Steam-Diesel procedural 3D fallback mesh matching the exact pivot hierarchy (`Base -> Head -> Barrel -> Muzzle`)—**never** leave flat brown/tan placeholder rectangles or stray lines.
-5. **100% CLEAN TEARDOWN:** Returning to `MainMenu3D` from any mode must stop all timers, battle audio loops, and signals, reset `Engine.time_scale = 1.0`, and free all spawned nodes with zero orphan leaks.
-6. **STRICT AUDIO POLICY:** Never add clip-length/duration filtering. Never synthesize retro/arcade/chiptune/DOOM-style cues. Use realistic mechanical/combat `.ogg`/`.wav` clips from `res://assets/audio/` with safe fallback.
+5. **100% CLEAN TEARDOWN:** Returning to `MainMenu3D` (or `MainMenuOverlay` in 2D) from any mode must stop all timers, battle audio loops, and signals, reset `Engine.time_scale = 1.0`, and free all spawned nodes with zero orphan leaks.
+6. **STRICT AUDIO POLICY:** Never add clip-length/duration filtering. Never synthesize retro/arcade/chiptune/DOOM-style cues. Use realistic mechanical/combat `.ogg`/`.wav`/`.mp3` clips from `res://assets/audio/` with safe fallback.
 7. **ANDROID PERFORMANCE:** Target `FPS 24+` minimum on mid-range Android devices (`Mobile` renderer, pooled projectiles/VFX, throttled AI/HUD updates, `MultiMeshInstance3D` for props).
 8. **GODOT VERSION SYNC:** Ensure `project.godot` and `.github/workflows/build-android.yml` use the exact same Godot 4 release so `leviathan-debug.apk` builds cleanly in GitHub Actions.
+9. **REAL INTERACTIVITY (ZERO DUMMY BUTTONS):** Every HUD button, deck building, turret, worker, squad command (`Rally`, `Focus Target`, `Deploy`, `Extract`), and Titan ability (`Anchor`, `Stomp`, `Ram Charge`, `Harpoon Yank`, `Heart Surge`) must execute real gameplay mechanics with visual/audio feedback—never static or decorative UI.
+10. **COMPACT 72% DECK SIZES & EXACT BLUEPRINT MATCH:** Scale deck tiles, buildings, and weapon sponsons to **72% compact footprint** so multi-floor decks (F1–F3) never clip or crowd the hull, and match the layout, silhouette, and HUD proportions shown in `docs/HUD_AND_3D_BLUEPRINT.jpg`.
+11. **MANDATORY PNG SPRITE RENDERING (ZERO GEOMETRIC PLACEHOLDERS):** Every 2D/UI building, sponson weapon, soldier unit, worker, hero, portrait, Titan hull/leg part, fortress structure, and terrain prop MUST load and render its matching `.png` texture from `assets/sprites/` via `sprite_manifest.json` (`SpriteManifest.get_texture(sprite_id)`). Never render colored rectangles, circles, or procedural polygon fallbacks when a `.png` asset exists in `assets/sprites/`.
+12. **DISTINCT GAME MODE INITIALIZATION (CAMPAIGN VS. NORMAL VS. SURVIVAL):** Never share identical spawn coordinates, starter decks, or map setups across modes in `scripts/main.gd`, `data/game_modes.json`, or `BattleSession3D`:
+    - **Campaign:** Starts at `sector_spawn_pos` (`Vector2(-950, 120)`) with Tier 1 starter hull, guided objectives, active Enemy Fortress, and full campaign carry-over.
+    - **Normal Skirmish:** Spawns at `_forest_ground.sector_spawn_pos + Vector2(-280.0, -220.0)` with a pre-built Sawmill, Autocannon sponson, 2 starter escort soldiers (`vanguard`, `rifleman`), and an accelerated Rival Titan encounter (`_auto_spawn_timer = 6.0`).
+    - **Survival Arena:** Centers the Titan at `Vector2.ZERO` in an open defense arena, hides/disables Campaign Enemy Fortresses (`fort.is_destroyed = true; fort.visible = false`) and Enemy Lords (`_enemy_lord.is_defeated = true`), pre-equips perimeter Obsidian Walls + twin Autocannons + extra building stockpiles (`180` Coal, `75` Lumber, `24` Planks), and spawns escalating radial waves after the 16s prep countdown.
 
 ---
 
@@ -35,16 +42,10 @@ Read `docs/ARCHITECTURE_3D.md` and `docs/ASSET_MANIFEST_3D.md` completely before
 - Implement `RivalTitan3D.tscn`, `EnemyFortress3D.tscn`, and `EnemyAI3D` (wave spawner for Survival, Castle + Rival Titan for Normal, 1v1 Titan duel, and Campaign mission progression + Lyra/Vane portrait dispatches).
 - Finalize `scenes_3d/MobileHUD.tscn` with edge-anchored non-blocking layout, top-bar alerts, working minimap tap-to-pan, `1x`/`2x` speed toggle, audio toggle, and pause menu.
 
-### Milestone 5 — Verification & Android APK Build
-- Run a static check confirming zero missing-asset paths, zero broken signal connections, zero syntax errors, and valid `.github/workflows/build-android.yml` export for `leviathan-debug.apk`.
-- Report every created/modified file and verification result.
-- ## Rule 11: Mandatory PNG Sprite Rendering (Zero Geometric Placeholders)
-- Every building, sponson weapon, soldier unit, worker, hero, Titan hull/leg part, fortress structure, and terrain prop MUST load and render its matching `.png` texture from `assets/sprites/` via `sprite_manifest.json` (`SpriteManifest.get_texture(sprite_id)`).
-- Never render colored rectangles, circles, or procedural polygon fallbacks when a `.png` asset exists in `assets/sprites/` or `sprite_manifest.json`.
-- Verify every key in `sprite_manifest.json` resolves to an existing `res://assets/sprites/*.png` file and scales cleanly to the 72% compact deck footprint (`Rule 10`).
+### Milestone 5 — Game Mode Separation, Mandatory PNG Sprites & 72% Deck Polish
+- Patch `scripts/main.gd` (`_start_normal_mode`, `_start_survival_mode`) and `data/game_modes.json` per **Rule 12** so Campaign, Normal Skirmish, and Survival Arena each launch with distinct coordinates, starter decks, units, and map states.
+- Audit every key in `sprite_manifest.json` per **Rule 10 & Rule 11** so every building, sponson, unit, worker, portrait, Titan part, and prop renders its real `.png` texture from `assets/sprites/` scaled cleanly to 72% compact deck proportions.
 
-## Rule 12: Distinct Game Mode Initialization (Campaign vs. Normal vs. Survival)
-- Update `scripts/main.gd` (`_start_normal_mode` and `_start_survival_mode`) and `data/game_modes.json` so the 3 modes never share identical spawns, decks, or map setups:
-  - **Campaign:** Starts at `sector_spawn_pos` with Tier 1 starter hull, guided objectives, active Enemy Fortress, and full campaign carry-over.
-  - **Normal Skirmish:** Spawns at `_forest_ground.sector_spawn_pos + Vector2(-280.0, -220.0)` with a pre-built Sawmill, Autocannon sponson, 2 starter escort soldiers (`vanguard`, `rifleman`), and an accelerated Rival Titan encounter (`_auto_spawn_timer = 6.0`).
-  - **Survival Arena:** Centers the Titan at `Vector2.ZERO` in an open defense arena, hides/disables Campaign Enemy Fortresses (`fort.is_destroyed = true; fort.visible = false`) and Enemy Lords (`_enemy_lord.is_defeated = true`), pre-equips perimeter Obsidian Walls + twin Autocannons + extra building stockpiles (`180` Coal, `75` Lumber, `24` Planks), and spawns escalating radial waves after the 16s prep countdown.
+### Milestone 6 — Final Verification & Android APK Build
+- Run a static and headless Godot check confirming zero missing-asset paths (`.png`, `.glb`, `.ogg`/`.wav`/`.mp3`), zero broken signal connections, zero syntax errors, and valid `.github/workflows/build-android.yml` export for `leviathan-debug.apk`.
+- Report every created/modified file and verification result.
