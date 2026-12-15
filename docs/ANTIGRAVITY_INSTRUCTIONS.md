@@ -49,3 +49,8 @@ Read `docs/ARCHITECTURE_3D.md`, `docs/ASSET_MANIFEST_3D.md`, and `docs/HUD_AND_3
 ### Milestone 6 — Final Verification & Android APK Build
 - Run a static and headless Godot check confirming zero missing-asset paths (`.png`, `.glb`, `.ogg`/`.wav`/`.mp3`), zero broken signal connections, zero syntax errors, and valid `.github/workflows/build-android.yml` export for `leviathan-debug.apk`.
 - Report every created/modified file and verification result.
+
+- ## Rule 13: Exact Visual Parity with `docs/HUD_AND_3D_BLUEPRINT.jpg`
+- **No Empty Flat Grids:** Render raised armored perimeter deck battlements, corner gun-sponson housings, metallic deck-plate rivets, cargo crates, and warm orange furnace/muzzle lighting on the Titan hull so the deck never looks like a flat untextured grid.
+- **Populated Starter Decks in Skirmish & Survival:** Normal Skirmish and Survival Arena MUST spawn with pre-placed functional structures visible immediately on frame 1 (Sawmill with log conveyor, Perimeter Obsidian Walls, Twin Autocannon sponsons, and active Workers/Soldiers on deck) matching `docs/HUD_AND_3D_BLUEPRINT.jpg`.
+- **Zero Fallback Rectangles:** Before completing Milestone 5 or 6, run an automated check verifying every `sprite_id` and `model_id` loads a real `.png` or `.glb`/textured 3D mesh—any flat colored rectangle or untextured box is a build failure.
