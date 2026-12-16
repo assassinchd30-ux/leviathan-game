@@ -1032,6 +1032,38 @@
    "pivot": [60, 77],
    "variants": 1,
    "note": "Medic Station mapped to structure_tent.png."
+  },
+  "supply_post": {
+   "category": "structure",
+   "file": "structure_tent.png",
+   "size": [120, 87],
+   "pivot": [60, 77],
+   "variants": 1,
+   "note": "Field Supply Post mapped to structure_tent.png."
+  },
+  "spiked_armor": {
+   "category": "structure",
+   "file": "structure_barricade.png",
+   "size": [108, 92],
+   "pivot": [54, 81],
+   "variants": 1,
+   "note": "Spiked Armor Plating mapped to structure_barricade.png."
+  },
+  "steam_vents": {
+   "category": "structure",
+   "file": "pipe_pressure_valve.png",
+   "size": [54, 49],
+   "pivot": [27, 24],
+   "variants": 1,
+   "note": "Hull Steam Vents mapped to pipe_pressure_valve.png."
+  },
+  "reinforced_legs": {
+   "category": "structure",
+   "file": "titan_leg.png",
+   "size": [104, 240],
+   "pivot": [52, 16],
+   "variants": 1,
+   "note": "Reinforced Legs upgrade mapped to titan_leg.png."
   }
  }
 }
