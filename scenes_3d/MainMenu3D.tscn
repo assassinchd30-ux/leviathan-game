@@ -1,0 +1,84 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts_3d/ui/main_menu_3d.gd" id="1_menu"]
+
+[sub_resource type="Environment" id="Environment_menu"]
+background_mode = 1
+background_color = Color(0.0784314, 0.0823529, 0.0941176, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.45, 0.42, 0.4, 1)
+
+[node name="MainMenu3D" type="Node3D"]
+script = ExtResource("1_menu")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_menu")
+
+[node name="MenuCamera" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.906308, 0.422618, 0, -0.422618, 0.906308, 0, 6, 12)
+
+[node name="MenuLight" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.866025, -0.353553, 0.353553, 0, 0.707107, 0.707107, -0.5, -0.612372, 0.612372, 0, 10, 0)
+
+[node name="MenuLayer" type="CanvasLayer" parent="."]
+
+[node name="SafeRoot" type="MarginContainer" parent="MenuLayer"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/margin_left = 36
+theme_override_constants/margin_top = 28
+theme_override_constants/margin_right = 36
+theme_override_constants/margin_bottom = 28
+
+[node name="TopRightBar" type="HBoxContainer" parent="MenuLayer/SafeRoot"]
+layout_mode = 2
+size_flags_horizontal = 8
+size_flags_vertical = 0
+
+[node name="MuteButton" type="Button" parent="MenuLayer/SafeRoot/TopRightBar"]
+custom_minimum_size = Vector2(130, 42)
+layout_mode = 2
+text = "AUDIO: ON"
+
+[node name="CenterPanel" type="PanelContainer" parent="MenuLayer/SafeRoot"]
+custom_minimum_size = Vector2(540, 0)
+layout_mode = 2
+size_flags_horizontal = 4
+size_flags_vertical = 4
+
+[node name="VBox" type="VBoxContainer" parent="MenuLayer/SafeRoot/CenterPanel"]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="TitleLabel" type="Label" parent="MenuLayer/SafeRoot/CenterPanel/VBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 34
+text = "LEVIATHAN 3D — OFFLINE WARFARE"
+horizontal_alignment = 1
+
+[node name="BiomeRow" type="HBoxContainer" parent="MenuLayer/SafeRoot/CenterPanel/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 12
+alignment = 1
+
+[node name="BiomeLabel" type="Label" parent="MenuLayer/SafeRoot/CenterPanel/VBox/BiomeRow"]
+layout_mode = 2
+text = "BIOME:"
+
+[node name="BiomeOption" type="OptionButton" parent="MenuLayer/SafeRoot/CenterPanel/VBox/BiomeRow"]
+custom_minimum_size = Vector2(240, 38)
+layout_mode = 2
+
+[node name="ModesBox" type="VBoxContainer" parent="MenuLayer/SafeRoot/CenterPanel/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="ModeDescLabel" type="Label" parent="MenuLayer/SafeRoot/CenterPanel/VBox"]
+custom_minimum_size = Vector2(460, 48)
+layout_mode = 2
+text = "Select an offline game mode to deploy."
+horizontal_alignment = 1
+autowrap_mode = 2
