@@ -20,6 +20,10 @@ config/icon="res://assets/sprites/heart_furnace.png"
 
 SaveManager="*res://scripts/save_manager.gd"
 AudioManager="*res://scripts/audio_manager.gd"
+DataRegistry="*res://scripts_3d/core/data_registry.gd"
+AssetLoader="*res://scripts_3d/core/asset_loader.gd"
+AudioController="*res://scripts_3d/core/audio_controller.gd"
+EventBus="*res://scripts_3d/core/event_bus.gd"
 
 [display]
 
